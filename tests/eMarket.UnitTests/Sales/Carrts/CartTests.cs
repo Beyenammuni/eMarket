@@ -217,7 +217,7 @@ public class CartTests
             Quantity.Create(2), 10);
 
         var result = cart.ChangeItemQuantity(
-            productId, Quantity.Create(5));
+            productId, Quantity.Create(5), Money.Create(100m, Currency.TRY));
 
         result.IsSuccess.Should().BeTrue();
         cart.Items.First().Quantity.Value.Should().Be(5);
@@ -237,7 +237,7 @@ public class CartTests
         cart.ClearDomainEvents();
 
         var result = cart.ChangeItemQuantity(
-            productId, Quantity.Create(5));
+            productId, Quantity.Create(5), Money.Create(100m, Currency.TRY));
 
         result.IsSuccess.Should().BeTrue();
         cart.DomainEvents.Should()

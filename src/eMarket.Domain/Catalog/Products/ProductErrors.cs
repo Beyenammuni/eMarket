@@ -12,6 +12,39 @@ public static class ProductErrors
     public static readonly Error Forbidden = new(
     "Product.Forbidden",
     "You do not have permission to perform this action.");
+
+    public static readonly Error NutritionProfileNotFound = new(
+    "Product.NutritionProfile.NotFound",
+    "Product nutrition profile was not found.");
+
+    public static readonly Error RouteIdMismatch = new(
+    "Product.RouteId.Mismatch",
+    "Route id and request id must match.");
+    public static readonly Error InvalidAllergen =
+    new("Product.InvalidAllergen",
+        "The allergen belongs to a different product.");
+
+    public static readonly Error AllergenAlreadyExists =
+        new("Product.AllergenAlreadyExists",
+            "This allergen already exists for the product.");
+
+    public static readonly Error AllergenNotFound =
+        new("Product.AllergenNotFound",
+            "The allergen was not found for this product.");
+    public static readonly Error InvalidAllergenInformationStatus =
+    new(
+        "Product.Allergen.InvalidInformationStatus",
+        "Allergen information status is invalid.");
+
+    public static readonly Error AllergensExist =
+        new(
+            "Product.Allergen.RecordsExist",
+            "The product has allergen records.");
+
+    public static readonly Error AllergenAssessmentRequired =
+        new(
+            "Product.Allergen.AssessmentRequired",
+            "Complete allergen assessment is required.");
     public static readonly Error AlreadyDeleted =
     new(
         "Product.AlreadyDeleted",
@@ -36,6 +69,12 @@ public static class ProductErrors
             "Product.AlreadyExists",
             "A product with the same name already exists in this business.");
 
+    public static readonly Error InvalidNutritionProfile =
+    new("Product.InvalidNutritionProfile",
+        "Nutrition profile belongs to a different product.");
+    public static readonly Error InvalidPackage = new(
+        "Product.Package.Invalid",
+        "Package quantity, unit, unit count, or edible fraction is invalid.");
     public static readonly Error NotFound =
         new(
             "Product.NotFound",

@@ -1,5 +1,6 @@
 
 using eMarket.Application.Catalog.Products.Queries.GetProducts;
+using eMarket.Domain.Catalog.Products.Nutrition;
 
 namespace eMarket.Application.Catalog.Products.Queries.GetProductById;
 
@@ -17,8 +18,10 @@ public sealed record GetProductByIdResponse(
     DateTime CreatedAt,
     IReadOnlyCollection<ProductVariantResponse> Variants,
     IReadOnlyCollection<ProductOptionGroupResponse> OptionGroups,
+    NutritionProfileResponse? Nutrition,
+    IReadOnlyCollection<ProductAllergenResponse> Allergens,
+    AllergenInformationStatus AllergenInformationStatus,
     PromotionPriceDto? Promotion = null);
-
 public sealed record ProductVariantResponse(
     Guid Id,
     string Name,

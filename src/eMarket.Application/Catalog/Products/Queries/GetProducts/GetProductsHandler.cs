@@ -135,16 +135,17 @@ internal sealed class GetProductsHandler
                     .ToList();
 
                 return new ProductDto(
-                    product.Id.Value,
-                    product.BusinessId.Value,
-                    product.CategoryId.Value,
-                    product.Name.Value,
-                    product.Price.Amount,
-                    product.ImageUrl,
-                    product.StockQuantity,
-                    product.Status.ToString(),
-                    variants,
-                    productPromotion);
+      product.Id.Value,
+      product.BusinessId.Value,
+      product.CategoryId.Value,
+      product.Name.Value,
+      product.Description.Value,
+      product.Price.Amount,
+      product.ImageUrl,
+      product.StockQuantity,
+      product.Status.ToString(),
+      variants,
+      productPromotion);
             })
             .ToList();
 

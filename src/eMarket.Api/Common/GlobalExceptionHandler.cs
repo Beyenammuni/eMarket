@@ -106,6 +106,12 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 Title = "Client Closed Request",
                 Detail = "The request was cancelled by the client."
             },
+            HttpRequestException => new ProblemDetails
+            {
+                Status = StatusCodes.Status503ServiceUnavailable,
+                Title = "AI Service Unavailable",
+                Detail = "The AI service is temporarily unavailable. Please try again later."
+            },
             _ => new ProblemDetails
             {
                 Status = StatusCodes.Status500InternalServerError,

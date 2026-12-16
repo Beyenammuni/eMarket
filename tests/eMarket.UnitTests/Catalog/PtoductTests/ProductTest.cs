@@ -2,6 +2,7 @@ using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.Events;
+using eMarket.Domain.Catalog.Products.Nutrition;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Common;
 using FluentAssertions;
@@ -356,5 +357,168 @@ public class ProductTests
             Sku.Create("IPHONE-16"),
             null)
             .Value;
+    }
+    [Fact]
+    public void AddAllergen_Should_Add_Allergen_And_Set_Status_Incomplete()
+    {
+        var product = CreateProduct()!;
+        var allergen = ProductAllergen.Create(
+            product.Id,
+            AllergenType.Milk,
+            AllergenPresence.Contains);
+
+        var result = product.AddAllergen(allergen);
+
+        result.IsSuccess.Should().BeTrue();
+        product.Allergens.Should().ContainSingle();
+        product.AllergenInformationStatus
+            .Should().Be(AllergenInformationStatus.Incomplete);
+    }
+
+    [Fact]
+    public void AddAllergen_Should_Fail_When_Allergen_Already_Exists()
+    {
+        var product = CreateProduct()!;
+
+        var allergen = ProductAllergen.Create(
+            product.Id,
+            AllergenType.Milk,
+            AllergenPresence.Contains);
+
+        product.AddAllergen(allergen);
+
+        var duplicate = ProductAllergen.Create(
+            product.Id,
+            AllergenType.Milk,
+            AllergenPresence.MayContain);
+
+        var result = product.AddAllergen(duplicate);
+
+        result.IsFailure.Should().BeTrue();
+        product.Allergens.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void AddAllergen_Should_Fail_When_Allergen_Belongs_To_Another_Product()
+    {
+        var product = CreateProduct()!;
+        var anotherProduct = CreateProduct()!;
+
+        var allergen = ProductAllergen.Create(
+            anotherProduct.Id,
+            AllergenType.Milk,
+            AllergenPresence.Contains);
+
+        var result = product.AddAllergen(allergen);
+
+        result.IsFailure.Should().BeTrue();
+        product.Allergens.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void RemoveAllergen_Should_Remove_Allergen_And_Set_Status_Incomplete()
+    {
+        var product = CreateProduct()!;
+
+        var allergen = ProductAllergen.Create(
+            product.Id,
+            AllergenType.Milk,
+            AllergenPresence.Contains);
+
+        product.AddAllergen(allergen);
+        product.UpdateAllergenInformationStatus(
+            AllergenInformationStatus.Complete);
+
+        var result = product.RemoveAllergen(AllergenType.Milk);
+
+        result.IsSuccess.Should().BeTrue();
+        product.Allergens.Should().BeEmpty();
+        product.AllergenInformationStatus
+            .Should().Be(AllergenInformationStatus.Incomplete);
+    }
+
+    [Fact]
+    public void UpdateAllergenInformationStatus_Should_Fail_When_Complete_Without_Allergens()
+    {
+        var product = CreateProduct()!;
+
+        var result = product.UpdateAllergenInformationStatus(
+            AllergenInformationStatus.Complete);
+
+        result.IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
+    public void UpdateAllergenInformationStatus_Should_Fail_When_NoKnownAllergens_With_Existing_Allergen()
+    {
+        var product = CreateProduct()!;
+
+        var allergen = ProductAllergen.Create(
+            product.Id,
+            AllergenType.Milk,
+            AllergenPresence.Contains);
+
+        product.AddAllergen(allergen);
+
+        var result = product.UpdateAllergenInformationStatus(
+            AllergenInformationStatus.NoKnownAllergens);
+
+        result.IsFailure.Should().BeTrue();
+    }
+
+    [Fact]
+    public void UpdateAllergenInformationStatus_Should_Set_Complete_When_Allergen_Assessment_Is_Complete()
+    {
+        var product = CreateProduct()!;
+
+        var allergen = ProductAllergen.Create(
+            product.Id,
+            AllergenType.Milk,
+            AllergenPresence.Contains);
+
+        product.AddAllergen(allergen);
+
+        var result = product.UpdateAllergenInformationStatus(
+            AllergenInformationStatus.Complete);
+
+        result.IsSuccess.Should().BeTrue();
+        product.AllergenInformationStatus
+            .Should().Be(AllergenInformationStatus.Complete);
+    }
+
+    [Fact]
+    public void UpdateAllergenInformationStatus_Should_Allow_NoKnownAllergens_When_No_Records_Exist()
+    {
+        var product = CreateProduct()!;
+
+        var result = product.UpdateAllergenInformationStatus(
+            AllergenInformationStatus.NoKnownAllergens);
+
+        result.IsSuccess.Should().BeTrue();
+        product.AllergenInformationStatus
+            .Should().Be(AllergenInformationStatus.NoKnownAllergens);
+    }
+
+    [Fact]
+    public void AddDietaryClassification_Should_ReplaceExistingClassificationOfSameType()
+    {
+        var product = CreateProduct()!;
+        product.AddDietaryClassification(ProductDietaryClassification.Create(
+            product.Id,
+            DietaryClassificationType.Vegan,
+            DietaryCompatibilityStatus.Compatible,
+            "Merchant",
+            null));
+
+        product.AddDietaryClassification(ProductDietaryClassification.Create(
+            product.Id,
+            DietaryClassificationType.Vegan,
+            DietaryCompatibilityStatus.NotCompatible,
+            "Manufacturer",
+            null));
+
+        product.DietaryClassifications.Should().ContainSingle();
+        product.DietaryClassifications.Single().Status
+            .Should().Be(DietaryCompatibilityStatus.NotCompatible);
     }
 }

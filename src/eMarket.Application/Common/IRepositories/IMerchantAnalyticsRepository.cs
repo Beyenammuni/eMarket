@@ -1,0 +1,50 @@
+
+namespace eMarket.Application.Common.IRepositories;
+
+public interface IMerchantAnalyticsRepository
+{
+    Task<MerchantSalesSummary> GetSalesSummaryAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<MerchantDailySales>> GetDailySalesAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<MerchantTopProduct>> GetTopProductsAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        int take = 10,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<MerchantProductSignal>> GetProductSignalsAsync(Guid businessId, Guid? branchId, DateTime asOfUtc, CancellationToken cancellationToken = default);
+}
+
+public sealed record MerchantProductSignal(Guid ProductId, string ProductName, int AvailableStock, int UnitsLast30Days, int UnitsPrevious30Days);
+
+public sealed record MerchantSalesSummary(
+    int PaidOrdersCount,
+    int TotalUnitsSold,
+    decimal TotalRevenue,
+    decimal TotalDiscount,
+    int Currency);
+
+public sealed record MerchantDailySales(
+    DateTime Date,
+    int OrdersCount,
+    int UnitsSold,
+    decimal Revenue);
+
+public sealed record MerchantTopProduct(
+    Guid ProductId,
+    string ProductName,
+    int QuantitySold,
+    decimal Revenue);

@@ -1,0 +1,256 @@
+
+using eMarket.Application.Common.IRepositories;
+using eMarket.Domain.Sales.Orders;
+using eMarket.Domain.Catalog.Products;
+using Microsoft.EntityFrameworkCore;
+
+namespace eMarket.Infrastructure.Persistence.Repositories;
+
+public sealed class MerchantAnalyticsRepository(
+    AppDbContext context) : IMerchantAnalyticsRepository
+{
+    private static readonly OrderStatus[] SalesStatuses =
+    [
+        OrderStatus.Paid,
+        OrderStatus.Processing,
+        OrderStatus.Shipped,
+        OrderStatus.Delivered
+    ];
+
+    public async Task<MerchantSalesSummary> GetSalesSummaryAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePeriod(fromUtc, toUtc);
+
+        var orders = GetSalesOrders(
+            businessId, branchId, fromUtc, toUtc);
+
+        var items = GetSalesItems(orders);
+
+        var currency = await GetSingleCurrencyAsync(
+            items, cancellationToken);
+
+        var summary = await items
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                TotalUnitsSold = group.Sum(x => x.Quantity),
+                TotalRevenue = group.Sum(x => x.Revenue),
+                TotalDiscount = group.Sum(x => x.Discount)
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        var ordersCount = await orders.CountAsync(cancellationToken);
+
+        return new MerchantSalesSummary(
+            PaidOrdersCount: ordersCount,
+            TotalUnitsSold: summary?.TotalUnitsSold ?? 0,
+            TotalRevenue: summary?.TotalRevenue ?? 0m,
+            TotalDiscount: summary?.TotalDiscount ?? 0m,
+            Currency: currency ?? 0);
+    }
+
+    public async Task<IReadOnlyList<MerchantDailySales>> GetDailySalesAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePeriod(fromUtc, toUtc);
+
+        var orders = GetSalesOrders(
+            businessId, branchId, fromUtc, toUtc);
+
+        var items = GetSalesItems(orders);
+
+        await GetSingleCurrencyAsync(items, cancellationToken);
+
+        var dailySales = await items
+            .GroupBy(x => x.CreatedAt.Date)
+            .Select(group => new
+            {
+                Date = group.Key,
+                UnitsSold = group.Sum(x => x.Quantity),
+                Revenue = group.Sum(x => x.Revenue)
+            })
+            .OrderBy(x => x.Date)
+            .ToListAsync(cancellationToken);
+
+        var dailyOrders = await orders
+            .GroupBy(order => order.CreatedAt.Date)
+            .Select(group => new
+            {
+                Date = group.Key,
+                Count = group.Count()
+            })
+            .ToDictionaryAsync(
+                x => x.Date,
+                x => x.Count,
+                cancellationToken);
+
+        return dailySales
+            .Select(day => new MerchantDailySales(
+                day.Date,
+                dailyOrders.GetValueOrDefault(day.Date),
+                day.UnitsSold,
+                day.Revenue))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<MerchantTopProduct>> GetTopProductsAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        int take = 10,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePeriod(fromUtc, toUtc);
+
+        if (take is < 1 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(take));
+        }
+
+        var orders = GetSalesOrders(
+            businessId, branchId, fromUtc, toUtc);
+
+        var items = GetSalesItems(orders);
+
+        await GetSingleCurrencyAsync(items, cancellationToken);
+
+        return await items
+            .GroupBy(item => new
+            {
+                item.ProductId,
+                item.ProductName
+            })
+            .Select(group => new MerchantTopProduct(
+                group.Key.ProductId,
+                group.Key.ProductName,
+                group.Sum(x => x.Quantity),
+                group.Sum(x => x.Revenue)))
+            .OrderByDescending(x => x.QuantitySold)
+            .ThenByDescending(x => x.Revenue)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<MerchantProductSignal>> GetProductSignalsAsync(Guid businessId, Guid? branchId, DateTime asOfUtc, CancellationToken cancellationToken = default)
+    {
+        if (businessId == Guid.Empty || asOfUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Business and UTC timestamp are required.");
+        if (branchId.HasValue && !await context.Branches.AnyAsync(x => x.Id.Value == branchId.Value && x.BusinessId.Value == businessId && x.IsActive, cancellationToken))
+            throw new InvalidOperationException("Branch does not belong to the requested business or is inactive.");
+        var products = await context.Products.AsNoTracking().Where(x => !x.IsDeleted && x.Status == ProductStatus.Active && x.BusinessId.Value == businessId)
+            .Select(x => new { x.Id, Name = x.Name.Value, x.StockQuantity }).ToListAsync(cancellationToken);
+        var inventory = new List<(Guid ProductId, int AvailableQuantity)>();
+        if (branchId.HasValue)
+        {
+            var rows = await context.BranchInventories.AsNoTracking().Where(x => x.BranchId.Value == branchId.Value)
+                .Select(x => new { ProductId = x.ProductId.Value, x.AvailableQuantity }).ToListAsync(cancellationToken);
+            inventory = rows.Select(x => (x.ProductId, x.AvailableQuantity)).ToList();
+        }
+        var start = asOfUtc.AddDays(-60);
+        var sales = await GetSalesOrders(businessId, branchId, start, asOfUtc)
+            .SelectMany(o => o.Items.Select(i => new { i.ProductId, i.Quantity, o.CreatedAt }))
+            .ToListAsync(cancellationToken);
+        return products.Select(p =>
+        {
+            var recent = sales.Where(x => x.ProductId == p.Id && x.CreatedAt >= asOfUtc.AddDays(-30)).Sum(x => x.Quantity);
+            var previous = sales.Where(x => x.ProductId == p.Id && x.CreatedAt < asOfUtc.AddDays(-30)).Sum(x => x.Quantity);
+            var stock = branchId.HasValue ? inventory.FirstOrDefault(x => x.ProductId == p.Id.Value).AvailableQuantity : p.StockQuantity;
+            return new MerchantProductSignal(p.Id.Value, p.Name, stock, recent, previous);
+        }).ToList();
+    }
+
+    private IQueryable<Order> GetSalesOrders(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc)
+    {
+        var query = context.Orders
+            .AsNoTracking()
+            .Where(order =>
+                order.BusinessId.Value == businessId &&
+                SalesStatuses.Contains(order.Status) &&
+                order.CreatedAt >= fromUtc &&
+                order.CreatedAt < toUtc);
+
+        if (branchId.HasValue)
+        {
+            query = query.Where(order =>
+                order.BranchId != null &&
+                order.BranchId.Value == branchId.Value);
+        }
+
+        return query;
+    }
+
+    private static IQueryable<SalesItemRow> GetSalesItems(
+        IQueryable<Order> orders)
+    {
+        return orders
+            .SelectMany(order => order.Items.Select(item =>
+                new SalesItemRow(
+                    order.CreatedAt,
+                    item.ProductId.Value,
+                    item.ProductName,
+                    item.Quantity,
+                    item.UnitPrice.Amount * item.Quantity,
+                    item.DiscountAmount.Amount * item.Quantity,
+                    (int)item.UnitPrice.Currency)));
+    }
+
+    private static async Task<int?> GetSingleCurrencyAsync(
+        IQueryable<SalesItemRow> items,
+        CancellationToken cancellationToken)
+    {
+        var currencies = await items
+            .Select(item => item.Currency)
+            .Distinct()
+            .Take(2)
+            .ToListAsync(cancellationToken);
+
+        if (currencies.Count > 1)
+        {
+            throw new InvalidOperationException(
+                "The report contains multiple currencies. " +
+                "Sales must not be aggregated across different currencies.");
+        }
+
+        return currencies.Count == 1 ? currencies[0] : null;
+    }
+
+    private static void ValidatePeriod(
+        DateTime fromUtc,
+        DateTime toUtc)
+    {
+        if (fromUtc >= toUtc)
+        {
+            throw new ArgumentException(
+                "The start date must be earlier than the end date.");
+        }
+
+        if (fromUtc.Kind != DateTimeKind.Utc ||
+            toUtc.Kind != DateTimeKind.Utc)
+        {
+            throw new ArgumentException(
+                "Dates must be UTC.");
+        }
+    }
+
+    private sealed record SalesItemRow(
+        DateTime CreatedAt,
+        Guid ProductId,
+        string ProductName,
+        int Quantity,
+        decimal Revenue,
+        decimal Discount,
+        int Currency);
+}

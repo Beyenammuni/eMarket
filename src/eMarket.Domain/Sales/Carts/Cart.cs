@@ -164,40 +164,55 @@ public sealed class Cart : AggregateRoot<CartId>
     }
 
     public Result ChangeItemQuantity(
-     ProductId productId,
-     Quantity quantity,
-     Guid? variantId = null)
+        ProductId productId,
+        Quantity quantity,
+        Money unitPrice,
+        Guid? variantId = null)
     {
         if (Status != CartStatus.Active)
-        {
-            return Result.Failure(
-                CartErrors.AlreadyCheckedOut);
-        }
+            return Result.Failure(CartErrors.AlreadyCheckedOut);
 
         var item = _items.FirstOrDefault(
             x => x.ProductId == productId &&
                  x.VariantId == variantId);
 
         if (item is null)
-        {
-            return Result.Failure(
-                CartErrors.ProductNotFound);
-        }
+            return Result.Failure(CartErrors.ProductNotFound);
 
         item.ChangeQuantity(quantity);
+        item.UpdatePrice(unitPrice);
 
         UpdatedAt = DateTime.UtcNow;
 
         AddDomainEvent(
-            new CartItemQuantityChangedDomainEvent(
-                Id,
-                productId,
-                quantity));
+     new CartItemQuantityChangedDomainEvent(
+         Id,
+         productId,
+         quantity));
 
         return Result.Success();
     }
 
+    public Result UpdateItemPrice(
+    ProductId productId,
+    Money unitPrice,
+    Guid? variantId = null)
+    {
+        if (Status != CartStatus.Active)
+            return Result.Failure(CartErrors.AlreadyCheckedOut);
 
+        var item = _items.FirstOrDefault(
+            x => x.ProductId == productId &&
+                 x.VariantId == variantId);
+
+        if (item is null)
+            return Result.Failure(CartErrors.ProductNotFound);
+
+        item.UpdatePrice(unitPrice);
+        UpdatedAt = DateTime.UtcNow;
+
+        return Result.Success();
+    }
 
     public Result Checkout()
     {

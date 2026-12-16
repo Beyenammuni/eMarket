@@ -10,11 +10,17 @@ using eMarket.Application.Catalog.Products.Commands.DeactivateProduct;
 using eMarket.Application.Catalog.Products.Commands.DeleteProduct;
 using eMarket.Application.Catalog.Products.Commands.RemoveStock;
 using eMarket.Application.Catalog.Products.Commands.UpdateProduct;
+using eMarket.Application.Catalog.Products.Commands.UpdateProductNutrition;
+using eMarket.Application.Catalog.Products.Commands.VerifyProductNutrition;
 using eMarket.Application.Catalog.Products.Queries.GetProductById;
+using eMarket.Application.Catalog.Products.Queries.GetProductNutrition;
 using eMarket.Application.Catalog.Products.Queries.GetProducts;
 using eMarket.Application.Common.Authorization;
+using eMarket.Application.Nutrition.Services;
+using eMarket.Domain.Catalog.Products;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace eMarket.Api.Endpoints.Catalog.Products;
 
@@ -25,6 +31,16 @@ public static class ProductEndpoints
     {
         var group = app.MapGroup("/api/products")
             .WithTags("Products");
+
+        group.MapPost(
+    "/{id:guid}/nutrition/import",
+    ImportNutrition)
+    .RequireBusinessPermission(Permissions.Products.Update);
+
+        group.MapGet(
+    "/{id:guid}/nutrition",
+    GetProductNutrition)
+    .RequireBusinessPermission(Permissions.Products.Update);
 
         group.MapPatch(
             "/{id:guid}/activate",
@@ -66,6 +82,10 @@ public static class ProductEndpoints
     AddProductVariant)
     .RequireBusinessPermission(Permissions.Products.Update);
 
+        group.MapPut(
+    "/{id:guid}/nutrition",
+    UpdateProductNutrition)
+    .RequireBusinessPermission(Permissions.Products.Update);
         group.MapPost(
     "/{id:guid}/option-groups",
     AddProductOptionGroup)
@@ -75,6 +95,10 @@ public static class ProductEndpoints
             "/",
             GetProducts)
             .AllowAnonymous();
+        group.MapPatch(
+    "/{id:guid}/nutrition/verify",
+    VerifyProductNutrition)
+    .RequireBusinessPermission(Permissions.Products.Update);
 
         group.MapGet(
             "/{id:guid}",
@@ -85,12 +109,86 @@ public static class ProductEndpoints
             "/{id:guid}",
             UpdateProduct)
             .RequireBusinessPermission(Permissions.Products.Update);
-
-       
-
         return app;
     }
 
+    public sealed record ImportNutritionRequest(string Barcode);
+    private static async Task<IResult> GetProductNutrition(
+    Guid id,
+    [FromServices] ISender sender,
+    CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new GetProductNutritionQuery(id),
+            cancellationToken);
+
+        if (result.IsFailure)
+            return ApiResults.Failure(result.Error);
+
+        return Results.Ok(result.Value);
+    }
+    private static async Task<IResult> VerifyProductNutrition(
+    Guid id,
+    [FromServices] ISender sender,
+    CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new VerifyProductNutritionCommand(id),
+            cancellationToken);
+
+        if (result.IsFailure)
+            return ApiResults.Failure(result.Error);
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> UpdateProductNutrition(
+    Guid id,
+    [FromBody] UpdateProductNutritionCommand command,
+    [FromServices] ISender sender,
+    CancellationToken cancellationToken)
+    {
+        if (id != command.ProductId)
+        {
+            return ApiResults.Failure(ProductErrors.RouteIdMismatch);
+        }
+
+        var result = await sender.Send(command, cancellationToken);
+
+        if (result.IsFailure)
+            return ApiResults.Failure(result.Error);
+
+        return Results.NoContent();
+    }
+    private static async Task<IResult> ImportNutrition(
+        Guid id,
+        [FromBody] ImportNutritionRequest request,
+        [FromServices] NutritionDataImportService importService,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Barcode))
+        {
+            return Results.BadRequest(new
+            {
+                message = "Barcode is required."
+            });
+        }
+
+        var imported = await importService.ImportByBarcodeAsync(
+            id,
+            request.Barcode,
+            cancellationToken);
+
+        if (!imported)
+        {
+            return Results.NotFound(new
+            {
+                message = "Product or nutrition data was not found."
+            });
+        }
+
+        return Results.NoContent();
+    }
     private static async Task<IResult> ActivateProduct(
         Guid id,
         [FromServices] ISender sender,

@@ -17,17 +17,19 @@ internal sealed class AddToCartCommandHandler
     private readonly ICartRepository _cartRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
-
+    private readonly IPromotionPricingService _promotionPricingService;
     public AddToCartCommandHandler(
         IProductRepository productRepository,
         ICartRepository cartRepository,
         IUnitOfWork unitOfWork,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        IPromotionPricingService promotionPricingService)
     {
         _productRepository = productRepository;
         _cartRepository = cartRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
+        _promotionPricingService = promotionPricingService;
     }
 
 
@@ -85,6 +87,13 @@ internal sealed class AddToCartCommandHandler
 
             await _cartRepository.AddAsync(cart, cancellationToken);
         }
+        var pricing = await _promotionPricingService.CalculateAsync(
+    product.BusinessId,
+    product.Id,
+    unitPrice,
+    cancellationToken);
+
+        unitPrice = pricing.FinalUnitPrice;
 
         var result = cart.AddItem(
             product.Id,

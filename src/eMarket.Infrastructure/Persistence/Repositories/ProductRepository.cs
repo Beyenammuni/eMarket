@@ -1,8 +1,12 @@
+
+using eMarket.Application.AI.Shopping.Models;
+using eMarket.Application.AI.Nutrition.Models;
 using eMarket.Application.Common.IRepositories;
+using eMarket.Application.Nutrition.Services;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
-using eMarket.Domain.Catalog.Products.ValueObjects;
+   using eMarket.Domain.Catalog.Products.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Infrastructure.Persistence.Repositories;
@@ -26,27 +30,35 @@ public sealed class ProductRepository : IProductRepository
     }
 
     public async Task<Product?> GetByIdAsync(
-     ProductId id,
-     CancellationToken cancellationToken = default)
+        ProductId id,
+        CancellationToken cancellationToken = default)
     {
         return await _context.Products
+            .AsSplitQuery()
             .Include(x => x.Variants)
             .Include(x => x.OptionGroups)
                 .ThenInclude(x => x.Options)
+            .Include(x => x.NutritionProfile)
+            .Include(x => x.Allergens)
+            .Include(x => x.DietaryClassifications)
             .FirstOrDefaultAsync(
                 x => x.Id == id,
                 cancellationToken);
     }
 
     public async Task<Product?> GetByIdAsync(
-    ProductId id,
-    BusinessId businessId,
-    CancellationToken cancellationToken = default)
+        ProductId id,
+        BusinessId businessId,
+        CancellationToken cancellationToken = default)
     {
         return await _context.Products
+            .AsSplitQuery()
             .Include(x => x.Variants)
             .Include(x => x.OptionGroups)
                 .ThenInclude(x => x.Options)
+            .Include(x => x.NutritionProfile)
+            .Include(x => x.Allergens)
+            .Include(x => x.DietaryClassifications)
             .FirstOrDefaultAsync(
                 x => x.Id == id &&
                      x.BusinessId == businessId,
@@ -93,9 +105,9 @@ public sealed class ProductRepository : IProductRepository
         CancellationToken cancellationToken = default)
     {
         var query = _context.Products
-     .AsNoTracking()
-     .Include(x => x.Variants)
-     .AsQueryable();
+            .AsNoTracking()
+            .Include(x => x.Variants)
+            .AsQueryable();
 
         // Business isolation
         if (businessId is not null)
@@ -111,12 +123,7 @@ public sealed class ProductRepository : IProductRepository
                 x => x.CategoryId == categoryId);
         }
 
-        // SQL-based search.
-        // Name and Sku are Value Objects mapped to nvarchar through
-        // EF Core ValueConverters.
-        //
-        // The cast exposes the provider type (string) to EF Core,
-        // avoiding unsupported member access such as x.Name.Value.
+        // SQL-based search using ValueConverters
         if (!string.IsNullOrWhiteSpace(search))
         {
             search = search.Trim();
@@ -152,10 +159,11 @@ public sealed class ProductRepository : IProductRepository
 
         return (items, totalCount);
     }
+
     public async Task<List<Product>> GetByIdsAsync(
-    IReadOnlyCollection<ProductId> ids,
-    BusinessId businessId,
-    CancellationToken cancellationToken = default)
+        IReadOnlyCollection<ProductId> ids,
+        BusinessId businessId,
+        CancellationToken cancellationToken = default)
     {
         if (ids.Count == 0)
             return [];
@@ -166,4 +174,238 @@ public sealed class ProductRepository : IProductRepository
                 x.BusinessId == businessId)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<(List<Product> Items, int TotalCount)>
+        SearchNutritionProductsAsync(
+            NutritionProductSearchCriteria criteria,
+            CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+
+        var page = Math.Max(criteria.Page, 1);
+        var pageSize = Math.Clamp(criteria.PageSize, 1, 100);
+
+        var query = _context.Products
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(x => x.NutritionProfile)
+            .Include(x => x.Allergens)
+            .Include(x => x.DietaryClassifications)
+            .Where(x =>
+                !x.IsDeleted &&
+                x.Status == ProductStatus.Active);
+
+        if (criteria.InStockOnly)
+        {
+            query = query.Where(
+                x => x.StockQuantity > 0);
+        }
+
+        if (!string.IsNullOrWhiteSpace(criteria.SearchTerm))
+        {
+            var searchTerm = criteria.SearchTerm.Trim();
+
+            query = query.Where(
+                x =>
+                    ((string)(object)x.Name).Contains(searchTerm) ||
+                    ((string)(object)x.Sku).Contains(searchTerm));
+        }
+
+        if (criteria.Category is not null)
+        {
+            query = query.Where(
+                x => x.NutritionProfile != null &&
+                     x.NutritionProfile.ProductCategory == criteria.Category.Value);
+        }
+        if (criteria.MeasurementBasis is not null)
+        {
+            query = query.Where(x =>
+                x.NutritionProfile != null &&
+                x.NutritionProfile.MeasurementBasis ==
+                    criteria.MeasurementBasis.Value);
+        }
+        if (criteria.VerifiedOnly)
+        {
+            query = query.Where(x =>
+                x.NutritionProfile != null &&
+                x.NutritionProfile.IsVerified);
+        }
+        if (criteria.MinProtein is not null)
+        {
+            query = query.Where(
+                x => x.NutritionProfile != null &&
+                     x.NutritionProfile.Protein >= criteria.MinProtein.Value);
+        }
+        if (criteria.MaxSugar is not null)
+        {
+            query = query.Where(
+                x => x.NutritionProfile != null &&
+                     x.NutritionProfile.Sugars <= criteria.MaxSugar.Value);
+        }
+
+        if (criteria.MaxSalt is not null)
+        {
+            query = query.Where(
+                x => x.NutritionProfile != null &&
+                     x.NutritionProfile.Salt <= criteria.MaxSalt.Value);
+        }
+
+        var totalCount = await query.CountAsync(
+            cancellationToken);
+
+        var orderedQuery = criteria.RankingPreference switch
+        {
+            NutritionRankingPreference.HighestProtein => query
+                .OrderByDescending(x => x.NutritionProfile!.Protein.HasValue)
+                .ThenByDescending(x => x.NutritionProfile!.Protein)
+                .ThenBy(x => x.Price.Amount),
+
+            NutritionRankingPreference.LowestSugar => query
+                .OrderByDescending(x => x.NutritionProfile!.Sugars.HasValue)
+                .ThenBy(x => x.NutritionProfile!.Sugars)
+                .ThenBy(x => x.Price.Amount),
+
+            NutritionRankingPreference.LowestSalt => query
+                .OrderByDescending(x => x.NutritionProfile!.Salt.HasValue)
+                .ThenBy(x => x.NutritionProfile!.Salt)
+                .ThenBy(x => x.Price.Amount),
+
+            NutritionRankingPreference.LowestEnergy => query
+                .OrderByDescending(x => x.NutritionProfile!.EnergyKcal.HasValue)
+                .ThenBy(x => x.NutritionProfile!.EnergyKcal)
+                .ThenBy(x => x.Price.Amount),
+
+            _ => query.OrderBy(x => x.Price.Amount)
+        };
+
+        var items = await orderedQuery
+            .ThenBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task<(List<Product> Items, int TotalCount)>
+        SearchShoppingProductsAsync(
+            ShoppingProductSearchCriteria criteria,
+            CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+
+        var page = Math.Max(criteria.Page, 1);
+        var pageSize = Math.Clamp(criteria.PageSize, 1, 100);
+
+        if ((criteria.MinPrice.HasValue || criteria.MaxPrice.HasValue) &&
+            !criteria.Currency.HasValue)
+        {
+            throw new ArgumentException(
+                "Currency is required when filtering by price.",
+                nameof(criteria));
+        }
+
+        if (criteria.MinPrice < 0 || criteria.MaxPrice < 0)
+        {
+            throw new ArgumentException(
+                "Price filters cannot be negative.",
+                nameof(criteria));
+        }
+
+        if (criteria.MinPrice.HasValue &&
+            criteria.MaxPrice.HasValue &&
+            criteria.MinPrice > criteria.MaxPrice)
+        {
+            throw new ArgumentException(
+                "Minimum price cannot exceed maximum price.",
+                nameof(criteria));
+        }
+
+        var query = _context.Products
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(x => x.Allergens)
+            .Include(x => x.DietaryClassifications)
+            .Where(x =>
+                !x.IsDeleted &&
+                x.Status == ProductStatus.Active);
+
+        if (criteria.InStockOnly)
+        {
+            query = query.Where(x => x.StockQuantity > 0);
+        }
+        if (criteria.BusinessId is not null)
+        {
+            query = query.Where(
+                x => x.BusinessId == criteria.BusinessId);
+        }
+
+        if (criteria.CategoryId is not null)
+        {
+            query = query.Where(
+                x => x.CategoryId == criteria.CategoryId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(criteria.SearchTerm))
+        {
+            var searchTerm = criteria.SearchTerm.Trim();
+
+            query = query.Where(x =>
+                ((string)(object)x.Name).Contains(searchTerm) ||
+                ((string)(object)x.Sku).Contains(searchTerm));
+        }
+
+        if (criteria.Currency.HasValue)
+        {
+            query = query.Where(
+                x => x.Price.Currency == criteria.Currency.Value);
+        }
+
+        if (criteria.MinPrice.HasValue)
+        {
+            query = query.Where(
+                x => x.Price.Amount >= criteria.MinPrice.Value);
+        }
+
+        if (criteria.MaxPrice.HasValue)
+        {
+            query = query.Where(
+                x => x.Price.Amount <= criteria.MaxPrice.Value);
+        }
+
+        var totalCount = await query.CountAsync(
+            cancellationToken);
+
+        var sortBy = criteria.SortBy?.Trim().ToLowerInvariant();
+
+        var orderedQuery = sortBy switch
+        {
+            "price" when criteria.Currency.HasValue =>
+                criteria.SortDescending
+                    ? query.OrderByDescending(x => x.Price.Amount)
+                    : query.OrderBy(x => x.Price.Amount),
+
+            "stock" =>
+                criteria.SortDescending
+                    ? query.OrderByDescending(x => x.StockQuantity)
+                    : query.OrderBy(x => x.StockQuantity),
+
+            "createdat" =>
+                criteria.SortDescending
+                    ? query.OrderByDescending(x => x.CreatedAt)
+                    : query.OrderBy(x => x.CreatedAt),
+
+            _ => query.OrderByDescending(x => x.CreatedAt)
+        };
+
+        var items = await orderedQuery
+            .ThenBy(x => x.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+
 }

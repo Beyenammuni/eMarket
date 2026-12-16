@@ -74,7 +74,7 @@ internal sealed class UpdateProductCommandHandler
             ProductDescription.Create(request.Description));
 
         product.ChangePrice(
-            Money.Create(request.Price, default));
+     Money.Create(request.Price, request.Currency));
 
         product.ChangeCategory(
             CategoryId.Create(request.CategoryId));

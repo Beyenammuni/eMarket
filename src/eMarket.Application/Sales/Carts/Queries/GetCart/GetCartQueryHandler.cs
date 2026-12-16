@@ -1,10 +1,11 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
-using eMarket.Domain.Sales.Carts;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Sales.Carts;
+using eMarket.Domain.Sales.Carts.ValueObjects;
 using eMarket.SharedKernel.Results;
 using MediatR;
-using eMarket.Domain.Sales.Carts.ValueObjects;
 
 namespace eMarket.Application.Sales.Carts.Queries.GetCart;
 
@@ -15,17 +16,20 @@ internal sealed class GetCartQueryHandler
     private readonly ICurrentUser _currentUser;
     private readonly IProductRepository _productRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IPromotionPricingService _promotionPricingService;
 
     public GetCartQueryHandler(
         ICartRepository cartRepository,
         ICurrentUser currentUser,
         IProductRepository productRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IPromotionPricingService promotionPricingService)
     {
         _cartRepository = cartRepository;
         _currentUser = currentUser;
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
+        _promotionPricingService = promotionPricingService;
     }
 
     public async Task<Result<GetCartResponse>> Handle(
@@ -59,7 +63,8 @@ internal sealed class GetCartQueryHandler
                 cancellationToken);
 
             if (product is null ||
-                product.Status.ToString() != "Active")
+    product.Status != ProductStatus.Active ||
+    product.IsDeleted)
             {
                 cart.RemoveItem(item.ProductId, item.VariantId);
                 changed = true;
@@ -91,12 +96,38 @@ internal sealed class GetCartQueryHandler
                 continue;
             }
 
+            var originalUnitPrice = item.VariantId.HasValue
+    ? Money.Create(
+        product.Variants.First(
+            x => x.Id == item.VariantId.Value).Price,
+        product.Price.Currency)
+    : product.Price;
+
+            var pricing = await _promotionPricingService.CalculateAsync(
+                product.BusinessId,
+                product.Id,
+                originalUnitPrice,
+                cancellationToken);
+
+            if (!item.UnitPrice.Equals(pricing.FinalUnitPrice))
+            {
+                var priceResult = cart.UpdateItemPrice(
+                    item.ProductId,
+                    pricing.FinalUnitPrice,
+                    item.VariantId);
+
+                if (priceResult.IsSuccess)
+                {
+                    changed = true;
+                }
+            }
             if (item.Quantity.Value > availableStock)
             {
                 var quantityResult = cart.ChangeItemQuantity(
-                    item.ProductId,
-                    Quantity.Create(availableStock),
-                    item.VariantId);
+     item.ProductId,
+     Quantity.Create(availableStock),
+     pricing.FinalUnitPrice,
+     item.VariantId);
 
                 if (quantityResult.IsSuccess)
                 {

@@ -6,6 +6,7 @@ using eMarket.Application.Sales.Carts.Commands.ClearCart;
 using eMarket.Application.Sales.Carts.Commands.RemoveFromCart;
 using eMarket.Application.Sales.Carts.Commands.UpdateCartItem;
 using eMarket.Application.Sales.Carts.Queries.GetCart;
+using eMarket.Application.Nutrition.Basket.Queries.GetSmartBasket;
 using eMarket.SharedKernel.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,9 @@ public static class CartEndpoints
         group.MapGet(
             "/",
             GetCart)
+            .RequireRoles(Roles.Customer);
+
+        group.MapGet("/nutrition", GetSmartBasket)
             .RequireRoles(Roles.Customer);
 
         group.MapPost(
@@ -61,6 +65,14 @@ public static class CartEndpoints
         }
 
         return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetSmartBasket(
+        [FromServices] ISender sender,
+        CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new GetSmartBasketQuery(), cancellationToken);
+        return result.IsFailure ? ApiResults.Failure(result.Error) : Results.Ok(result.Value);
     }
 
     private static async Task<IResult> AddToCart(

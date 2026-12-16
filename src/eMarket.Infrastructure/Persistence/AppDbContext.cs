@@ -3,10 +3,13 @@ using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Catalog.Products.Nutrition;
 using eMarket.Domain.Catalog.Products.Options;
 using eMarket.Domain.Catalog.Products.Variants;
 using eMarket.Domain.Identity;
 using eMarket.Domain.Identity.Entities;
+using eMarket.Domain.Identity.Health;
+using eMarket.Domain.Nutrition.Recipes;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Notifications.Entities;
 using eMarket.Domain.Payments;
@@ -14,7 +17,6 @@ using eMarket.Domain.Promotions.Entities;
 using eMarket.Domain.Sales.Carts;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Subscriptions;
-using eMarket.Infrastructure.Persistence.Configurations.Identity;
 using eMarket.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
@@ -45,6 +47,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<BranchInventory> BranchInventories
     => Set<BranchInventory>();
+    public DbSet<ProductNutritionProfile> ProductNutritionProfiles
+    => Set<ProductNutritionProfile>();
     public DbSet<BusinessActivityLog> BusinessActivityLogs
     => Set<BusinessActivityLog>();
     public DbSet<BusinessMemberPermission> BusinessMemberPermissions
@@ -66,8 +70,17 @@ public sealed class AppDbContext : DbContext
     => Set<SellerPlanPayment>();
     public DbSet<SellerPlanFeature> SellerPlanFeatures
     => Set<SellerPlanFeature>();
+    public DbSet<ProductAllergen> ProductAllergens
+    => Set<ProductAllergen>();
+    public DbSet<CustomerHealthProfile> CustomerHealthProfiles
+    => Set<CustomerHealthProfile>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Recipe> Recipes => Set<Recipe>();
+    public DbSet<RecipeIngredient> RecipeIngredients => Set<RecipeIngredient>();
+    public DbSet<RecipeNutritionCalculation> RecipeNutritionCalculations => Set<RecipeNutritionCalculation>();
+    public DbSet<WeeklyMealPlan> WeeklyMealPlans => Set<WeeklyMealPlan>();
+    public DbSet<MealPlanEntry> MealPlanEntries => Set<MealPlanEntry>();
     public async Task ExecuteInSerializableTransactionAsync(
     Func<CancellationToken, Task> operation,
     CancellationToken cancellationToken = default)
@@ -103,8 +116,6 @@ public sealed class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-
-        modelBuilder.ApplyConfiguration(new UserConfiguration());
         modelBuilder.ApplyConfigurationsFromAssembly(
             typeof(AppDbContext).Assembly);
         base.OnModelCreating(modelBuilder);
