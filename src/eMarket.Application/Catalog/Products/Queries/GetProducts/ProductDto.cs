@@ -24,6 +24,7 @@ public sealed record ProductDto(
     Guid BusinessId,
     Guid CategoryId,
     string Name,
+    string Description,
     decimal Price,
     string? ImageUrl,
     int StockQuantity,

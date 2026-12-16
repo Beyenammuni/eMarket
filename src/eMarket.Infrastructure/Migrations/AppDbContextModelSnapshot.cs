@@ -405,6 +405,207 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Categories", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.Nutrition.ProductAllergen", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Allergen")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Presence")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SourceTag")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId", "Allergen")
+                        .IsUnique();
+
+                    b.ToTable("ProductAllergens", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.Nutrition.ProductDietaryClassification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SourceTag")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("ProductDietaryClassifications", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.Nutrition.ProductNutritionProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("AddedSugars")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("Carbohydrates")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("CholesterolMg")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<bool?>("ContainsNonNutritiveSweeteners")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DataSource")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("EnergyKcal")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("Fat")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("Fiber")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("FruitVegetableLegumePercentage")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<bool>("HasManualOverrides")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Ingredients")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<bool>("IsVerified")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool?>("IsWater")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastImportedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastVerifiedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MeasurementBasis")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("PhosphorusMg")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("PotassiumMg")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("ProductCategory")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(7);
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("Protein")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("Salt")
+                        .HasPrecision(10, 3)
+                        .HasColumnType("decimal(10,3)");
+
+                    b.Property<decimal?>("SaturatedFat")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("SodiumMg")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("SourceProductId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("SourceRetrievedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SourceUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal?>("Sugars")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal?>("TransFat")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("VerifiedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId")
+                        .IsUnique();
+
+                    b.ToTable("ProductNutritionProfiles", (string)null);
+                });
+
             modelBuilder.Entity("eMarket.Domain.Catalog.Products.Options.ProductOption", b =>
                 {
                     b.Property<Guid>("Id")
@@ -498,6 +699,11 @@ namespace eMarket.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AllergenInformationStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uniqueidentifier");
@@ -791,6 +997,45 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("UserRoleAssignments", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Identity.Health.CustomerHealthProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ConsentGrantedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("ConsentRevokedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ConsentVersion")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DietaryPreferences")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("HasActiveConsent")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("NutritionGoals")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("CustomerHealthProfiles", (string)null);
+                });
+
             modelBuilder.Entity("eMarket.Domain.Identity.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -915,6 +1160,163 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("UserId", "IsRead", "CreatedAt");
 
                     b.ToTable("Notifications", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.MealPlanEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("MealType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Servings")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("WeeklyMealPlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipeId");
+
+                    b.HasIndex("WeeklyMealPlanId", "Date");
+
+                    b.ToTable("MealPlanEntries", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.Recipe", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Servings")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
+
+                    b.ToTable("Recipes", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.RecipeIngredient", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Unit")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("RecipeId");
+
+                    b.ToTable("RecipeIngredients", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.RecipeNutritionCalculation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CalculatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("CarbohydratesGramsPerServing")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
+
+                    b.Property<decimal?>("EnergyKcalPerServing")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
+
+                    b.Property<decimal?>("FatGramsPerServing")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
+
+                    b.Property<bool>("IsComplete")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MethodVersion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("MissingIngredientIds")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<decimal?>("ProteinGramsPerServing")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
+
+                    b.Property<Guid>("RecipeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipeId")
+                        .IsUnique();
+
+                    b.ToTable("RecipeNutritionCalculations", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.WeeklyMealPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId", "WeekStart")
+                        .IsUnique();
+
+                    b.ToTable("WeeklyMealPlans", (string)null);
                 });
 
             modelBuilder.Entity("eMarket.Domain.Payments.Payment", b =>
@@ -1460,6 +1862,33 @@ namespace eMarket.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.Nutrition.ProductAllergen", b =>
+                {
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany("Allergens")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.Nutrition.ProductDietaryClassification", b =>
+                {
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany("DietaryClassifications")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.Nutrition.ProductNutritionProfile", b =>
+                {
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithOne("NutritionProfile")
+                        .HasForeignKey("eMarket.Domain.Catalog.Products.Nutrition.ProductNutritionProfile", "ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("eMarket.Domain.Catalog.Products.Options.ProductOption", b =>
                 {
                     b.HasOne("eMarket.Domain.Catalog.Products.Options.ProductOptionGroup", null)
@@ -1486,6 +1915,37 @@ namespace eMarket.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.OwnsOne("eMarket.Domain.Catalog.Products.Nutrition.ProductPackage", "Package", b1 =>
+                        {
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.Property<decimal?>("EdibleFraction")
+                                .HasPrecision(5, 4)
+                                .HasColumnType("decimal(5,4)")
+                                .HasColumnName("PackageEdibleFraction");
+
+                            b1.Property<decimal>("NetAmount")
+                                .HasPrecision(12, 3)
+                                .HasColumnType("decimal(12,3)")
+                                .HasColumnName("PackageNetAmount");
+
+                            b1.Property<int>("Unit")
+                                .HasColumnType("int")
+                                .HasColumnName("PackageUnit");
+
+                            b1.Property<int>("UnitsPerPackage")
+                                .HasColumnType("int")
+                                .HasColumnName("PackageUnitsPerPackage");
+
+                            b1.HasKey("ProductId");
+
+                            b1.ToTable("Products");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ProductId");
+                        });
+
                     b.OwnsOne("eMarket.Domain.Catalog.Products.ValueObjects.Money", "Price", b1 =>
                         {
                             b1.Property<Guid>("ProductId")
@@ -1508,6 +1968,8 @@ namespace eMarket.Infrastructure.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("ProductId");
                         });
+
+                    b.Navigation("Package");
 
                     b.Navigation("Price")
                         .IsRequired();
@@ -1556,6 +2018,42 @@ namespace eMarket.Infrastructure.Migrations
                         .HasForeignKey("eMarket.Domain.Identity.Entities.UserCredential", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Identity.Health.CustomerHealthProfile", b =>
+                {
+                    b.HasOne("eMarket.Domain.Identity.User", null)
+                        .WithOne()
+                        .HasForeignKey("eMarket.Domain.Identity.Health.CustomerHealthProfile", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.OwnsMany("eMarket.Domain.Identity.Health.CustomerAllergy", "Allergies", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<int>("Allergen")
+                                .HasColumnType("int");
+
+                            b1.Property<Guid>("UserId")
+                                .HasColumnType("uniqueidentifier");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("UserId", "Allergen")
+                                .IsUnique();
+
+                            b1.ToTable("CustomerHealthProfileAllergies", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("UserId");
+                        });
+
+                    b.Navigation("Allergies");
                 });
 
             modelBuilder.Entity("eMarket.Domain.Identity.User", b =>
@@ -1659,6 +2157,44 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasOne("eMarket.Domain.Identity.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.MealPlanEntry", b =>
+                {
+                    b.HasOne("eMarket.Domain.Nutrition.Recipes.Recipe", null)
+                        .WithMany()
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("eMarket.Domain.Nutrition.Recipes.WeeklyMealPlan", null)
+                        .WithMany("Entries")
+                        .HasForeignKey("WeeklyMealPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.RecipeIngredient", b =>
+                {
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("eMarket.Domain.Nutrition.Recipes.Recipe", null)
+                        .WithMany("Ingredients")
+                        .HasForeignKey("RecipeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.RecipeNutritionCalculation", b =>
+                {
+                    b.HasOne("eMarket.Domain.Nutrition.Recipes.Recipe", null)
+                        .WithOne("NutritionCalculation")
+                        .HasForeignKey("eMarket.Domain.Nutrition.Recipes.RecipeNutritionCalculation", "RecipeId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2129,9 +2665,27 @@ namespace eMarket.Infrastructure.Migrations
 
             modelBuilder.Entity("eMarket.Domain.Catalog.Products.Product", b =>
                 {
+                    b.Navigation("Allergens");
+
+                    b.Navigation("DietaryClassifications");
+
+                    b.Navigation("NutritionProfile");
+
                     b.Navigation("OptionGroups");
 
                     b.Navigation("Variants");
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.Recipe", b =>
+                {
+                    b.Navigation("Ingredients");
+
+                    b.Navigation("NutritionCalculation");
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Nutrition.Recipes.WeeklyMealPlan", b =>
+                {
+                    b.Navigation("Entries");
                 });
 
             modelBuilder.Entity("eMarket.Domain.Promotions.Entities.Promotion", b =>

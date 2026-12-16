@@ -91,6 +91,34 @@ internal sealed class GetProductByIdHandler
             })
             .ToList();
 
+        var nutrition = product.NutritionProfile is { IsVerified: true } profile
+    ? new NutritionProfileResponse(
+        profile.MeasurementBasis,
+        profile.EnergyKcal,
+        profile.Protein,
+        profile.Carbohydrates,
+        profile.Sugars,
+        profile.AddedSugars,
+        profile.Fat,
+        profile.SaturatedFat,
+        profile.TransFat,
+        profile.Fiber,
+        profile.Salt,
+        profile.SodiumMg,
+        profile.PotassiumMg,
+        profile.PhosphorusMg,
+        profile.CholesterolMg,
+        profile.Ingredients,
+        profile.DataSource,
+        profile.IsVerified,
+        profile.LastVerifiedAt)
+    : null;
+        var allergens = product.Allergens
+            .Select(x => new ProductAllergenResponse(
+                x.Allergen,
+                x.Presence))
+            .ToList();
+
         return Result<GetProductByIdResponse>.Success(
             new GetProductByIdResponse(
                 product.Id.Value,
@@ -105,7 +133,7 @@ internal sealed class GetProductByIdHandler
                 product.Status.ToString(),
                 product.CreatedAt,
                 variants,
-                product.OptionGroups
+                                product.OptionGroups
                     .Select(group => new ProductOptionGroupResponse(
                         group.Id,
                         group.Name,
@@ -122,6 +150,9 @@ internal sealed class GetProductByIdHandler
                                 option.DisplayOrder))
                             .ToList()))
                     .ToList(),
+                nutrition,
+                allergens,
+                product.AllergenInformationStatus,
                 productPromotion));
     }
 

@@ -2,6 +2,7 @@ using eMarket.SharedKernel.Results;
 using MediatR;
 
 using eMarket.Domain.Common;
+using eMarket.Domain.Catalog.Products.Nutrition;
 namespace eMarket.Application.Catalog.Products.Commands.CreateProduct;
 
 
@@ -12,5 +13,9 @@ public sealed record CreateProductCommand(
     Currency Currency,
     string Sku,
     Guid CategoryId,
-    string? ImageUrl)
+    string? ImageUrl,
+    decimal? PackageNetAmount = null,
+    PackageMeasurementUnit? PackageUnit = null,
+    int? PackageUnitsPerPackage = null,
+    decimal? EdibleFraction = null)
     : IRequest<Result<CreateProductResponse>>;

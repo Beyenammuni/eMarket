@@ -1,3 +1,5 @@
+using Amazon.S3;
+using Amazon.S3.Model;
 using eMarket.Api.Common;
 using eMarket.Api.Common.Business;
 using eMarket.Api.Endpoints.Admin;
@@ -7,6 +9,7 @@ using eMarket.Api.Endpoints.Catalog.Products;
 using eMarket.Api.Endpoints.Identity;
 using eMarket.Api.Endpoints.Inventory;
 using eMarket.Api.Endpoints.Notifications;
+using eMarket.Api.Endpoints.Nutrition;
 using eMarket.Api.Endpoints.Orders;
 using eMarket.Api.Endpoints.Payments;
 using eMarket.Api.Endpoints.Promotions;
@@ -16,13 +19,16 @@ using eMarket.Api.Endpoints.Seller;
 using eMarket.Api.Endpoints.Subscriptions;
 using eMarket.Api.Hubs;
 using eMarket.Api.Services;
+using eMarket.Application.AI.Abstractions;
 using eMarket.Application.Catalog.Categories.Commands.UpdateCategory;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
+using eMarket.Infrastructure.AI;
 using eMarket.Infrastructure.Health;
 using eMarket.Infrastructure.Identity;
 using eMarket.Infrastructure.Persistence.Seeders;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using System.Threading.RateLimiting;
 
@@ -129,6 +135,7 @@ builder.Services.AddScoped<AdminSeeder>();
 builder.Services.AddScoped<SellerPlanSeeder>();
 var app = builder.Build();
 
+
 app.UseExceptionHandler();
 
 var forwardedHeaders = new ForwardedHeadersOptions
@@ -166,6 +173,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
+
 if (app.Environment.IsDevelopment())
 {
     app.MapSwagger();
@@ -185,6 +193,7 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 }).AllowAnonymous();
 app.MapAssignSellerRoleEndpoint();
 app.MapCartEndpoints();
+app.MapRecipeEndpoints();
 app.MapCategoryEndpoints();
 app.MapProductEndpoints();
 app.MapBusinessEndpoints();
@@ -192,6 +201,7 @@ app.MapOrderEndpoints();
 app.MapPaymentEndpoints();
 app.MapGetSellerDashboardEndpoint();
 app.MapGetAdvancedSalesReportEndpoint();
+app.MapGetMerchantAiInsightsEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
 app.MapGetAdvancedOrderAnalyticsEndpoint();
 app.MapGetStorePerformanceReportEndpoint();
@@ -211,7 +221,10 @@ app.MapPausePromotionEndpoint();
 app.MapCancelPromotionEndpoint();
 app.MapUpdatePromotionEndpoint();
 app.MapActivatePromotionEndpoint();
+app.MapCustomerShoppingAiEndpoints();
 app.MapGetPromotionByIdEndpoint();
+app.MapCustomerHealthProfileEndpoints();
+app.MapCustomerSmartBasketEndpoints();
 app.MapNotificationsEndpoints();
 app.MapHub<NotificationsHub>("/hubs/notifications")
    .RequireAuthorization();
@@ -226,22 +239,47 @@ using (var scope = app.Services.CreateScope())
     .GetRequiredService<SellerPlanSeeder>();
 
     await sellerPlanSeeder.SeedAsync();
-}
 
+    if (app.Environment.IsDevelopment())
+    {
+        var nutritionSeeder = scope.ServiceProvider
+            .GetRequiredService<NutritionTestSeeder>();
+
+        await nutritionSeeder.SeedAsync();
+    }
+}
 
 if (app.Environment.IsDevelopment())
 {
-    using var scope = app.Services.CreateScope();
+    app.MapGet("/dev/storage-test", async (
+        IAmazonS3 s3Client,
+        IConfiguration configuration) =>
+    {
+        var bucketName = configuration["BackblazeB2:BucketName"];
 
-    var subMerchantService = scope.ServiceProvider
-        .GetRequiredService<IIyzicoSubMerchantService>();
+        try
+        {
+            var response = await s3Client.ListObjectsV2Async(
+                new ListObjectsV2Request
+                {
+                    BucketName = bucketName,
+                    MaxKeys = 1
+                });
 
-
-    var result = await subMerchantService.UpdatePersonalSubMerchantAsync(
-        Guid.Parse("5b7ab094-9f80-4a99-9bef-a386fa076f78"));
-
-    Console.WriteLine(
-        $"Sub-merchant update: Success={result.IsSuccess}, Status={result.Status}, Error={result.Error}");
+            return Results.Ok(new
+            {
+                Success = true,
+                Message = "Backblaze B2 connection successful."
+            });
+        }
+        catch (AmazonS3Exception ex)
+        {
+            return Results.Problem(
+                title: "Backblaze B2 connection failed",
+                detail: $"S3 Error: {ex.ErrorCode} - {ex.Message}",
+                statusCode: 502);
+        }
+    });
 }
 
 app.Run();

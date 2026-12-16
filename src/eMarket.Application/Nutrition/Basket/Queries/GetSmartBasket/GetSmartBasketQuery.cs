@@ -1,0 +1,7 @@
+using eMarket.Application.Nutrition.Basket;
+using eMarket.SharedKernel.Results;
+using MediatR;
+namespace eMarket.Application.Nutrition.Basket.Queries.GetSmartBasket;
+public sealed record GetSmartBasketQuery : IRequest<Result<SmartBasketResponse>>;
+public sealed record SmartBasketResponse(NutritionBasketResult Nutrition, IReadOnlyList<SmartBasketSafetyItem> Safety);
+public sealed record SmartBasketSafetyItem(Guid ProductId, string ProductName, string AllergenStatus, IReadOnlyList<string> Conflicts, string DietaryStatus);

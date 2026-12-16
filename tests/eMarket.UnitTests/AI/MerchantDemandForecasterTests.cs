@@ -1,0 +1,69 @@
+using eMarket.Application.AI.Merchant;
+using eMarket.Application.Common.IRepositories;
+using FluentAssertions;
+using Xunit;
+
+namespace eMarket.UnitTests.AI;
+
+public sealed class MerchantDemandForecasterTests
+{
+    [Fact]
+    public void Build_Should_UseSevenCalendarDaysAndMarkAccuracyUnmeasured()
+    {
+        var toUtc = new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc);
+        var dailySales = new[]
+        {
+            new MerchantDailySales(toUtc.AddDays(-7), 1, 2, 10m),
+            new MerchantDailySales(toUtc.AddDays(-5), 1, 4, 20m),
+            new MerchantDailySales(toUtc.AddDays(-1), 1, 1, 5m)
+        };
+
+        var forecast = MerchantDemandForecaster.Build(
+            dailySales,
+            toUtc.AddDays(-30),
+            toUtc);
+
+        forecast.EstimatedUnits.Should().Be(7m);
+        forecast.HistoricalDaysWithSales.Should().Be(3);
+        forecast.DataCoverage.Should().Be("Limited sales history");
+        forecast.AccuracyMeasured.Should().BeFalse();
+        forecast.ForecastWindowEndUtc.Should().Be(toUtc.AddDays(7));
+    }
+
+    [Fact]
+    public void Build_Should_NotTreatDaysBeforeRequestedPeriodAsZeroSales()
+    {
+        var toUtc = new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc);
+        var fromUtc = toUtc.AddDays(-2);
+        var dailySales = new[]
+        {
+            new MerchantDailySales(toUtc.AddDays(-2), 1, 2, 10m),
+            new MerchantDailySales(toUtc.AddDays(-1), 1, 4, 20m)
+        };
+
+        var forecast = MerchantDemandForecaster.Build(
+            dailySales,
+            fromUtc,
+            toUtc);
+
+        forecast.EstimatedUnits.Should().Be(21m);
+        forecast.HistoricalDaysWithSales.Should().Be(2);
+    }
+
+    [Fact]
+    public void OperationalInsights_Should_SeparateZeroStockSlowMoversAndReorderEstimate()
+    {
+        var signals = new[]
+        {
+            new MerchantProductSignal(Guid.NewGuid(), "Out", 0, 10, 4),
+            new MerchantProductSignal(Guid.NewGuid(), "Dormant", 3, 0, 8),
+            new MerchantProductSignal(Guid.NewGuid(), "Stable", 20, 30, 30)
+        };
+        var result = MerchantOperationalInsightsBuilder.Build(signals, null);
+        result.StockAlerts.Should().ContainSingle().Which.ProductName.Should().Be("Out");
+        result.SlowMovingProducts.Should().ContainSingle().Which.ProductName.Should().Be("Dormant");
+        result.ReorderSuggestions.Should().Contain(x => x.ProductName == "Out" && x.SuggestedUnits == 5);
+        result.ReorderSuggestions.Should().NotContain(x => x.ProductName == "Dormant");
+        result.ForecastAccuracyMeasured.Should().BeFalse();
+    }
+}

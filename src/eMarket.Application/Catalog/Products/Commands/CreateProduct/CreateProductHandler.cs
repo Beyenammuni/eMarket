@@ -5,6 +5,7 @@ using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Catalog.Products.Nutrition;
 using eMarket.SharedKernel.Results;
 using MediatR;
 using static eMarket.Application.Common.Authorization.Permissions;
@@ -100,6 +101,25 @@ internal sealed class CreateProductCommandHandler
         }
 
         var product = productResult.Value;
+
+        if (request.PackageNetAmount.HasValue || request.PackageUnit.HasValue ||
+            request.PackageUnitsPerPackage.HasValue || request.EdibleFraction.HasValue)
+        {
+            if (!request.PackageNetAmount.HasValue || !request.PackageUnit.HasValue)
+                return Result<CreateProductResponse>.Failure(ProductErrors.InvalidPackage);
+            try
+            {
+                product.SetPackage(ProductPackage.Create(
+                    request.PackageNetAmount.Value,
+                    request.PackageUnit.Value,
+                    request.PackageUnitsPerPackage ?? 1,
+                    request.EdibleFraction));
+            }
+            catch (ArgumentException)
+            {
+                return Result<CreateProductResponse>.Failure(ProductErrors.InvalidPackage);
+            }
+        }
 
         await _productRepository.AddAsync(
             product,

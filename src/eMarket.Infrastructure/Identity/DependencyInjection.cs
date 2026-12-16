@@ -1,12 +1,29 @@
+using Amazon.Runtime;
+using Amazon.S3;
 using eMarket.Api.Common.Authentication;
+using eMarket.Application.AI.Abstractions;
+using eMarket.Application.AI.Merchant;
+using eMarket.Application.AI.Nutrition.Abstractions;
+using eMarket.Application.AI.Nutrition.Services;
+using eMarket.Application.AI.Shopping.Abstractions;
+using eMarket.Application.AI.Shopping.Services;
 using eMarket.Application.Behaviors;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Common.Interfaces.Nutrition;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
+using eMarket.Application.Nutrition.Allergens;
+using eMarket.Application.Nutrition.DietaryCompatibility;
+using eMarket.Application.Nutrition.Scoring;
+using eMarket.Application.Nutrition.Services;
+using eMarket.Application.Nutrition.Recommendations;
+using eMarket.Application.Nutrition.Suitability;
+using eMarket.Application.Nutrition.Recipes;
 using eMarket.Application.Sales.Orders.Services;
 using eMarket.Application.Sales.Payments.Services;
 using eMarket.Application.Services;
 using eMarket.Infrastructure.Admin;
+using eMarket.Infrastructure.AI;
 using eMarket.Infrastructure.BackgroundJobs;
 using eMarket.Infrastructure.Identity.Jwt;
 using eMarket.Infrastructure.Messaging;
@@ -14,8 +31,10 @@ using eMarket.Infrastructure.Payments.Iyzico;
 using eMarket.Infrastructure.Persistence;
 using eMarket.Infrastructure.Persistence.Interceptors;
 using eMarket.Infrastructure.Persistence.Repositories;
+using eMarket.Infrastructure.Persistence.Seeders;
 using eMarket.Infrastructure.Security;
 using eMarket.Infrastructure.Services;
+using eMarket.Infrastructure.Storage.CloudflareR2;
 using eMarket.Infrastructure.Subscriptions;
 using FluentValidation;
 using MediatR;
@@ -27,9 +46,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Resend;
-using System.IO;
 using System.Text;
 
 namespace eMarket.Infrastructure.Identity;
@@ -92,20 +111,37 @@ public static class DependencyInjection
         services.AddHttpContextAccessor();
 
         services.AddScoped<ICurrentUser, CurrentUser>();
-
+        services.AddScoped<NutritionScoreCalculator>();
+        services.AddScoped<RecipeNutritionService>();
+        services.AddScoped<IRecipeRepository, RecipeRepository>();
+        services.AddScoped<eMarket.Application.Nutrition.Basket.NutritionBasketCalculator>();
+        services.AddScoped<NutritionAiIntentParser>();
+        services.AddScoped<INutritionAiAssistant, NutritionAiAssistant>();
+        // Nutrition Analysis
+        services.AddScoped<AllergenSafetyEvaluator>();
+        services.AddScoped<NutritionSuitabilityEvaluator>();
+        services.AddScoped<DietaryCompatibilityEvaluator>();
+        services.AddScoped<NutritionRecommendationEngine>();
+        services.AddScoped<NutritionRecommendationService>();
+        services.AddScoped<ProductNutritionAnalysisService>();
+        services.AddScoped<NutritionTestSeeder>();
         services.AddScoped<IBusinessDbContext>(sp =>
             sp.GetRequiredService<AppDbContext>());
         services.AddScoped<ISellerPlanFeatureService, SellerPlanFeatureService>();
-
+        services.AddScoped<ShoppingProductSearchService>();
         services.AddScoped<ICatalogDbContext>(sp =>
             sp.GetRequiredService<AppDbContext>());
         services.AddScoped<INotificationDbContext>(
     provider => provider.GetRequiredService<AppDbContext>());
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IMerchantAnalyticsRepository, MerchantAnalyticsRepository>();
+        services.AddScoped<MerchantAiAssistant>();
         services.AddScoped<IPromotionPricingService, PromotionPricingService>();
         services.AddScoped<
     ISellerPlanPaymentGateway,
     IyzicoSellerPlanPaymentGateway>();
+        services.AddScoped<ShoppingAiIntentParser>();
+        services.AddScoped<IShoppingAiAssistant, ShoppingAiAssistant>();
 
         services.AddScoped<IIdentityDbContext>(sp =>
             sp.GetRequiredService<AppDbContext>());
@@ -122,12 +158,54 @@ public static class DependencyInjection
                     "Resend API key is not configured.");
         });
 
-        services.AddHttpClient<IResend, ResendClient>();
+        services.Configure<OpenAiOptions>(
+    configuration.GetSection(OpenAiOptions.SectionName));
 
+        services.AddHttpClient<OpenAiProvider>((serviceProvider, client) =>
+        {
+            var options = serviceProvider
+                .GetRequiredService<IOptions<OpenAiOptions>>()
+                .Value;
+
+            client.BaseAddress = new Uri(options.BaseUrl);
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+        services.Configure<GeminiOptions>(
+    configuration.GetSection(GeminiOptions.SectionName));
+        services.Configure<AiProviderOptions>(
+    configuration.GetSection(AiProviderOptions.SectionName));
+
+        services.AddScoped<AiProviderFactory>();
+
+        services.AddScoped<IAiProvider>(serviceProvider =>
+            serviceProvider
+                .GetRequiredService<AiProviderFactory>()
+                .Create());
+
+        services.AddHttpClient<GeminiProvider>((serviceProvider, client) =>
+        {
+            client.BaseAddress = new Uri(
+                "https://generativelanguage.googleapis.com/v1beta/");
+
+            var options = serviceProvider
+                .GetRequiredService<IOptions<GeminiOptions>>()
+                .Value;
+
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+        services.AddHttpClient<IResend, ResendClient>();
+        services.AddScoped<NutritionProductSearchService>();
         services.AddScoped<IAdminDashboardRepository,
             AdminDashboardRepository>();
         services.AddScoped<IUserAddressRepository, UserAddressRepository>();
-
+        services.AddHttpClient<INutritionDataProvider, OpenFoodFactsNutritionDataProvider>(
+    client =>
+    {
+        client.BaseAddress = new Uri("https://world.openfoodfacts.org/");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("PazoraAI/1.0");
+        client.Timeout = TimeSpan.FromSeconds(15);
+    });
+        services.AddScoped<NutritionDataImportService>();
         // Payment provider
         var paymentProvider =
             configuration["Payments:Provider"]?.Trim();
@@ -263,7 +341,47 @@ public static class DependencyInjection
             throw new InvalidOperationException(
                 "DefaultConnection is not configured.");
         }
-        
+
+        // Backblaze B2 Storage
+        services.Configure<CloudflareR2Options>(
+            configuration.GetSection(
+                CloudflareR2Options.SectionName));
+
+        services.AddSingleton<IAmazonS3>(serviceProvider =>
+        {
+            var options = serviceProvider
+                .GetRequiredService<
+                    Microsoft.Extensions.Options.IOptions<CloudflareR2Options>>()
+                .Value;
+
+            if (string.IsNullOrWhiteSpace(options.ServiceUrl) ||
+                string.IsNullOrWhiteSpace(options.AccessKeyId) ||
+                string.IsNullOrWhiteSpace(options.SecretAccessKey) ||
+                string.IsNullOrWhiteSpace(options.BucketName))
+            {
+                throw new InvalidOperationException(
+                    "Backblaze B2 configuration is incomplete.");
+            }
+
+            var credentials = new BasicAWSCredentials(
+                options.AccessKeyId,
+                options.SecretAccessKey);
+
+            var config = new AmazonS3Config
+            {
+                ServiceURL = options.ServiceUrl,
+                ForcePathStyle = true,
+                AuthenticationRegion = "eu-central-003"
+            };
+
+            return new AmazonS3Client(credentials, config);
+        });
+
+        services.AddScoped<
+            IFileStorageService,
+            CloudflareR2FileStorageService>();
+
+
         services
             .AddAuthentication(
                 JwtBearerDefaults.AuthenticationScheme)

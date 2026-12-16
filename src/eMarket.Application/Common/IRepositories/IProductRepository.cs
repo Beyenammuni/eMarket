@@ -1,3 +1,6 @@
+
+using eMarket.Application.AI.Shopping.Models;
+using eMarket.Application.Nutrition.Services;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
@@ -38,8 +41,16 @@ public interface IProductRepository
         string? sortBy,
         bool sortDescending,
         CancellationToken cancellationToken = default);
+
     Task<List<Product>> GetByIdsAsync(
-    IReadOnlyCollection<ProductId> ids,
-    BusinessId businessId,
+        IReadOnlyCollection<ProductId> ids,
+        BusinessId businessId,
+        CancellationToken cancellationToken = default);
+
+    Task<(List<Product> Items, int TotalCount)> SearchNutritionProductsAsync(
+        NutritionProductSearchCriteria criteria,
+        CancellationToken cancellationToken = default);
+    Task<(List<Product> Items, int TotalCount)> SearchShoppingProductsAsync(
+    ShoppingProductSearchCriteria criteria,
     CancellationToken cancellationToken = default);
 }

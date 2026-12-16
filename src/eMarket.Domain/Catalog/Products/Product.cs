@@ -1,6 +1,7 @@
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products.Events;
+using eMarket.Domain.Catalog.Products.Nutrition;
 using eMarket.Domain.Catalog.Products.Options;
 using eMarket.Domain.Catalog.Products.Rules;
 using eMarket.Domain.Catalog.Products.ValueObjects;
@@ -69,7 +70,14 @@ public sealed class Product : AggregateRoot<ProductId>
     public IReadOnlyCollection<ProductVariant> Variants
         => _variants.AsReadOnly();
     private readonly List<ProductOptionGroup> _optionGroups = [];
-
+    public ProductNutritionProfile? NutritionProfile { get; private set; }
+    public ProductPackage? Package { get; private set; }
+    public ICollection<ProductDietaryClassification> DietaryClassifications { get; private set; } = [];
+    public AllergenInformationStatus AllergenInformationStatus
+    {
+        get;
+        private set;
+    } = AllergenInformationStatus.Unknown;
     public IReadOnlyCollection<ProductOptionGroup> OptionGroups
         => _optionGroups.AsReadOnly();
     public static Result<Product> Create(
@@ -220,6 +228,7 @@ public sealed class Product : AggregateRoot<ProductId>
 
         return Result.Success();
     }
+
     public Result ChangeDescription(
     ProductDescription newDescription)
     {
@@ -298,6 +307,138 @@ public sealed class Product : AggregateRoot<ProductId>
         _optionGroups.Add(optionGroup);
         UpdatedAt = DateTime.UtcNow;
 
+        return Result.Success();
+    }
+    public Result SetNutritionProfile(
+    ProductNutritionProfile nutritionProfile)
+    {
+        ArgumentNullException.ThrowIfNull(nutritionProfile);
+
+        if (nutritionProfile.ProductId != Id)
+        {
+            return Result.Failure(
+                ProductErrors.InvalidNutritionProfile);
+        }
+
+        NutritionProfile = nutritionProfile;
+        UpdatedAt = DateTime.UtcNow;
+
+        return Result.Success();
+    }
+    private readonly List<ProductAllergen> _allergens = [];
+
+    public IReadOnlyCollection<ProductAllergen> Allergens
+        => _allergens.AsReadOnly();
+    public Result AddAllergen(ProductAllergen allergen)
+    {
+        ArgumentNullException.ThrowIfNull(allergen);
+
+        if (allergen.ProductId != Id)
+        {
+            return Result.Failure(
+                ProductErrors.InvalidAllergen);
+        }
+
+        if (_allergens.Any(x => x.Allergen == allergen.Allergen))
+        {
+            return Result.Failure(
+                ProductErrors.AllergenAlreadyExists);
+        }
+
+        _allergens.Add(allergen);
+        AllergenInformationStatus = AllergenInformationStatus.Incomplete;
+        UpdatedAt = DateTime.UtcNow;
+
+        return Result.Success();
+    }
+    public Result RemoveAllergen(AllergenType allergen)
+    {
+        var existing = _allergens.FirstOrDefault(
+            x => x.Allergen == allergen);
+
+        if (existing is null)
+        {
+            return Result.Failure(
+                ProductErrors.AllergenNotFound);
+        }
+
+        _allergens.Remove(existing);
+        AllergenInformationStatus = AllergenInformationStatus.Incomplete;
+        UpdatedAt = DateTime.UtcNow;
+
+        return Result.Success();
+    }
+    public Result UpdateAllergenInformationStatus(
+    AllergenInformationStatus status)
+    {
+        if (!Enum.IsDefined(status))
+        {
+            return Result.Failure(
+                ProductErrors.InvalidAllergenInformationStatus);
+        }
+
+        if (status == AllergenInformationStatus.NoKnownAllergens &&
+            _allergens.Count > 0)
+        {
+            return Result.Failure(
+                ProductErrors.AllergensExist);
+        }
+
+        if (status == AllergenInformationStatus.Complete &&
+            _allergens.Count == 0)
+        {
+            return Result.Failure(
+                ProductErrors.AllergenAssessmentRequired);
+        }
+
+        if (status == AllergenInformationStatus.Unknown &&
+            _allergens.Count > 0)
+        {
+            return Result.Failure(
+                ProductErrors.AllergensExist);
+        }
+
+        AllergenInformationStatus = status;
+        UpdatedAt = DateTime.UtcNow;
+
+        return Result.Success();
+    }
+    public void AddDietaryClassification(
+    ProductDietaryClassification classification)
+    {
+        ArgumentNullException.ThrowIfNull(classification);
+
+        UpdateDietaryClassifications([classification]);
+    }
+    public void UpdateDietaryClassifications(
+     IEnumerable<ProductDietaryClassification> classifications)
+    {
+        ArgumentNullException.ThrowIfNull(classifications);
+
+        var items = classifications.ToList();
+
+        if (items.Any(x => x.ProductId != Id))
+            throw new InvalidOperationException(
+                "Dietary classifications must belong to this product.");
+
+        foreach (var item in items)
+        {
+            var existing = DietaryClassifications
+                .Where(x => x.Type == item.Type)
+                .ToList();
+
+            foreach (var classification in existing)
+                DietaryClassifications.Remove(classification);
+
+            DietaryClassifications.Add(item);
+        }
+    }
+
+    public Result SetPackage(ProductPackage package)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        Package = package;
+        UpdatedAt = DateTime.UtcNow;
         return Result.Success();
     }
 }
