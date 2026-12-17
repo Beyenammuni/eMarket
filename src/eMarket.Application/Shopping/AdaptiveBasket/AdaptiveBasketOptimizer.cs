@@ -32,7 +32,7 @@ public sealed class AdaptiveBasketOptimizer
         var remaining = budget;
         foreach (var item in candidates.OrderBy(x => x.Price).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
             AddAffordableQuantity(item, selected, ref remaining);
-        return CreatePlan(candidates, selected, budget, remaining,
+        return CreatePlan(candidates, selected, budget,
             "lowest-cost", "الأكثر توفيراً",
             "أُعطيت الأولوية لأقل سعر للوحدة مع احترام المخزون والميزانية.");
     }
@@ -42,19 +42,16 @@ public sealed class AdaptiveBasketOptimizer
     {
         var selected = new Dictionary<Guid, int>();
         var remaining = budget;
-        // First pass: buy one unit from each affordable category, preferring
-        // the least expensive available item in that category.
         foreach (var item in candidates
             .GroupBy(x => x.CategoryId)
             .Select(g => g.OrderBy(x => x.Price).First())
             .OrderBy(x => x.Price))
             AddAffordableQuantity(item, selected, ref remaining, maximumQuantity: 1);
 
-        // Second pass: spend remaining budget using low-cost available units.
         foreach (var item in candidates.OrderBy(x => x.Price).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
             AddAffordableQuantity(item, selected, ref remaining);
 
-        return CreatePlan(candidates, selected, budget, remaining,
+        return CreatePlan(candidates, selected, budget,
             "balanced", "السلة المتوازنة",
             "حاولت الخطة تغطية أكبر عدد من فئات المنتجات أولاً، ثم استخدمت المتبقي من الميزانية.");
     }
@@ -64,8 +61,6 @@ public sealed class AdaptiveBasketOptimizer
     {
         var selected = new Dictionary<Guid, int>();
         var remaining = budget;
-        // Prefer the merchant with the broadest affordable in-stock assortment;
-        // this is a deterministic heuristic, not a global mathematical optimum.
         var merchants = candidates
             .GroupBy(x => x.BusinessId)
             .OrderByDescending(g => g.Select(x => x.CategoryId).Distinct().Count())
@@ -73,14 +68,12 @@ public sealed class AdaptiveBasketOptimizer
             .ThenBy(g => g.Key);
 
         foreach (var merchant in merchants)
-        {
             foreach (var item in merchant.OrderBy(x => x.Price))
                 AddAffordableQuantity(item, selected, ref remaining);
-        }
 
-        return CreatePlan(candidates, selected, budget, remaining,
+        return CreatePlan(candidates, selected, budget,
             "fewest-stores", "متاجر أقل",
-            "ترجّح الخطة المتاجر التي توفر تنوعاً أكبر من المنتجات المتاحة؛ وقد لا تكون أقل عدد ممكن عالمياً.");
+            "ترجّح الخطة المتاجر التي توفر تنوعاً أكبر من المنتجات المتاحة؛ وهي قاعدة تقريبية وليست حلاً أمثل عالمياً.");
     }
 
     private static void AddAffordableQuantity(
@@ -92,7 +85,7 @@ public sealed class AdaptiveBasketOptimizer
         if (item.Price <= 0 || item.StockQuantity <= 0 || remaining < item.Price)
             return;
 
-        var alreadySelected = selected.GetValueOrDefault(item.ProductId);
+        selected.TryGetValue(item.ProductId, out var alreadySelected);
         var available = Math.Max(0, item.StockQuantity - alreadySelected);
         var affordable = (int)decimal.Floor(remaining / item.Price);
         var quantity = Math.Min(available, affordable);
@@ -108,7 +101,6 @@ public sealed class AdaptiveBasketOptimizer
         IReadOnlyList<ShoppingProductItem> candidates,
         IDictionary<Guid, int> selected,
         decimal budget,
-        decimal remaining,
         string strategy,
         string title,
         string strategyExplanation)
