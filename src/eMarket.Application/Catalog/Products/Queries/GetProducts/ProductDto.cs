@@ -26,6 +26,7 @@ public sealed record ProductDto(
     string Name,
     string Description,
     decimal Price,
+    Currency Currency,
     string? ImageUrl,
     int StockQuantity,
     string Status,
