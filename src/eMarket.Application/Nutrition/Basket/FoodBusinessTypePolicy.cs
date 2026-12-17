@@ -1,4 +1,3 @@
-using eMarket.Domain.Businesses.ValueObjects;
 using eMarket.Domain.Catalog.Products;
 
 namespace eMarket.Application.Nutrition.Basket;
@@ -10,27 +9,22 @@ namespace eMarket.Application.Nutrition.Basket;
 /// </summary>
 public static class FoodBusinessTypePolicy
 {
-    public static bool IsFoodBusiness(BusinessType type)
+    public static bool IsFoodBusiness(string? businessType)
     {
-        ArgumentNullException.ThrowIfNull(type);
-
-        return type == BusinessType.Grocery ||
-               type == BusinessType.Supermarket ||
-               type == BusinessType.Bakery ||
-               type == BusinessType.Restaurant ||
-               type == BusinessType.Butcher ||
-               type == BusinessType.FishMarket ||
-               type == BusinessType.FruitAndVegetable ||
-               type == BusinessType.Cafe ||
-               type == BusinessType.SweetsAndDesserts;
+        return businessType is "Grocery" or
+            "Supermarket" or
+            "Bakery" or
+            "Restaurant" or
+            "Butcher" or
+            "FishMarket" or
+            "FruitAndVegetable" or
+            "Cafe" or
+            "SweetsAndDesserts";
     }
 
-    public static bool IsFoodProduct(Product product, BusinessType? businessType)
+    public static bool IsFoodProduct(Product product, bool isFoodBusiness)
     {
         ArgumentNullException.ThrowIfNull(product);
-
-        return businessType is not null &&
-               IsFoodBusiness(businessType) &&
-               product.NutritionProfile is not null;
+        return isFoodBusiness && product.NutritionProfile is not null;
     }
 }
