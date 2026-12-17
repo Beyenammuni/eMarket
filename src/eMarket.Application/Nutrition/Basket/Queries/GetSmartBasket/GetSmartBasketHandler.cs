@@ -33,6 +33,7 @@ internal sealed class GetSmartBasketHandler(
 
         var healthProfile = await identity.CustomerHealthProfiles
             .AsNoTracking()
+            .Where(x => x.HasActiveConsent)
             .Include(x => x.Allergies)
             .FirstOrDefaultAsync(x => x.Id == currentUser.UserId, cancellationToken);
 
