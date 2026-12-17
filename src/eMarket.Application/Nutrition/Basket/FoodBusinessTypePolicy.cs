@@ -3,9 +3,11 @@ using eMarket.Domain.Catalog.Products;
 namespace eMarket.Application.Nutrition.Basket;
 
 /// <summary>
-/// Identifies food-sector products for basket nutrition features.
-/// A nutrition profile is also required so non-food catalog items from
-/// supermarkets (for example household goods) are not treated as food.
+/// Uses the seller's registered business type to identify food products.
+/// General grocery/supermarket catalogs can contain non-food goods, so those
+/// require a nutrition profile as an additional food signal. Dedicated food
+/// sellers may have food products whose nutrition profile has not been entered
+/// yet; those products remain visible as uncalculated items.
 /// </summary>
 public static class FoodBusinessTypePolicy
 {
@@ -22,9 +24,24 @@ public static class FoodBusinessTypePolicy
             "SweetsAndDesserts";
     }
 
-    public static bool IsFoodProduct(Product product, bool isFoodBusiness)
+    public static bool IsFoodProduct(Product product, string? businessType)
     {
         ArgumentNullException.ThrowIfNull(product);
-        return isFoodBusiness && product.NutritionProfile is not null;
+
+        if (!IsFoodBusiness(businessType))
+        {
+            return false;
+        }
+
+        // Grocers and supermarkets may also sell household, pharmacy or other
+        // non-food items. A nutrition profile is the reliable discriminator.
+        if (businessType is "Grocery" or "Supermarket")
+        {
+            return product.NutritionProfile is not null;
+        }
+
+        // Dedicated food businesses may list products before nutrition data
+        // has been verified or entered.
+        return true;
     }
 }
