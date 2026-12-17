@@ -9,7 +9,9 @@ public sealed record AnalyzeSmartBasketQuery
 public sealed record SmartBasketAnalysis(
     IReadOnlyCollection<SmartBasketItemAnalysis> Items,
     IReadOnlyCollection<eMarket.Application.Nutrition.Recommendations.NutritionRecommendation> SafeAlternatives,
-    string NutritionTotalsNote);
+    string NutritionTotalsNote,
+    bool HasFoodItems,
+    bool PersonalAnalysisRequiresConsent);
 
 public sealed record SmartBasketItemAnalysis(
     Guid ProductId,
