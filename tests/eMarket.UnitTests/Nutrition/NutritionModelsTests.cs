@@ -49,23 +49,63 @@ public sealed class NutritionModelsTests
     }
 
     [Fact]
-    public void Basket_calculates_from_verified_package_mass_not_cart_count_as_grams()
+    public void Basket_calculates_all_nutrients_from_verified_package_mass_and_cart_package_count()
     {
         var product = CreateVerifiedProduct();
-        product.SetPackage(ProductPackage.Create(250, PackageMeasurementUnit.Gram, 1));
+        product.SetPackage(ProductPackage.Create(250, PackageMeasurementUnit.Gram, 1, edibleFraction: 1m));
+
         var result = new NutritionBasketCalculator().Calculate([new NutritionBasketLine(product, 2)]);
-        Assert.Equal(0, result.Totals.EnergyKcal);
+
+        Assert.Equal(500m, result.Totals.EnergyKcal);
+        Assert.Equal(25m, result.Totals.ProteinGrams);
+        Assert.Equal(50m, result.Totals.CarbohydratesGrams);
+        Assert.Equal(10m, result.Totals.SugarsGrams);
+        Assert.Equal(15m, result.Totals.FatGrams);
+        Assert.Equal(5m, result.Totals.SaturatedFatGrams);
+        Assert.Equal(10m, result.Totals.FiberGrams);
+        Assert.Equal(2.5m, result.Totals.SaltGrams);
+        Assert.Equal(1, result.CalculatedItemCount);
+        Assert.Empty(result.UncalculatedItems);
+    }
+
+    [Fact]
+    public void Basket_applies_edible_fraction_to_package_quantity()
+    {
+        var product = CreateVerifiedProduct();
+        product.SetPackage(ProductPackage.Create(250, PackageMeasurementUnit.Gram, 1, edibleFraction: 0.8m));
+
+        var result = new NutritionBasketCalculator().Calculate([new NutritionBasketLine(product, 2)]);
+
+        Assert.Equal(400m, result.Totals.EnergyKcal);
+        Assert.Equal(20m, result.Totals.ProteinGrams);
+        Assert.Equal(1, result.CalculatedItemCount);
     }
 
     [Fact]
     public void Basket_skips_unverified_products_and_reports_reason()
     {
         var product = CreateVerifiedProduct();
-        product.SetPackage(ProductPackage.Create(250, PackageMeasurementUnit.Gram));
+        product.SetPackage(ProductPackage.Create(250, PackageMeasurementUnit.Gram, edibleFraction: 1m));
         product.NutritionProfile!.Update(NutritionMeasurementBasis.Per100Grams, NutritionProductCategory.GeneralFood, 100, 5, 10, 2, null, 3, 1, null, 2, 0.5m, null, null, null, null, null, "Test", null, null);
+
         var result = new NutritionBasketCalculator().Calculate([new NutritionBasketLine(product, 3)]);
+
         Assert.Equal(0, result.CalculatedItemCount);
+        Assert.Equal(0m, result.Totals.EnergyKcal);
         Assert.Contains("verified", Assert.Single(result.UncalculatedItems).Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Basket_skips_products_with_incompatible_package_measurement_basis()
+    {
+        var product = CreateVerifiedProduct();
+        product.SetPackage(ProductPackage.Create(500, PackageMeasurementUnit.Milliliter, edibleFraction: 1m));
+
+        var result = new NutritionBasketCalculator().Calculate([new NutritionBasketLine(product, 1)]);
+
+        Assert.Equal(0, result.CalculatedItemCount);
+        Assert.Equal(0m, result.Totals.EnergyKcal);
+        Assert.Contains("per 100 g", Assert.Single(result.UncalculatedItems).Reason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
