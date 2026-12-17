@@ -57,7 +57,7 @@ internal sealed class AnalyzeSmartBasketHandler(
         }
 
         var items = new List<SmartBasketItemAnalysis>();
-        var foodBusinessCache = new Dictionary<Guid, bool>();
+        var foodBusinessCache = new Dictionary<Guid, string?>();
         var hasFoodItems = false;
 
         foreach (var cartItem in cart.Items)
@@ -71,18 +71,17 @@ internal sealed class AnalyzeSmartBasketHandler(
                 continue;
             }
 
-            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var isFoodBusiness))
+            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var businessType))
             {
                 var business = await businessRepository.GetByIdAsync(
                     product.BusinessId,
                     cancellationToken);
 
-                isFoodBusiness = business is not null &&
-                    FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
-                foodBusinessCache[product.BusinessId.Value] = isFoodBusiness;
+                businessType = business?.Type.Name;
+                foodBusinessCache[product.BusinessId.Value] = businessType;
             }
 
-            if (!FoodBusinessTypePolicy.IsFoodProduct(product, isFoodBusiness))
+            if (!FoodBusinessTypePolicy.IsFoodProduct(product, businessType))
             {
                 continue;
             }
@@ -150,18 +149,17 @@ internal sealed class AnalyzeSmartBasketHandler(
                     continue;
                 }
 
-                if (!foodBusinessCache.TryGetValue(alternative.BusinessId.Value, out var isFoodBusiness))
+                if (!foodBusinessCache.TryGetValue(alternative.BusinessId.Value, out var alternativeBusinessType))
                 {
                     var business = await businessRepository.GetByIdAsync(
                         alternative.BusinessId,
                         cancellationToken);
 
-                    isFoodBusiness = business is not null &&
-                        FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
-                    foodBusinessCache[alternative.BusinessId.Value] = isFoodBusiness;
+                    alternativeBusinessType = business?.Type.Name;
+                    foodBusinessCache[alternative.BusinessId.Value] = alternativeBusinessType;
                 }
 
-                if (FoodBusinessTypePolicy.IsFoodProduct(alternative, isFoodBusiness))
+                if (FoodBusinessTypePolicy.IsFoodProduct(alternative, alternativeBusinessType))
                 {
                     foodAlternativeIds.Add(recommendation.ProductId);
                 }
