@@ -28,7 +28,8 @@ internal sealed class GetNutritionRecommendationsHandler(
         }
 
         if (request.MaxBudget is <= 0 ||
-            (request.MaxBudget.HasValue && request.Currency is null))
+            request.MaxBudget.HasValue != request.Currency.HasValue ||
+            (request.Currency.HasValue && !Enum.IsDefined(request.Currency.Value)))
         {
             return Result<IReadOnlyCollection<NutritionRecommendation>>.Failure(
                 new Error(
