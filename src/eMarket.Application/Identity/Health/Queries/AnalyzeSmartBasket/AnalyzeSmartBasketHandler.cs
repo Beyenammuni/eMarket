@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Nutrition.Allergens;
+using eMarket.Application.Nutrition.Basket;
 using eMarket.Application.Nutrition.DietaryCompatibility;
 using eMarket.Application.Nutrition.Recommendations;
 using eMarket.Domain.Catalog.Products;
@@ -16,6 +17,7 @@ internal sealed class AnalyzeSmartBasketHandler(
     IIdentityDbContext identityContext,
     ICartRepository cartRepository,
     IProductRepository productRepository,
+    IBusinessRepository businessRepository,
     AllergenSafetyEvaluator allergenSafetyEvaluator,
     DietaryCompatibilityEvaluator dietaryCompatibilityEvaluator,
     NutritionRecommendationService recommendationService)
@@ -34,20 +36,10 @@ internal sealed class AnalyzeSmartBasketHandler(
 
         var healthProfile = await identityContext.CustomerHealthProfiles
             .AsNoTracking()
+            .Include(x => x.Allergies)
             .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
 
-        if (healthProfile is null)
-        {
-            return Result<SmartBasketAnalysis>.Failure(
-                CustomerHealthProfileErrors.ProfileNotFound);
-        }
-
-        if (!healthProfile.HasActiveConsent)
-        {
-            return Result<SmartBasketAnalysis>.Failure(
-                CustomerHealthProfileErrors.ConsentRequired);
-        }
-
+        var hasConsent = healthProfile is { HasActiveConsent: true };
         var cart = await cartRepository.GetActiveByUserAsync(
             userId,
             cancellationToken);
@@ -58,10 +50,14 @@ internal sealed class AnalyzeSmartBasketHandler(
                 new SmartBasketAnalysis(
                     [],
                     [],
-                    "Nutrition totals are not calculated because cart quantities are item counts, while product values use a per-100g or per-100ml basis."));
+                    "No active basket was found.",
+                    false,
+                    !hasConsent));
         }
 
         var items = new List<SmartBasketItemAnalysis>();
+        var foodBusinessCache = new Dictionary<Guid, bool>();
+
         foreach (var cartItem in cart.Items)
         {
             var product = await productRepository.GetByIdAsync(
@@ -70,14 +66,27 @@ internal sealed class AnalyzeSmartBasketHandler(
 
             if (product is null)
             {
-                items.Add(new SmartBasketItemAnalysis(
-                    cartItem.ProductId.Value,
-                    "Unavailable product",
-                    AllergenSafetyStatus.InsufficientInformation.ToString(),
-                    [],
-                    false,
-                    false,
-                    true));
+                continue;
+            }
+
+            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var isFoodBusiness))
+            {
+                var business = await businessRepository.GetByIdAsync(
+                    product.BusinessId,
+                    cancellationToken);
+
+                isFoodBusiness = business is not null &&
+                    FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
+                foodBusinessCache[product.BusinessId.Value] = isFoodBusiness;
+            }
+
+            if (!FoodBusinessTypePolicy.IsFoodProduct(product, isFoodBusiness))
+            {
+                continue;
+            }
+
+            if (!hasConsent || healthProfile is null)
+            {
                 continue;
             }
 
@@ -113,15 +122,54 @@ internal sealed class AnalyzeSmartBasketHandler(
                 needsReview));
         }
 
-        var alternatives = await recommendationService.RecommendAsync(
-            healthProfile,
-            10,
-            cancellationToken);
+        var hasFoodItems = foodBusinessCache.Count > 0 &&
+            cart.Items.Any(asyncCartItem => false); // replaced below
+
+        // The cache records food-sector businesses; a product-level check is
+        // required because a supermarket may also sell non-food goods.
+        hasFoodItems = false;
+        foreach (var cartItem in cart.Items)
+        {
+            var product = await productRepository.GetByIdAsync(
+                cartItem.ProductId,
+                cancellationToken);
+            if (product is null)
+            {
+                continue;
+            }
+
+            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var isFoodBusiness))
+            {
+                var business = await businessRepository.GetByIdAsync(
+                    product.BusinessId,
+                    cancellationToken);
+                isFoodBusiness = business is not null &&
+                    FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
+                foodBusinessCache[product.BusinessId.Value] = isFoodBusiness;
+            }
+
+            if (FoodBusinessTypePolicy.IsFoodProduct(product, isFoodBusiness))
+            {
+                hasFoodItems = true;
+                break;
+            }
+        }
+
+        var alternatives = hasConsent && hasFoodItems
+            ? await recommendationService.RecommendAsync(
+                healthProfile!,
+                10,
+                cancellationToken)
+            : [];
 
         return Result<SmartBasketAnalysis>.Success(
             new SmartBasketAnalysis(
                 items,
                 alternatives,
-                "Nutrition totals are not calculated because cart quantities are item counts, while product values use a per-100g or per-100ml basis."));
+                hasConsent
+                    ? "Nutrition totals are calculated by the basket nutrition endpoint."
+                    : "Personal allergy, dietary-preference and alternative analysis requires your explicit active health-profile consent.",
+                hasFoodItems,
+                !hasConsent));
     }
 }
