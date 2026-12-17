@@ -65,7 +65,9 @@ public sealed class NutritionProductSearchService(
                         .ToArray(),
                     DietaryClassifications: product.DietaryClassifications
                         .Select(x => $"{x.Type}:{x.Status}")
-                        .ToArray());
+                        .ToArray(),
+                    ImageUrl: product.ImageUrl,
+                    Currency: product.Price.Currency.ToString());
             })
             .ToList();
 
