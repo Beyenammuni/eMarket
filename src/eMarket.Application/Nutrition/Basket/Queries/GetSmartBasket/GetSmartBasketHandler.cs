@@ -57,7 +57,7 @@ internal sealed class GetSmartBasketHandler(
         var nutritionLines = new List<NutritionBasketLine>();
         var safetyLines = new List<SmartBasketSafetyItem>();
         var personalAnalysisRequiresConsent = healthProfile is null;
-        var foodBusinessCache = new Dictionary<Guid, bool>();
+        var foodBusinessCache = new Dictionary<Guid, string?>();
 
         foreach (var item in cart.Items)
         {
@@ -70,22 +70,21 @@ internal sealed class GetSmartBasketHandler(
                 continue;
             }
 
-            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var isFoodBusiness))
+            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var businessType))
             {
                 var business = await businesses.GetByIdAsync(
                     product.BusinessId,
                     cancellationToken);
 
-                isFoodBusiness = business is not null &&
-                                 FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
-                foodBusinessCache[product.BusinessId.Value] = isFoodBusiness;
+                businessType = business?.Type.Name;
+                foodBusinessCache[product.BusinessId.Value] = businessType;
             }
 
             // Products without a nutrition profile cannot be reliably identified
             // as food in a mixed supermarket catalog, so they are excluded.
             if (!FoodBusinessTypePolicy.IsFoodProduct(
                     product,
-                    isFoodBusiness))
+                    businessType))
             {
                 continue;
             }
