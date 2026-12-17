@@ -134,8 +134,8 @@ internal sealed class AnalyzeSmartBasketHandler(
         {
             var recommendations = await recommendationService.RecommendAsync(
                 healthProfile,
-                20,
-                cancellationToken);
+                take: 20,
+                cancellationToken: cancellationToken);
 
             var foodAlternativeIds = new HashSet<Guid>();
             foreach (var recommendation in recommendations)
