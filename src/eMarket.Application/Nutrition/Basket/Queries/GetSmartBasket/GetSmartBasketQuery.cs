@@ -9,7 +9,8 @@ public sealed record GetSmartBasketQuery : IRequest<Result<SmartBasketResponse>>
 public sealed record SmartBasketResponse(
     NutritionBasketResult Nutrition,
     IReadOnlyList<SmartBasketSafetyItem> Safety,
-    bool HasFoodItems);
+    bool HasFoodItems,
+    bool PersonalAnalysisRequiresConsent);
 
 public sealed record SmartBasketSafetyItem(
     Guid ProductId,
