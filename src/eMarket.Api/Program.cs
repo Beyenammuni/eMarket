@@ -22,6 +22,8 @@ using eMarket.Api.Services;
 using eMarket.Application.AI.Abstractions;
 using eMarket.Application.Catalog.Categories.Commands.UpdateCategory;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.AI.Shopping.Services;
+using eMarket.Application.Shopping.AdaptiveBasket;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Infrastructure.AI;
 using eMarket.Infrastructure.Health;
@@ -127,6 +129,8 @@ builder.Services.AddSwaggerGen(options =>
 
 
 builder.Services.AddScoped<IBusinessContext, BusinessContext>();
+builder.Services.AddScoped<ShoppingProductSearchService>();
+builder.Services.AddSingleton<AdaptiveBasketOptimizer>();
 builder.Services.AddHealthChecks()
 
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
@@ -193,6 +197,7 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 }).AllowAnonymous();
 app.MapAssignSellerRoleEndpoint();
 app.MapCartEndpoints();
+app.MapAdaptiveBasketEndpoints();
 app.MapRecipeEndpoints();
 app.MapCategoryEndpoints();
 app.MapProductEndpoints();
