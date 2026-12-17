@@ -1,3 +1,4 @@
+using eMarket.Application.Nutrition.Services;
 
 namespace eMarket.Application.AI.Nutrition.Abstractions;
 
@@ -14,4 +15,5 @@ public sealed record NutritionAiAssistantRequest(
 public sealed record NutritionAiAssistantResult(
     string Answer,
     string Provider,
-    string Model);
+    string Model,
+    IReadOnlyCollection<NutritionProductSearchResult>? Products = null);
