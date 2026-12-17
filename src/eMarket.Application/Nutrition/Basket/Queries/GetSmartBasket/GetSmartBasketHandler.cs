@@ -56,6 +56,7 @@ internal sealed class GetSmartBasketHandler(
 
         var nutritionLines = new List<NutritionBasketLine>();
         var safetyLines = new List<SmartBasketSafetyItem>();
+        var personalAnalysisRequiresConsent = healthProfile is null;
         var foodBusinessCache = new Dictionary<Guid, bool>();
 
         foreach (var item in cart.Items)
@@ -91,28 +92,26 @@ internal sealed class GetSmartBasketHandler(
 
             nutritionLines.Add(new(product, item.Quantity.Value));
 
-            var allergen = healthProfile is null
-                ? null
-                : allergens.Evaluate(product, healthProfile);
-            var compatible = healthProfile is null
-                ? null
-                : dietary.Evaluate(product, healthProfile);
+            if (healthProfile is not null)
+            {
+                var allergen = allergens.Evaluate(product, healthProfile);
+                var compatible = dietary.Evaluate(product, healthProfile);
 
-            safetyLines.Add(new(
-                product.Id.Value,
-                product.Name.Value,
-                allergen?.Status.ToString() ?? "Personal analysis requires active consent",
-                allergen?.Conflicts.Select(x => x.Allergen.ToString()).ToArray() ?? [],
-                compatible is null
-                    ? "Personal analysis requires active consent"
-                    : string.Join(", ", compatible.Preferences.Select(
+                safetyLines.Add(new(
+                    product.Id.Value,
+                    product.Name.Value,
+                    allergen.Status.ToString(),
+                    allergen.Conflicts.Select(x => x.Allergen.ToString()).ToArray(),
+                    string.Join(", ", compatible.Preferences.Select(
                         x => $"{x.Preference}: {x.Status}"))));
+            }
         }
 
         return Result<SmartBasketResponse>.Success(
             new(
                 calculator.Calculate(nutritionLines),
                 safetyLines,
-                nutritionLines.Count > 0));
+                nutritionLines.Count > 0,
+                personalAnalysisRequiresConsent));
     }
 }
