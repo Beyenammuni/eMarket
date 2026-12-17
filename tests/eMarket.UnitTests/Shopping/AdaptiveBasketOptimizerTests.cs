@@ -43,7 +43,7 @@ public sealed class AdaptiveBasketOptimizerTests
 
         var plans = _optimizer.Optimize(products, 10m);
 
-        plans.Should().OnlyContain(x => x.Items.Should().BeEmpty());
+        plans.SelectMany(x => x.Items).Should().BeEmpty();
     }
 
     private static ShoppingProductItem Item(
