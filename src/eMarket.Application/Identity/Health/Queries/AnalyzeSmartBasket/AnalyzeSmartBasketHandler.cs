@@ -57,6 +57,7 @@ internal sealed class AnalyzeSmartBasketHandler(
 
         var items = new List<SmartBasketItemAnalysis>();
         var foodBusinessCache = new Dictionary<Guid, bool>();
+        var hasFoodItems = false;
 
         foreach (var cartItem in cart.Items)
         {
@@ -85,6 +86,10 @@ internal sealed class AnalyzeSmartBasketHandler(
                 continue;
             }
 
+            hasFoodItems = true;
+
+            // Never evaluate personal health data or generate personal alternatives
+            // until the customer has explicitly granted active consent.
             if (!hasConsent || healthProfile is null)
             {
                 continue;
@@ -122,45 +127,13 @@ internal sealed class AnalyzeSmartBasketHandler(
                 needsReview));
         }
 
-        var hasFoodItems = foodBusinessCache.Count > 0 &&
-            cart.Items.Any(asyncCartItem => false); // replaced below
-
-        // The cache records food-sector businesses; a product-level check is
-        // required because a supermarket may also sell non-food goods.
-        hasFoodItems = false;
-        foreach (var cartItem in cart.Items)
-        {
-            var product = await productRepository.GetByIdAsync(
-                cartItem.ProductId,
-                cancellationToken);
-            if (product is null)
-            {
-                continue;
-            }
-
-            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var isFoodBusiness))
-            {
-                var business = await businessRepository.GetByIdAsync(
-                    product.BusinessId,
-                    cancellationToken);
-                isFoodBusiness = business is not null &&
-                    FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
-                foodBusinessCache[product.BusinessId.Value] = isFoodBusiness;
-            }
-
-            if (FoodBusinessTypePolicy.IsFoodProduct(product, isFoodBusiness))
-            {
-                hasFoodItems = true;
-                break;
-            }
-        }
-
-        var alternatives = hasConsent && hasFoodItems
-            ? await recommendationService.RecommendAsync(
-                healthProfile!,
-                10,
-                cancellationToken)
-            : [];
+        IReadOnlyCollection<NutritionRecommendation> alternatives =
+            hasConsent && hasFoodItems && healthProfile is not null
+                ? await recommendationService.RecommendAsync(
+                    healthProfile,
+                    10,
+                    cancellationToken)
+                : Array.Empty<NutritionRecommendation>();
 
         return Result<SmartBasketAnalysis>.Success(
             new SmartBasketAnalysis(
