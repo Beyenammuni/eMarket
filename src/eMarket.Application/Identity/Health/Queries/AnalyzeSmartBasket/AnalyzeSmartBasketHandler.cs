@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Nutrition.Allergens;
+using eMarket.Application.Nutrition.Basket;
 using eMarket.Application.Nutrition.DietaryCompatibility;
 using eMarket.Application.Nutrition.Recommendations;
 using eMarket.Domain.Catalog.Products;
@@ -16,6 +17,7 @@ internal sealed class AnalyzeSmartBasketHandler(
     IIdentityDbContext identityContext,
     ICartRepository cartRepository,
     IProductRepository productRepository,
+    IBusinessRepository businessRepository,
     AllergenSafetyEvaluator allergenSafetyEvaluator,
     DietaryCompatibilityEvaluator dietaryCompatibilityEvaluator,
     NutritionRecommendationService recommendationService)
@@ -34,20 +36,11 @@ internal sealed class AnalyzeSmartBasketHandler(
 
         var healthProfile = await identityContext.CustomerHealthProfiles
             .AsNoTracking()
+            .Where(x => x.HasActiveConsent)
+            .Include(x => x.Allergies)
             .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
 
-        if (healthProfile is null)
-        {
-            return Result<SmartBasketAnalysis>.Failure(
-                CustomerHealthProfileErrors.ProfileNotFound);
-        }
-
-        if (!healthProfile.HasActiveConsent)
-        {
-            return Result<SmartBasketAnalysis>.Failure(
-                CustomerHealthProfileErrors.ConsentRequired);
-        }
-
+        var hasConsent = healthProfile is { HasActiveConsent: true };
         var cart = await cartRepository.GetActiveByUserAsync(
             userId,
             cancellationToken);
@@ -58,10 +51,15 @@ internal sealed class AnalyzeSmartBasketHandler(
                 new SmartBasketAnalysis(
                     [],
                     [],
-                    "Nutrition totals are not calculated because cart quantities are item counts, while product values use a per-100g or per-100ml basis."));
+                    "No active basket was found.",
+                    false,
+                    !hasConsent));
         }
 
         var items = new List<SmartBasketItemAnalysis>();
+        var foodBusinessCache = new Dictionary<Guid, string?>();
+        var hasFoodItems = false;
+
         foreach (var cartItem in cart.Items)
         {
             var product = await productRepository.GetByIdAsync(
@@ -70,14 +68,30 @@ internal sealed class AnalyzeSmartBasketHandler(
 
             if (product is null)
             {
-                items.Add(new SmartBasketItemAnalysis(
-                    cartItem.ProductId.Value,
-                    "Unavailable product",
-                    AllergenSafetyStatus.InsufficientInformation.ToString(),
-                    [],
-                    false,
-                    false,
-                    true));
+                continue;
+            }
+
+            if (!foodBusinessCache.TryGetValue(product.BusinessId.Value, out var businessType))
+            {
+                var business = await businessRepository.GetByIdAsync(
+                    product.BusinessId,
+                    cancellationToken);
+
+                businessType = business?.Type.Name;
+                foodBusinessCache[product.BusinessId.Value] = businessType;
+            }
+
+            if (!FoodBusinessTypePolicy.IsFoodProduct(product, businessType))
+            {
+                continue;
+            }
+
+            hasFoodItems = true;
+
+            // Never evaluate personal health data or generate personal alternatives
+            // until the customer has explicitly granted active consent.
+            if (!hasConsent || healthProfile is null)
+            {
                 continue;
             }
 
@@ -113,15 +127,58 @@ internal sealed class AnalyzeSmartBasketHandler(
                 needsReview));
         }
 
-        var alternatives = await recommendationService.RecommendAsync(
-            healthProfile,
-            10,
-            cancellationToken);
+        IReadOnlyCollection<NutritionRecommendation> alternatives =
+            Array.Empty<NutritionRecommendation>();
+
+        if (hasConsent && hasFoodItems && healthProfile is not null)
+        {
+            var recommendations = await recommendationService.RecommendAsync(
+                healthProfile,
+                20,
+                cancellationToken);
+
+            var foodAlternativeIds = new HashSet<Guid>();
+            foreach (var recommendation in recommendations)
+            {
+                var alternative = await productRepository.GetByIdAsync(
+                    eMarket.Domain.Catalog.Products.ProductId.Create(recommendation.ProductId),
+                    cancellationToken);
+
+                if (alternative is null)
+                {
+                    continue;
+                }
+
+                if (!foodBusinessCache.TryGetValue(alternative.BusinessId.Value, out var alternativeBusinessType))
+                {
+                    var business = await businessRepository.GetByIdAsync(
+                        alternative.BusinessId,
+                        cancellationToken);
+
+                    alternativeBusinessType = business?.Type.Name;
+                    foodBusinessCache[alternative.BusinessId.Value] = alternativeBusinessType;
+                }
+
+                if (FoodBusinessTypePolicy.IsFoodProduct(alternative, alternativeBusinessType))
+                {
+                    foodAlternativeIds.Add(recommendation.ProductId);
+                }
+            }
+
+            alternatives = recommendations
+                .Where(recommendation => foodAlternativeIds.Contains(recommendation.ProductId))
+                .Take(10)
+                .ToArray();
+        }
 
         return Result<SmartBasketAnalysis>.Success(
             new SmartBasketAnalysis(
                 items,
                 alternatives,
-                "Nutrition totals are not calculated because cart quantities are item counts, while product values use a per-100g or per-100ml basis."));
+                hasConsent
+                    ? "Nutrition totals are calculated by the basket nutrition endpoint."
+                    : "Personal allergy, dietary-preference and alternative analysis requires your explicit active health-profile consent.",
+                hasFoodItems,
+                !hasConsent));
     }
 }
