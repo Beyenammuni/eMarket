@@ -12,7 +12,7 @@ internal sealed class GetSmartBasketHandler(ICurrentUser currentUser, ICartRepos
     {
         if (!currentUser.IsAuthenticated || currentUser.UserId is null)
             return Result<SmartBasketResponse>.Failure(new Error("Basket.User.Required", "Customer authentication is required."));
-        var profile = await identity.CustomerHealthProfiles.AsNoTracking().Include(x => x.Allergies).Include(x => x.DietaryPreferences).FirstOrDefaultAsync(x => x.Id == currentUser.UserId, cancellationToken);
+        var profile = await identity.CustomerHealthProfiles.AsNoTracking().Include(x => x.Allergies).FirstOrDefaultAsync(x => x.Id == currentUser.UserId, cancellationToken);
         var cart = await carts.GetActiveByUserAsync(currentUser.UserId, cancellationToken);
         if (cart is null) return Result<SmartBasketResponse>.Failure(new Error("Basket.Empty", "Active basket was not found."));
         var nutritionLines = new List<NutritionBasketLine>();
