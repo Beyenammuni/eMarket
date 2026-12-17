@@ -2,7 +2,7 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Nutrition.Allergens;
 using eMarket.Application.Nutrition.DietaryCompatibility;
-using eMarket.Domain.Businesses;
+using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Identity;
 using eMarket.SharedKernel.Results;
 using MediatR;
@@ -75,7 +75,7 @@ internal sealed class GetSmartBasketHandler(
                     cancellationToken);
 
                 isFoodBusiness = business is not null &&
-                                 FoodBusinessTypePolicy.IsFoodBusiness(business.Type);
+                                 FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
                 foodBusinessCache[product.BusinessId.Value] = isFoodBusiness;
             }
 
@@ -83,7 +83,7 @@ internal sealed class GetSmartBasketHandler(
             // as food in a mixed supermarket catalog, so they are excluded.
             if (!FoodBusinessTypePolicy.IsFoodProduct(
                     product,
-                    isFoodBusiness ? BusinessType.Grocery : null))
+                    isFoodBusiness))
             {
                 continue;
             }
