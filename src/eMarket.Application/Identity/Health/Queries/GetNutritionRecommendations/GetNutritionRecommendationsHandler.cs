@@ -1,5 +1,6 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Nutrition.Recommendations;
+using eMarket.Domain.Common;
 using eMarket.Domain.Identity;
 using eMarket.SharedKernel.Results;
 using MediatR;
@@ -26,6 +27,15 @@ internal sealed class GetNutritionRecommendationsHandler(
                 CustomerHealthProfileErrors.UserNotAuthenticated);
         }
 
+        if (request.MaxBudget is <= 0 ||
+            (request.MaxBudget.HasValue && request.Currency is null))
+        {
+            return Result<IReadOnlyCollection<NutritionRecommendation>>.Failure(
+                new Error(
+                    "Nutrition.Budget.Invalid",
+                    "A positive budget and its currency are required."));
+        }
+
         var profile = await identityContext.CustomerHealthProfiles
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
@@ -45,6 +55,8 @@ internal sealed class GetNutritionRecommendationsHandler(
         var recommendations = await recommendationService.RecommendAsync(
             profile,
             request.Take,
+            request.MaxBudget,
+            request.Currency,
             cancellationToken);
 
         return Result<IReadOnlyCollection<NutritionRecommendation>>.Success(
