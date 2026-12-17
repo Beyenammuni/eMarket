@@ -1,4 +1,3 @@
-
 namespace eMarket.Application.Nutrition.Services;
 
 public sealed record NutritionProductSearchResult(
@@ -22,4 +21,6 @@ public sealed record NutritionProductSearchResult(
     string? MeasurementBasis,
     string? ProductCategory,
     IReadOnlyCollection<string> Allergens,
-    IReadOnlyCollection<string> DietaryClassifications);
+    IReadOnlyCollection<string> DietaryClassifications,
+    string? ImageUrl,
+    string Currency);
