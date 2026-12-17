@@ -11,6 +11,7 @@ using eMarket.Application.Identity.Health.Queries.GetNutritionRecommendations;
 using eMarket.Application.Nutrition.Queries.SearchNutritionProducts;
 using eMarket.Application.Nutrition.Services;
 using eMarket.Domain.Catalog.Products.Nutrition;
+using eMarket.Domain.Common;
 using eMarket.Domain.Identity.Health;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -110,11 +111,13 @@ public static class CustomerHealthProfileEndpoints
 
     private static async Task<IResult> GetRecommendations(
         int? take,
+        decimal? maxBudget,
+        Currency? currency,
         [FromServices] ISender sender,
         CancellationToken cancellationToken)
     {
         var result = await sender.Send(
-            new GetNutritionRecommendationsQuery(take ?? 20),
+            new GetNutritionRecommendationsQuery(take ?? 20, maxBudget, currency),
             cancellationToken);
 
         if (result.IsFailure)
