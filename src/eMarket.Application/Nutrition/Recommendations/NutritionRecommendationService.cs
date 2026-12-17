@@ -34,15 +34,38 @@ public sealed class NutritionRecommendationService(
 
             totalCount = count;
             candidates.AddRange(products.Where(product =>
-                !maxBudget.HasValue ||
-                (currency.HasValue &&
-                 product.Price.Currency == currency.Value &&
-                 product.Price.Amount <= maxBudget.Value)));
+                !currency.HasValue || product.Price.Currency == currency.Value));
 
             page++;
         }
         while ((page - 1) * pageSize < totalCount);
 
-        return engine.Recommend(candidates, healthProfile, take);
+        var limit = Math.Clamp(take, 1, 50);
+        var ranked = engine.Recommend(
+            candidates,
+            healthProfile,
+            maxBudget.HasValue ? 50 : limit);
+
+        if (!maxBudget.HasValue)
+            return ranked;
+
+        // Build a set of distinct recommended products whose combined unit
+        // prices stay within the customer's budget. Product quantities are one.
+        var selected = new List<NutritionRecommendation>();
+        decimal remaining = maxBudget.Value;
+
+        foreach (var recommendation in ranked)
+        {
+            if (recommendation.Price > remaining)
+                continue;
+
+            selected.Add(recommendation);
+            remaining -= recommendation.Price;
+
+            if (selected.Count >= limit)
+                break;
+        }
+
+        return selected;
     }
 }
