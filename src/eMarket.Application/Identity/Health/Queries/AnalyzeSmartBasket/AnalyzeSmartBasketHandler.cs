@@ -128,12 +128,49 @@ internal sealed class AnalyzeSmartBasketHandler(
         }
 
         IReadOnlyCollection<NutritionRecommendation> alternatives =
-            hasConsent && hasFoodItems && healthProfile is not null
-                ? await recommendationService.RecommendAsync(
-                    healthProfile,
-                    10,
-                    cancellationToken)
-                : Array.Empty<NutritionRecommendation>();
+            Array.Empty<NutritionRecommendation>();
+
+        if (hasConsent && hasFoodItems && healthProfile is not null)
+        {
+            var recommendations = await recommendationService.RecommendAsync(
+                healthProfile,
+                20,
+                cancellationToken);
+
+            var foodAlternativeIds = new HashSet<Guid>();
+            foreach (var recommendation in recommendations)
+            {
+                var alternative = await productRepository.GetByIdAsync(
+                    eMarket.Domain.Catalog.Products.ProductId.Create(recommendation.ProductId),
+                    cancellationToken);
+
+                if (alternative is null)
+                {
+                    continue;
+                }
+
+                if (!foodBusinessCache.TryGetValue(alternative.BusinessId.Value, out var isFoodBusiness))
+                {
+                    var business = await businessRepository.GetByIdAsync(
+                        alternative.BusinessId,
+                        cancellationToken);
+
+                    isFoodBusiness = business is not null &&
+                        FoodBusinessTypePolicy.IsFoodBusiness(business.Type.Name);
+                    foodBusinessCache[alternative.BusinessId.Value] = isFoodBusiness;
+                }
+
+                if (FoodBusinessTypePolicy.IsFoodProduct(alternative, isFoodBusiness))
+                {
+                    foodAlternativeIds.Add(recommendation.ProductId);
+                }
+            }
+
+            alternatives = recommendations
+                .Where(recommendation => foodAlternativeIds.Contains(recommendation.ProductId))
+                .Take(10)
+                .ToArray();
+        }
 
         return Result<SmartBasketAnalysis>.Success(
             new SmartBasketAnalysis(
