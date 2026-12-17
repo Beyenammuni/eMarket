@@ -141,6 +141,7 @@ internal sealed class GetProductsHandler
       product.Name.Value,
       product.Description.Value,
       product.Price.Amount,
+      product.Price.Currency,
       product.ImageUrl,
       product.StockQuantity,
       product.Status.ToString(),
