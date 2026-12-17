@@ -30,7 +30,10 @@ public sealed class AdaptiveBasketOptimizer
     {
         var selected = new Dictionary<Guid, int>();
         var remaining = budget;
-        foreach (var item in candidates.OrderBy(x => x.Price).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+        var ordered = candidates.OrderBy(x => x.Price).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var item in ordered)
+            AddAffordableQuantity(item, selected, ref remaining, maximumQuantity: 1);
+        foreach (var item in ordered)
             AddAffordableQuantity(item, selected, ref remaining);
         return CreatePlan(candidates, selected, budget,
             "lowest-cost", "الأكثر توفيراً",
