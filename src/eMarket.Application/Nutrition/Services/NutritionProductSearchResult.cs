@@ -1,10 +1,10 @@
-
 namespace eMarket.Application.Nutrition.Services;
 
 public sealed record NutritionProductSearchResult(
     Guid ProductId,
     Guid BusinessId,
     string Name,
+    string? ImageUrl,
     decimal Price,
     int StockQuantity,
     bool HasNutritionData,
