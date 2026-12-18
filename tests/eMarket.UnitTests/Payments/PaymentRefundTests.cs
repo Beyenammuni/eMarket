@@ -11,7 +11,7 @@ public sealed class PaymentRefundTests
     public void CreatePending_StoresAmountAndIdempotencyKey()
     {
         var refund = PaymentRefund.CreatePending(
-            Guid.NewGuid(), 125.50m, "try", "refund-request-001", Now);
+            Guid.NewGuid(), 125.50m, 3.14m, "try", "refund-request-001", Now);
 
         Assert.Equal(PaymentRefundStatus.Pending, refund.Status);
         Assert.Equal(125.50m, refund.Amount);
@@ -23,7 +23,7 @@ public sealed class PaymentRefundTests
     public void MarkSucceeded_RequiresPendingAndProviderReference()
     {
         var refund = PaymentRefund.CreatePending(
-            Guid.NewGuid(), 100m, "TRY", "refund-request-002", Now);
+            Guid.NewGuid(), 100m, 2m, "TRY", "refund-request-002", Now);
 
         refund.MarkSucceeded("iyzico-ref-001", Now.AddMinutes(1));
 
@@ -38,7 +38,7 @@ public sealed class PaymentRefundTests
     public void MarkFailed_StopsPendingRefundFromBeingRetriedAsNew()
     {
         var refund = PaymentRefund.CreatePending(
-            Guid.NewGuid(), 50m, "TRY", "refund-request-003", Now);
+            Guid.NewGuid(), 50m, 1m, "TRY", "refund-request-003", Now);
 
         refund.MarkFailed("ProviderRejected", Now.AddMinutes(1));
 
