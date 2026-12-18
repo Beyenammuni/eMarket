@@ -17,6 +17,7 @@ public sealed class AddPaymentRefunds : Migration
                 Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 PaymentId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 Amount = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: false),
+                PlatformCommissionReversalAmount = table.Column<decimal>(type: "decimal(18,2)", precision: 18, scale: 2, nullable: false),
                 Currency = table.Column<string>(type: "nvarchar(3)", maxLength: 3, nullable: false),
                 IdempotencyKey = table.Column<string>(type: "nvarchar(120)", maxLength: 120, nullable: false),
                 Status = table.Column<int>(type: "int", nullable: false),
