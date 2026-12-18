@@ -67,7 +67,7 @@ public sealed class PlatformRevenueLedgerEntryTests
     [Theory]
     [InlineData(0, 1)]
     [InlineData(100, 101)]
-    public void Recognize_RejectsInvalidRevenue(decimal gross, decimal revenue)
+    public void Recognize_RejectsInvalidRevenue(double gross, double revenue)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             PlatformRevenueLedgerEntry.Recognize(
@@ -75,8 +75,8 @@ public sealed class PlatformRevenueLedgerEntryTests
                 "Payment",
                 Guid.NewGuid(),
                 null,
-                gross,
-                revenue,
+                (decimal)gross,
+                (decimal)revenue,
                 "TRY",
                 Guid.NewGuid().ToString("N"),
                 "iyzico",
