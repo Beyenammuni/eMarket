@@ -2929,6 +2929,87 @@ namespace eMarket.Infrastructure.Migrations
                 });
 
 
+            modelBuilder.Entity("eMarket.Domain.Revenue.IyzicoSettlementBatch", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<string>("BankName").HasMaxLength(150).HasColumnType("nvarchar(150)");
+                    b.Property<string>("BankReferenceCode").HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<decimal?>("BankStatementAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("BankStatementCurrency").HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<DateTime?>("BankStatementDateUtc").HasColumnType("datetime2");
+                    b.Property<string>("BankStatementReference").HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<string>("BankReconciliationStatus").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<string>("FileName").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
+                    b.Property<string>("FileSha256").IsRequired().HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<int>("DiscrepancyCount").HasColumnType("int");
+                    b.Property<int>("MatchedCount").HasColumnType("int");
+                    b.Property<decimal?>("NetAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<Guid>("ImportedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("ImportedAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("RowCount").HasColumnType("int");
+                    b.Property<string>("ProviderReconciliationStatus").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<DateTime?>("SettlementDateUtc").HasColumnType("datetime2");
+                    b.Property<string>("SettlementReferenceCode").HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<decimal?>("TotalMerchantPayoutAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<int>("UnmatchedCount").HasColumnType("int");
+                    b.HasKey("Id");
+                    b.HasIndex("BankReferenceCode");
+                    b.HasIndex("FileSha256").IsUnique();
+                    b.HasIndex("ImportedAtUtc");
+                    b.ToTable("IyzicoSettlementBatches", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IyzicoSettlementBatches_RowCounts", "[RowCount] >= 0 AND [MatchedCount] >= 0 AND [UnmatchedCount] >= 0 AND [DiscrepancyCount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Revenue.IyzicoSettlementLine", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BatchId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("ConversationId").HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<decimal?>("DifferenceAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal?>("ExpectedAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<decimal?>("IyzicoCommissionFee").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("MatchNote").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<string>("MatchStatus").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<Guid?>("MatchedPaymentId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("MatchedRefundId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("MatchedSellerPlanPaymentId").HasColumnType("uniqueidentifier");
+                    b.Property<decimal?>("PaidPrice").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("PaymentTransactionId").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<Guid>("RowNumber").HasColumnType("int");
+                    b.Property<decimal?>("Price").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("ProviderPaymentId").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<decimal?>("SettlementAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<DateTime?>("SettlementDateUtc").HasColumnType("datetime2");
+                    b.Property<string>("SettlementReferenceCode").HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<decimal?>("SubMerchantPayout").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<DateTime?>("TransactionDateUtc").HasColumnType("datetime2");
+                    b.Property<string>("TransactionStatus").HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<string>("TransactionType").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.HasKey("Id");
+                    b.HasIndex("BatchId", "RowNumber").IsUnique();
+                    b.HasIndex("ConversationId");
+                    b.HasIndex("MatchedPaymentId");
+                    b.HasIndex("MatchedSellerPlanPaymentId");
+                    b.HasIndex("PaymentTransactionId");
+                    b.ToTable("IyzicoSettlementLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IyzicoSettlementLines_RowNumber", "[RowNumber] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Revenue.IyzicoSettlementLine", b =>
+                {
+                    b.HasOne("eMarket.Domain.Revenue.IyzicoSettlementBatch", null)
+                        .WithMany()
+                        .HasForeignKey("BatchId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("eMarket.Domain.Revenue.PlatformRevenueLedgerEntry", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
