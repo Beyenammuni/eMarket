@@ -30,6 +30,7 @@ public sealed class AddPaymentRefunds : Migration
             {
                 table.PrimaryKey("PK_PaymentRefunds", x => x.Id);
                 table.CheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0");
+                table.CheckConstraint("CK_PaymentRefunds_CommissionReversal", "[PlatformCommissionReversalAmount] >= 0 AND [PlatformCommissionReversalAmount] <= [Amount]");
                 table.ForeignKey("FK_PaymentRefunds_Payments_PaymentId",
                     x => x.PaymentId, "Payments", "Id", onDelete: ReferentialAction.Restrict);
             });
