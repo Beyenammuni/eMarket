@@ -19,7 +19,7 @@ public sealed class SupplierPurchaseOrder
 
     private SupplierPurchaseOrder(
         Guid id, BusinessId buyerBusinessId, BranchId destinationBranchId,
-        BusinessId supplierBusinessId, Guid supplyOfferId, ProductId productId,
+        BusinessId supplierBusinessId, Guid supplyOfferId, Guid commissionPolicyId, ProductId productId,
         int orderedUnits, decimal unitPrice, string currency, decimal commissionRate,
         DateTime nowUtc)
     {
@@ -28,6 +28,7 @@ public sealed class SupplierPurchaseOrder
         DestinationBranchId = destinationBranchId;
         SupplierBusinessId = supplierBusinessId;
         SupplyOfferId = supplyOfferId;
+        CommissionPolicyId = commissionPolicyId;
         ProductId = productId;
         OrderedUnits = orderedUnits;
         ReceivedUnits = 0;
@@ -48,6 +49,7 @@ public sealed class SupplierPurchaseOrder
     public BranchId DestinationBranchId { get; private set; } = default!;
     public BusinessId SupplierBusinessId { get; private set; } = default!;
     public Guid SupplyOfferId { get; private set; }
+    public Guid CommissionPolicyId { get; private set; }
     public ProductId ProductId { get; private set; } = default!;
     public int OrderedUnits { get; private set; }
     public int ReceivedUnits { get; private set; }
@@ -69,7 +71,7 @@ public sealed class SupplierPurchaseOrder
 
     public static SupplierPurchaseOrder Submit(
         BusinessId buyerBusinessId, BranchId destinationBranchId,
-        BusinessId supplierBusinessId, Guid supplyOfferId, ProductId productId,
+        BusinessId supplierBusinessId, Guid supplyOfferId, Guid commissionPolicyId, ProductId productId,
         int orderedUnits, decimal unitPrice, string currency,
         decimal commissionRate, DateTime nowUtc)
     {
@@ -80,13 +82,14 @@ public sealed class SupplierPurchaseOrder
         if (buyerBusinessId == supplierBusinessId)
             throw new ArgumentException("A business cannot procure from itself.");
         if (supplyOfferId == Guid.Empty) throw new ArgumentException("A valid supply offer is required.");
+        if (commissionPolicyId == Guid.Empty) throw new ArgumentException("A valid B2B commission policy is required.");
         if (orderedUnits <= 0) throw new ArgumentOutOfRangeException(nameof(orderedUnits));
         if (unitPrice <= 0) throw new ArgumentOutOfRangeException(nameof(unitPrice));
         if (commissionRate < 0 || commissionRate > 100) throw new ArgumentOutOfRangeException(nameof(commissionRate));
         if (string.IsNullOrWhiteSpace(currency) || currency.Length > 10) throw new ArgumentException("A valid currency is required.");
         if (nowUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.");
         return new SupplierPurchaseOrder(Guid.NewGuid(), buyerBusinessId, destinationBranchId,
-            supplierBusinessId, supplyOfferId, productId, orderedUnits, unitPrice,
+            supplierBusinessId, supplyOfferId, commissionPolicyId, productId, orderedUnits, unitPrice,
             currency.Trim().ToUpperInvariant(), commissionRate, nowUtc);
     }
 
