@@ -249,7 +249,7 @@ This path is **pay-after-full-receipt** to match the existing purchase-order dom
 Branch `feature/pazora-b2b-refunds` adds an Admin/SuperAdmin-only refund endpoint for B2B supplier purchase orders:
 
 - `POST /api/admin/b2b/purchase-orders/{purchaseOrderId}/refund`
-- Request: `{ amount, idempotencyKey }`
+- Request: `{ amount, idempotencyKey }`, where `idempotencyKey` must be a GUID and is reused for any retry of the same request.
 - Uses iyzico amount-based Refund V2 only for the B2B purchase-order basket, which contains exactly one product line.
 - A durable pending refund is stored before contacting iyzico. The pending amount and proportional commission reversal reserve both balances under a serializable transaction.
 - Repeated requests with the same idempotency key return the existing refund state and do not issue a second provider request.
