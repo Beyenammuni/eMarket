@@ -1,4 +1,5 @@
 using eMarket.Application.Common.Interfaces.Payments;
+using eMarket.Domain.Payments;
 using Iyzipay;
 using Iyzipay.Model;
 using Iyzipay.Request;
@@ -248,7 +249,8 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
                 response.Currency)
             {
                 VerificationStatus = verificationStatus,
-                FraudStatus = fraudStatus
+                FraudStatus = fraudStatus,
+                PaymentTransactions = MapPaymentTransactions(response.PaymentItems)
             };
         }
         catch (Exception)
@@ -508,7 +510,8 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
                 response.Currency)
             {
                 VerificationStatus = verificationStatus,
-                FraudStatus = response.FraudStatus
+                FraudStatus = response.FraudStatus,
+                PaymentTransactions = MapPaymentTransactions(response.PaymentItems)
             };
         }
         catch (Exception ex)
@@ -530,6 +533,115 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
         }
     }
 
+
+    public async Task<PaymentRefundGatewayResult> RefundPaymentTransactionAsync(
+        string paymentTransactionId,
+        decimal amount,
+        string currency,
+        string conversationId,
+        string ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(paymentTransactionId) ||
+            amount <= 0 ||
+            string.IsNullOrWhiteSpace(currency) ||
+            currency.Trim().Length != 3 ||
+            string.IsNullOrWhiteSpace(conversationId) ||
+            string.IsNullOrWhiteSpace(ipAddress))
+        {
+            return new PaymentRefundGatewayResult(false, false, null,
+                "Invalid item-level refund request.");
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var options = new Iyzipay.Options
+        {
+            ApiKey = _options.ApiKey,
+            SecretKey = _options.SecretKey,
+            BaseUrl = _options.BaseUrl
+        };
+
+        try
+        {
+            var request = new CreateRefundRequest
+            {
+                Locale = Locale.TR.ToString(),
+                ConversationId = conversationId,
+                PaymentTransactionId = paymentTransactionId,
+                Price = amount.ToString("0.00", CultureInfo.InvariantCulture),
+                Currency = currency.Trim().ToUpperInvariant(),
+                Ip = ipAddress
+            };
+
+            var response = await Refund.Create(request, options);
+            if (response is null)
+            {
+                return new PaymentRefundGatewayResult(false, true, null,
+                    "iyzico returned an empty item refund response. Reconcile before retrying.");
+            }
+
+            if (!string.Equals(response.Status, "success", StringComparison.OrdinalIgnoreCase))
+            {
+                return new PaymentRefundGatewayResult(false, false, null,
+                    response.ErrorMessage ?? "iyzico did not confirm the item refund.");
+            }
+
+            if (!string.Equals(response.PaymentTransactionId, paymentTransactionId, StringComparison.Ordinal) ||
+                !decimal.TryParse(response.Price, NumberStyles.Number,
+                    CultureInfo.InvariantCulture, out var refundedAmount) ||
+                decimal.Round(refundedAmount, 2, MidpointRounding.AwayFromZero) !=
+                decimal.Round(amount, 2, MidpointRounding.AwayFromZero) ||
+                !string.Equals(response.Currency, currency, StringComparison.OrdinalIgnoreCase))
+            {
+                return new PaymentRefundGatewayResult(false, true, null,
+                    "iyzico returned an unexpected item refund reference, amount, or currency. Reconcile before retrying.");
+            }
+
+            var reference = response.HostReference ?? response.AuthCode ??
+                response.ConversationId ?? conversationId;
+            return new PaymentRefundGatewayResult(true, false, reference, null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "iyzico item refund result is unknown. PaymentTransactionId: {PaymentTransactionId}, ConversationId: {ConversationId}",
+                paymentTransactionId,
+                conversationId);
+            return new PaymentRefundGatewayResult(false, true, null,
+                "Item refund result is unknown. Do not retry with a new idempotency key before reconciliation.");
+        }
+    }
+
+    private static IReadOnlyList<PaymentTransactionReference> MapPaymentTransactions(
+        IReadOnlyCollection<Iyzipay.Model.PaymentItem>? paymentItems)
+    {
+        if (paymentItems is null || paymentItems.Count == 0)
+            return Array.Empty<PaymentTransactionReference>();
+
+        var mapped = new List<PaymentTransactionReference>(paymentItems.Count);
+        foreach (var item in paymentItems)
+        {
+            if (string.IsNullOrWhiteSpace(item.ItemId) ||
+                string.IsNullOrWhiteSpace(item.PaymentTransactionId) ||
+                !decimal.TryParse(item.Price, NumberStyles.Number,
+                    CultureInfo.InvariantCulture, out var price) ||
+                !decimal.TryParse(item.PaidPrice, NumberStyles.Number,
+                    CultureInfo.InvariantCulture, out var paidPrice) ||
+                price <= 0 || paidPrice <= 0)
+            {
+                return Array.Empty<PaymentTransactionReference>();
+            }
+
+            mapped.Add(new PaymentTransactionReference(
+                item.ItemId,
+                item.PaymentTransactionId,
+                price,
+                paidPrice));
+        }
+
+        return mapped;
+    }
 
     public async Task<PaymentRefundGatewayResult> RefundPaymentAsync(
         string providerPaymentId,
