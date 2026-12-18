@@ -21,7 +21,6 @@ public static class B2BPurchaseOrderPaymentEndpoints
     {
         app.MapPost("/api/b2b/purchase-orders/{purchaseOrderId:guid}/checkout", async (
             Guid purchaseOrderId,
-            CreateB2BPurchaseOrderCheckoutRequest request,
             ICurrentUser currentUser,
             IBusinessAuthorization authorization,
             IBusinessDbContext db,
@@ -33,16 +32,8 @@ public static class B2BPurchaseOrderPaymentEndpoints
         {
             if (!currentUser.IsAuthenticated || currentUser.UserId is null)
                 return Results.Unauthorized();
-            if (purchaseOrderId == Guid.Empty || string.IsNullOrWhiteSpace(request.ReturnUrl))
-                return Results.BadRequest(new { Error = "A valid purchase order and return URL are required." });
-
-            if (!Uri.TryCreate(request.ReturnUrl, UriKind.Absolute, out var returnUri) ||
-                (returnUri.Scheme != Uri.UriSchemeHttps && returnUri.Scheme != Uri.UriSchemeHttp))
-                return Results.BadRequest(new { Error = "Return URL must be an absolute HTTP(S) URL." });
-
-            var allowedHosts = configuration.GetSection("Payments:AllowedReturnHosts").Get<string[]>() ?? [];
-            if (allowedHosts.Length > 0 && !allowedHosts.Contains(returnUri.Host, StringComparer.OrdinalIgnoreCase))
-                return Results.BadRequest(new { Error = "Return URL host is not allowed." });
+            if (purchaseOrderId == Guid.Empty)
+                return Results.BadRequest(new { Error = "A valid purchase order is required." });
 
             var order = await db.SupplierPurchaseOrders
                 .FirstOrDefaultAsync(x => x.Id == purchaseOrderId, ct);
@@ -317,4 +308,4 @@ public static class B2BPurchaseOrderPaymentEndpoints
     }
 }
 
-public sealed record CreateB2BPurchaseOrderCheckoutRequest(string ReturnUrl);
+
