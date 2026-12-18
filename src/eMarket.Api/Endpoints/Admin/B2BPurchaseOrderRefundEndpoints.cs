@@ -11,7 +11,7 @@ public static class B2BPurchaseOrderRefundEndpoints
 {
     public static IEndpointRouteBuilder MapB2BPurchaseOrderRefundEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/admin/b2b/purchase-orders/{purchaseOrderId:guid}/refund", async (
+        app.MapPost("/api/admin/b2b/purchase-orders/{purchaseOrderId:guid}/refund", async Task<IResult> (
             Guid purchaseOrderId,
             CreateB2BPurchaseOrderRefundRequest request,
             HttpContext httpContext,
@@ -172,7 +172,7 @@ public static class B2BPurchaseOrderRefundEndpoints
             {
                 refund.MarkFailed("ProviderRefundFailed", DateTime.UtcNow);
                 await db.SaveChangesAsync(ct);
-                return Results.BadGateway(new { refund.Id, Status = "Failed", Error = providerResult.Error });
+                return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "iyzico refund failed.", detail: providerResult.Error);
             }
 
             await db.ExecuteInSerializableTransactionAsync(async token =>
