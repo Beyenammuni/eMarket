@@ -79,6 +79,16 @@ public sealed class SellerPlanPayment
         VerifiedAt = DateTime.UtcNow;
     }
 
+    public void MarkAsRefunded()
+    {
+        if (Status == "Refunded")
+            return;
+        if (Status != "Paid")
+            throw new InvalidOperationException("Only a paid seller plan payment can be refunded.");
+
+        Status = "Refunded";
+    }
+
     public void MarkAsFailed()
     {
         if (Status == "Paid")
