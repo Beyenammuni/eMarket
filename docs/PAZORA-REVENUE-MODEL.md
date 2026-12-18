@@ -188,6 +188,6 @@ The implementation branch `feature/pazora-b2b-purchase-orders` adds the first su
 - Purchase-order reads scoped to the buyer/supplier business.
 - Serializable capacity checks against outstanding submitted, accepted and partially received purchase orders for the same offer.
 
-The B2B commission rate is deliberately not hard-coded. The create endpoint requires `Marketplace:B2BCommissionRate` to be configured as a percentage between 0 and 100. Until a commercial rate is approved and configured, new B2B purchase orders are not accepted. The rate is snapshotted on each purchase order so later policy changes do not rewrite historical orders.
+The B2B commission rate is deliberately not hard-coded. Admin/SuperAdmin can manage the active version through `GET/PUT /api/admin/marketplace/b2b-commission-policy`. Each update deactivates the prior version and appends a new policy version with the administrator and effective timestamp. Until a policy is configured, new B2B purchase orders are not accepted. Each purchase order snapshots both the policy ID and rate so later policy changes do not rewrite historical orders.
 
 **Important payment boundary:** this first slice calculates the commission amount on received goods, but it does not yet collect B2B payment or recognize commission as earned revenue. Payment confirmation is a separate state transition and must be connected to a verified provider callback before the amount can enter the platform revenue ledger. No supplier payment or platform commission is claimed as collected by this slice.
