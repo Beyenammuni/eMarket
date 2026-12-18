@@ -261,9 +261,15 @@ public static class IyzicoSettlementReconciliationEndpoints
                         string.Equals(row.Currency, paymentRefund.Currency, StringComparison.OrdinalIgnoreCase) &&
                         (string.IsNullOrWhiteSpace(row.PaymentTransactionId) ||
                          string.Equals(row.PaymentTransactionId, paymentRefund.ProviderTransactionId, StringComparison.Ordinal));
-                    return new(matches ? "Matched" : "Discrepancy",
+                    var refundStatusMatches = paymentRefund.Status == PaymentRefundStatus.Succeeded;
+                    var finalMatches = matches && refundStatusMatches;
+                    return new(finalMatches ? "Matched" : "Discrepancy",
                         paymentRefund.PaymentId.Value, null, paymentRefund.Id, paymentRefund.Amount,
-                        matches ? "Refund matched by refund conversation ID." : "Refund amount, currency or item transaction ID differs.");
+                        !refundStatusMatches
+                            ? "iyzico report contains the refund, but the internal refund is not marked succeeded; manual completion is required."
+                            : matches
+                                ? "Refund matched by refund conversation ID."
+                                : "Refund amount, currency or item transaction ID differs.");
                 }
 
                 var sellerRefund = await db.SellerPlanRefunds.AsNoTracking()
@@ -275,9 +281,15 @@ public static class IyzicoSettlementReconciliationEndpoints
                         decimal.Round(amount.Value, 2, MidpointRounding.AwayFromZero) ==
                         decimal.Round(sellerRefund.Amount, 2, MidpointRounding.AwayFromZero) &&
                         string.Equals(row.Currency, sellerRefund.Currency, StringComparison.OrdinalIgnoreCase);
-                    return new(matches ? "Matched" : "Discrepancy",
+                    var refundStatusMatches = sellerRefund.Status == SellerPlanRefundStatus.Succeeded;
+                    var finalMatches = matches && refundStatusMatches;
+                    return new(finalMatches ? "Matched" : "Discrepancy",
                         null, sellerRefund.SellerPlanPaymentId, sellerRefund.Id, sellerRefund.Amount,
-                        matches ? "Seller Pro refund matched by refund conversation ID." : "Seller Pro refund amount or currency differs.");
+                        !refundStatusMatches
+                            ? "iyzico report contains the Seller Pro refund, but the internal refund is not marked succeeded; manual completion is required."
+                            : matches
+                                ? "Seller Pro refund matched by refund conversation ID."
+                                : "Seller Pro refund amount or currency differs.");
                 }
             }
 
