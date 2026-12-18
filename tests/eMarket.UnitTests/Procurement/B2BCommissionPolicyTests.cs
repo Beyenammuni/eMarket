@@ -14,7 +14,7 @@ public sealed class B2BCommissionPolicyTests
     {
         var policy = B2BCommissionPolicy.Create((decimal)rate, Guid.NewGuid(), Now);
 
-        Assert.Equal(rate, policy.Rate);
+        Assert.Equal((decimal)rate, policy.Rate);
         Assert.True(policy.IsActive);
         Assert.Equal(Now, policy.EffectiveFromUtc);
     }
@@ -22,10 +22,10 @@ public sealed class B2BCommissionPolicyTests
     [Theory]
     [InlineData(-0.01)]
     [InlineData(100.01)]
-    public void Create_RejectsRatesOutsideRange(decimal rate)
+    public void Create_RejectsRatesOutsideRange(double rate)
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            B2BCommissionPolicy.Create(rate, Guid.NewGuid(), Now));
+            B2BCommissionPolicy.Create((decimal)rate, Guid.NewGuid(), Now));
     }
 
     [Fact]
