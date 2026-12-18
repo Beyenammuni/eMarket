@@ -21,6 +21,7 @@ public interface IBusinessDbContext
     DbSet<Product> Products { get; }
     DbSet<ProducerSupplyOffer> ProducerSupplyOffers { get; }
     DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders { get; }
+    DbSet<B2BCommissionPolicy> B2BCommissionPolicies { get; }
     DbSet<Order> Orders { get; }
     DbSet<BusinessActivityLog> BusinessActivityLogs { get; }
 
