@@ -1070,6 +1070,28 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProducerBusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("AvailableUnits").HasColumnType("int");
+                    b.Property<decimal>("UnitPrice").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(10).HasColumnType("nvarchar(10)");
+                    b.Property<int>("LeadTimeDays").HasColumnType("int");
+                    b.Property<bool>("IsLocal").HasColumnType("bit");
+                    b.Property<bool>("IsVerified").HasColumnType("bit");
+                    b.Property<DateTime?>("VerifiedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("ProducerBusinessId", "ProductId").IsUnique();
+                    b.HasIndex("ProductId", "IsVerified", "AvailableUnits");
+                    b.ToTable("ProducerSupplyOffers", null, t =>
+                        t.HasCheckConstraint("CK_ProducerSupplyOffers_Values", "[AvailableUnits] >= 0 AND [UnitPrice] > 0 AND [LeadTimeDays] >= 0"));
+                });
+
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
@@ -2157,6 +2179,14 @@ namespace eMarket.Infrastructure.Migrations
 
                     b.Navigation("PhoneNumber")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Business", null)
+                        .WithMany().HasForeignKey("ProducerBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
