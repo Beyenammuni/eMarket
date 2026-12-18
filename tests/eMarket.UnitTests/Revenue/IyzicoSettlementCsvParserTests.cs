@@ -5,12 +5,13 @@ namespace eMarket.UnitTests.Revenue;
 public sealed class IyzicoSettlementCsvParserTests
 {
     [Fact]
-    public void Parse_MapsTransactionRowsAndSettlementSummary()
+    public void Parse_MapsTransactionRowsAndSeparateSettlementSummary()
     {
         var csv = """
-            transactionDate,transactionType,paymentTxId,paymentId,conversationId,refundConversationId,price,paidPrice,transactionCurrency,iyziCommissionFee,settlementAmount,subMerchantPayoutAmount,settlementReferenceCode,settlementResolveDate,totalMerchantPayoutAmount,netAmount,bankReferenceCode,bankName,settlementCurrency
-            2026-12-18T10:00:00Z,postauth,tx-100,pay-100,11111111-1111-1111-1111-111111111111,,100.00,100.00,TRY,2.00,95.00,0.00,settle-100,2026-12-19T10:00:00Z,,,,
-            ,,,,,,,,,,,,,,,95.00,95.00,bank-ref-100,Example Bank,TRY
+            transactionDate,transactionType,paymentTxId,paymentId,conversationId,refundConversationId,price,paidPrice,transactionCurrency,iyziCommissionFee,merchantPayoutAmount,settlementReferenceCode,settlementResolveDate
+            2026-12-18T10:00:00Z,postauth,tx-100,pay-100,11111111-1111-1111-1111-111111111111,,100.00,100.00,TRY,2.00,95.00,settle-100,2026-12-19T10:00:00Z
+            transactionCurrency,totalMerchantPayoutAmount,netAmount,bankName,bankReferenceCode
+            TRY,95.00,95.00,Example Bank,bank-ref-100
             """;
 
         var result = IyzicoSettlementCsvParser.Parse(csv);
