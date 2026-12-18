@@ -44,5 +44,5 @@ public static class PaymentErrors
     public static readonly Error InvalidPaymentReference =
     new(
         "Payment.InvalidReference",
-        "Payment must be linked to exactly one order or subscription.");
+        "Payment must be linked to exactly one order, subscription or supplier purchase order.");
 }
