@@ -28,6 +28,7 @@ public static class B2BPurchaseOrderPaymentEndpoints
             ICustomerIdentityProtector identityProtector,
             IPaymentGateway gateway,
             IConfiguration configuration,
+            IHostEnvironment environment,
             CancellationToken ct) =>
         {
             if (!currentUser.IsAuthenticated || currentUser.UserId is null)
@@ -91,7 +92,8 @@ public static class B2BPurchaseOrderPaymentEndpoints
             var callbackBase = configuration["Payments:B2BPurchaseOrderCallbackUrl"];
             if (string.IsNullOrWhiteSpace(callbackBase) ||
                 !Uri.TryCreate(callbackBase, UriKind.Absolute, out var callbackUri) ||
-                callbackUri.Scheme != Uri.UriSchemeHttps && !configuration.GetValue<bool>("Payments:AllowHttpCallbacksInDevelopment"))
+                callbackUri.Scheme != Uri.UriSchemeHttps &&
+                !(environment.IsDevelopment() && configuration.GetValue<bool>("Payments:AllowHttpCallbacksInDevelopment")))
                 return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
                     title: "B2B payment callback is not configured with a secure URL.");
 
