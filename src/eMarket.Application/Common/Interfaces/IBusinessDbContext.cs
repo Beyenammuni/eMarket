@@ -36,8 +36,8 @@ public interface IBusinessDbContext
         CancellationToken cancellationToken = default);
     DbSet<SellerPlan> SellerPlans { get; }
     DbSet<SellerPlanSubscription> SellerPlanSubscriptions { get; }
-    DbSet<SellerPlanPayment> SellerPlanPayments
-  { get; }
+    DbSet<SellerPlanPayment> SellerPlanPayments { get; }
+    DbSet<SellerPlanRefund> SellerPlanRefunds { get; }
     DbSet<SellerPlanFeature> SellerPlanFeatures { get; }
     Task ExecuteInSerializableTransactionAsync(
     Func<CancellationToken, Task> operation,
