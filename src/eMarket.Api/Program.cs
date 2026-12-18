@@ -212,6 +212,7 @@ app.MapGetMerchantAiInsightsEndpoint();
 app.MapGetMerchantSurplusOpportunitiesEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
 app.MapInventoryLotEndpoints();
+app.MapProducerSupplyOfferEndpoints();
 app.MapGetAdvancedOrderAnalyticsEndpoint();
 app.MapGetStorePerformanceReportEndpoint();
 app.MapAuthEndpoints();
