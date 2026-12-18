@@ -68,7 +68,7 @@ public sealed class PazoraUnifiedDecisionEngine
             {
                 if (allocated >= need.RequiredUnits || remainingBudget < lot.UnitPrice) break;
                 var available = remainingByLot[lot.LotId];
-                var affordable = (int)decimal.Floor(remainingBudget / lot.UnitPrice);
+                var affordable = GetAffordableUnits(remainingBudget, lot.UnitPrice);
                 var quantity = Math.Min(need.RequiredUnits - allocated, Math.Min(available, affordable));
                 if (quantity <= 0) continue;
                 var lineTotal = decimal.Round(quantity * lot.UnitPrice, 2);
@@ -139,7 +139,7 @@ public sealed class PazoraUnifiedDecisionEngine
             foreach (var offer in offers)
             {
                 if (remaining == 0 || procurementBudget < offer.UnitPrice) break;
-                var affordable = (int)Math.Min(int.MaxValue, decimal.Floor(procurementBudget / offer.UnitPrice));
+                var affordable = GetAffordableUnits(procurementBudget, offer.UnitPrice);
                 var capacity = remainingProducerCapacity[(offer.ProducerId, offer.ProductId)];
                 var quantity = Math.Min(remaining, Math.Min(capacity, affordable));
                 if (quantity <= 0) continue;
@@ -157,6 +157,12 @@ public sealed class PazoraUnifiedDecisionEngine
                 allocations.Sum(x => x.Quantity), remaining, allocations));
         }
         return output;
+    }
+
+    private static int GetAffordableUnits(decimal budget, decimal unitPrice)
+    {
+        var affordable = decimal.Floor(budget / unitPrice);
+        return affordable >= int.MaxValue ? int.MaxValue : (int)affordable;
     }
 
     private static void Validate(UnifiedDecisionRequest request)
