@@ -20,10 +20,22 @@ public sealed class AddPurchaseOrderPaymentReference : Migration
             name: "IX_Payments_PurchaseOrderId",
             table: "Payments",
             column: "PurchaseOrderId");
+
+        migrationBuilder.AddForeignKey(
+            name: "FK_Payments_SupplierPurchaseOrders_PurchaseOrderId",
+            table: "Payments",
+            column: "PurchaseOrderId",
+            principalTable: "SupplierPurchaseOrders",
+            principalColumn: "Id",
+            onDelete: ReferentialAction.Restrict);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropForeignKey(
+            name: "FK_Payments_SupplierPurchaseOrders_PurchaseOrderId",
+            table: "Payments");
+
         migrationBuilder.DropIndex(
             name: "IX_Payments_PurchaseOrderId",
             table: "Payments");
