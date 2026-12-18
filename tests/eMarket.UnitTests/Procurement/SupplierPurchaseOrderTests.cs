@@ -10,7 +10,7 @@ public sealed class SupplierPurchaseOrderTests
 
     private static SupplierPurchaseOrder Create(int units = 10, decimal commissionRate = 2m) =>
         SupplierPurchaseOrder.Submit(
-            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(),
+            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(),
             ProductId.New(), units, 25m, "TRY", commissionRate, Now);
 
     [Fact]
@@ -85,11 +85,11 @@ public sealed class SupplierPurchaseOrderTests
     {
         var business = BusinessId.New();
         Assert.Throws<ArgumentException>(() => SupplierPurchaseOrder.Submit(
-            business, BranchId.New(), business, Guid.NewGuid(), ProductId.New(),
+            business, BranchId.New(), business, Guid.NewGuid(), Guid.NewGuid(), ProductId.New(),
             1, 10m, "TRY", 2m, Now));
 
         Assert.Throws<ArgumentOutOfRangeException>(() => SupplierPurchaseOrder.Submit(
-            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(), ProductId.New(),
+            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(), ProductId.New(),
             1, 10m, "TRY", 101m, Now));
     }
 }
