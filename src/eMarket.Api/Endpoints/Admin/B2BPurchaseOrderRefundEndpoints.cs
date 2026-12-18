@@ -55,6 +55,12 @@ public static class B2BPurchaseOrderRefundEndpoints
                     .FirstOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, token);
                 if (existing is not null)
                 {
+                    if (existing.PaymentId != payment.Id || existing.Amount != request.Amount)
+                    {
+                        reservationError = "The idempotency key is already associated with a different payment or amount.";
+                        return;
+                    }
+
                     refund = existing;
                     existingRefundFound = true;
                     return;
