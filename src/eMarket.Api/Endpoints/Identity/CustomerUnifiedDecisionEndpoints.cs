@@ -17,14 +17,14 @@ public static class CustomerUnifiedDecisionEndpoints
                 return Results.Unauthorized();
             if (!currentUser.IsInRole("Customer") || currentUser.IsInRole("Seller"))
                 return Results.Forbid();
-            if (request.BusinessId == Guid.Empty || request.BranchId == Guid.Empty ||
+            if (request.BranchIds is null || request.BranchIds.Count == 0 ||
                 request.Plan is null || request.Plan.Needs is null || request.Plan.Needs.Count == 0)
-                return Results.BadRequest(new { Error = "Business, branch and at least one household product need are required." });
+                return Results.BadRequest(new { Error = "At least one branch and one household product need are required." });
 
             try
             {
                 var result = await decisionService.PlanAsync(
-                    request.BusinessId, request.BranchId, request.Plan, ct);
+                    request.BranchIds, request.Plan, ct);
                 return Results.Ok(new
                 {
                     RecommendationOnly = true,
@@ -54,6 +54,5 @@ public static class CustomerUnifiedDecisionEndpoints
 }
 
 public sealed record CustomerUnifiedDecisionRequest(
-    Guid BusinessId,
-    Guid BranchId,
+    IReadOnlyCollection<Guid> BranchIds,
     HouseholdDecisionPlanRequest Plan);
