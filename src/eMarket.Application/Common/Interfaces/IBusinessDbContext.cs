@@ -3,6 +3,8 @@ using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Procurement;
+using eMarket.Domain.Revenue;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.Common.Interfaces;
@@ -19,6 +21,10 @@ public interface IBusinessDbContext
     DbSet<OrderLotAllocation> OrderLotAllocations { get; }
     DbSet<Product> Products { get; }
     DbSet<ProducerSupplyOffer> ProducerSupplyOffers { get; }
+    DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders { get; }
+    DbSet<B2BCommissionPolicy> B2BCommissionPolicies { get; }
+    DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries { get; }
+
     DbSet<Order> Orders { get; }
     DbSet<BusinessActivityLog> BusinessActivityLogs { get; }
 

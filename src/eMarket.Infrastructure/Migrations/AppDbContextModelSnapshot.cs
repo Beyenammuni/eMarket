@@ -2802,6 +2802,115 @@ namespace eMarket.Infrastructure.Migrations
                 {
                     b.Navigation("Items");
                 });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BuyerBusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("DestinationBranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("SupplierBusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("SupplyOfferId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("CommissionPolicyId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("OrderedUnits").HasColumnType("int");
+                    b.Property<int>("ReceivedUnits").HasColumnType("int");
+                    b.Property<decimal>("UnitPriceSnapshot").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(10).HasColumnType("nvarchar(10)");
+                    b.Property<decimal>("OrderedAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("ReceivedAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("CommissionRateSnapshot").HasPrecision(5, 2).HasColumnType("decimal(5,2)");
+                    b.Property<decimal>("PlatformCommissionAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("SupplierPayableAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("AcceptedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("PaymentConfirmedAtUtc").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("SupplyOfferId");
+                    b.HasIndex("CommissionPolicyId");
+                    b.HasIndex("DestinationBranchId");
+                    b.HasIndex("ProductId");
+                    b.HasIndex("BuyerBusinessId", "CreatedAtUtc");
+                    b.HasIndex("SupplierBusinessId", "Status", "CreatedAtUtc");
+                    b.ToTable("SupplierPurchaseOrders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierPurchaseOrders_Units", "[OrderedUnits] > 0 AND [ReceivedUnits] >= 0 AND [ReceivedUnits] <= [OrderedUnits]");
+                            t.HasCheckConstraint("CK_SupplierPurchaseOrders_Amounts", "[UnitPriceSnapshot] > 0 AND [OrderedAmount] >= 0 AND [ReceivedAmount] >= 0 AND [PlatformCommissionAmount] >= 0 AND [SupplierPayableAmount] >= 0");
+                            t.HasCheckConstraint("CK_SupplierPurchaseOrders_CommissionRate", "[CommissionRateSnapshot] >= 0 AND [CommissionRateSnapshot] <= 100");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrder", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Business", null)
+                        .WithMany().HasForeignKey("BuyerBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Branch", null)
+                        .WithMany().HasForeignKey("DestinationBranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Business", null)
+                        .WithMany().HasForeignKey("SupplierBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", null)
+                        .WithMany().HasForeignKey("SupplyOfferId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Procurement.B2BCommissionPolicy", null)
+                        .WithMany().HasForeignKey("CommissionPolicyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.B2BCommissionPolicy", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<decimal>("Rate").HasPrecision(5, 2).HasColumnType("decimal(5,2)");
+                    b.Property<Guid>("CreatedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("EffectiveFromUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<bool>("IsActive").HasColumnType("bit");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("EffectiveFromUtc");
+                    b.HasIndex("IsActive").IsUnique().HasFilter("[IsActive] = 1");
+                    b.ToTable("B2BCommissionPolicies", null, t =>
+                        t.HasCheckConstraint("CK_B2BCommissionPolicies_Rate", "[Rate] >= 0 AND [Rate] <= 100"));
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.B2BCommissionPolicy", b =>
+                {
+                    b.HasOne("eMarket.Domain.Identity.User", null)
+                        .WithMany().HasForeignKey("CreatedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+
+            modelBuilder.Entity("eMarket.Domain.Revenue.PlatformRevenueLedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Category").HasColumnType("int");
+                    b.Property<int>("Kind").HasColumnType("int");
+                    b.Property<string>("SourceType").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<Guid>("SourceId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("BusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<decimal>("GrossTransactionAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("PlatformRevenueAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<string>("Provider").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<Guid?>("OriginalEntryId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("Category", "Currency", "CreatedAtUtc");
+                    b.HasIndex("IdempotencyKey").IsUnique();
+                    b.HasIndex("OriginalEntryId");
+                    b.HasIndex("SourceType", "SourceId");
+                    b.ToTable("PlatformRevenueLedgerEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformRevenueLedger_Gross", "[GrossTransactionAmount] > 0");
+                            t.HasCheckConstraint("CK_PlatformRevenueLedger_Revenue", "[PlatformRevenueAmount] > 0 AND [PlatformRevenueAmount] <= [GrossTransactionAmount]");
+                        });
+                });
+
 #pragma warning restore 612, 618
         }
     }
