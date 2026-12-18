@@ -171,7 +171,7 @@ public static class SupplierPurchaseOrderEndpoints
                     x.Id, BuyerBusinessId = x.BuyerBusinessId.Value,
                     SupplierBusinessId = x.SupplierBusinessId.Value,
                     DestinationBranchId = x.DestinationBranchId.Value,
-                    x.SupplyOfferId, ProductId = x.ProductId.Value,
+                    x.SupplyOfferId, x.CommissionPolicyId, ProductId = x.ProductId.Value,
                     x.OrderedUnits, x.ReceivedUnits, x.UnitPriceSnapshot,
                     x.Currency, x.OrderedAmount, x.ReceivedAmount,
                     x.CommissionRateSnapshot, x.PlatformCommissionAmount,
