@@ -1423,6 +1423,9 @@ namespace eMarket.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("ProviderTransactionsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -2935,6 +2938,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
                     b.Property<int>("Status").HasColumnType("int");
                     b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("ProviderTransactionId").HasMaxLength(100).HasColumnType("nvarchar(100)");
                     b.Property<string>("ErrorCode").HasMaxLength(100).HasColumnType("nvarchar(100)");
                     b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
                     b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
