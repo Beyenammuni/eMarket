@@ -1,0 +1,159 @@
+using eMarket.Domain.Businesses;
+using eMarket.Domain.Catalog.Products;
+
+namespace eMarket.Domain.Procurement;
+
+public enum SupplierPurchaseOrderStatus
+{
+    Submitted = 1,
+    Accepted = 2,
+    Rejected = 3,
+    PartiallyReceived = 4,
+    Received = 5,
+    Cancelled = 6
+}
+
+public sealed class SupplierPurchaseOrder
+{
+    private SupplierPurchaseOrder() { }
+
+    private SupplierPurchaseOrder(
+        Guid id, BusinessId buyerBusinessId, BranchId destinationBranchId,
+        BusinessId supplierBusinessId, Guid supplyOfferId, ProductId productId,
+        int orderedUnits, decimal unitPrice, string currency, decimal commissionRate,
+        DateTime nowUtc)
+    {
+        Id = id;
+        BuyerBusinessId = buyerBusinessId;
+        DestinationBranchId = destinationBranchId;
+        SupplierBusinessId = supplierBusinessId;
+        SupplyOfferId = supplyOfferId;
+        ProductId = productId;
+        OrderedUnits = orderedUnits;
+        ReceivedUnits = 0;
+        UnitPriceSnapshot = unitPrice;
+        Currency = currency;
+        CommissionRateSnapshot = commissionRate;
+        OrderedAmount = decimal.Round(orderedUnits * unitPrice, 2, MidpointRounding.AwayFromZero);
+        ReceivedAmount = 0m;
+        PlatformCommissionAmount = 0m;
+        SupplierPayableAmount = 0m;
+        Status = SupplierPurchaseOrderStatus.Submitted;
+        CreatedAtUtc = nowUtc;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public Guid Id { get; private set; }
+    public BusinessId BuyerBusinessId { get; private set; } = default!;
+    public BranchId DestinationBranchId { get; private set; } = default!;
+    public BusinessId SupplierBusinessId { get; private set; } = default!;
+    public Guid SupplyOfferId { get; private set; }
+    public ProductId ProductId { get; private set; } = default!;
+    public int OrderedUnits { get; private set; }
+    public int ReceivedUnits { get; private set; }
+    public int OutstandingUnits => OrderedUnits - ReceivedUnits;
+    public decimal UnitPriceSnapshot { get; private set; }
+    public string Currency { get; private set; } = string.Empty;
+    public decimal OrderedAmount { get; private set; }
+    public decimal ReceivedAmount { get; private set; }
+    public decimal CommissionRateSnapshot { get; private set; }
+    public decimal PlatformCommissionAmount { get; private set; }
+    public decimal SupplierPayableAmount { get; private set; }
+    public SupplierPurchaseOrderStatus Status { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
+    public DateTime? AcceptedAtUtc { get; private set; }
+    public DateTime? CompletedAtUtc { get; private set; }
+    public DateTime? PaymentConfirmedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public static SupplierPurchaseOrder Submit(
+        BusinessId buyerBusinessId, BranchId destinationBranchId,
+        BusinessId supplierBusinessId, Guid supplyOfferId, ProductId productId,
+        int orderedUnits, decimal unitPrice, string currency,
+        decimal commissionRate, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(buyerBusinessId);
+        ArgumentNullException.ThrowIfNull(destinationBranchId);
+        ArgumentNullException.ThrowIfNull(supplierBusinessId);
+        ArgumentNullException.ThrowIfNull(productId);
+        if (buyerBusinessId == supplierBusinessId)
+            throw new ArgumentException("A business cannot procure from itself.");
+        if (supplyOfferId == Guid.Empty) throw new ArgumentException("A valid supply offer is required.");
+        if (orderedUnits <= 0) throw new ArgumentOutOfRangeException(nameof(orderedUnits));
+        if (unitPrice <= 0) throw new ArgumentOutOfRangeException(nameof(unitPrice));
+        if (commissionRate < 0 || commissionRate > 100) throw new ArgumentOutOfRangeException(nameof(commissionRate));
+        if (string.IsNullOrWhiteSpace(currency) || currency.Length > 10) throw new ArgumentException("A valid currency is required.");
+        if (nowUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.");
+        return new SupplierPurchaseOrder(Guid.NewGuid(), buyerBusinessId, destinationBranchId,
+            supplierBusinessId, supplyOfferId, productId, orderedUnits, unitPrice,
+            currency.Trim().ToUpperInvariant(), commissionRate, nowUtc);
+    }
+
+    public void Accept(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SupplierPurchaseOrderStatus.Submitted)
+            throw new InvalidOperationException("Only submitted purchase orders can be accepted.");
+        Status = SupplierPurchaseOrderStatus.Accepted;
+        AcceptedAtUtc = nowUtc;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public void Reject(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SupplierPurchaseOrderStatus.Submitted)
+            throw new InvalidOperationException("Only submitted purchase orders can be rejected.");
+        Status = SupplierPurchaseOrderStatus.Rejected;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public void RecordReceipt(int quantity, DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status is not (SupplierPurchaseOrderStatus.Accepted or SupplierPurchaseOrderStatus.PartiallyReceived))
+            throw new InvalidOperationException("The supplier must accept the purchase order before receipt.");
+        if (quantity <= 0 || quantity > OutstandingUnits)
+            throw new ArgumentOutOfRangeException(nameof(quantity), "Received quantity must be positive and cannot exceed the outstanding quantity.");
+
+        ReceivedUnits = checked(ReceivedUnits + quantity);
+        ReceivedAmount = decimal.Round(ReceivedUnits * UnitPriceSnapshot, 2, MidpointRounding.AwayFromZero);
+        PlatformCommissionAmount = decimal.Round(ReceivedAmount * CommissionRateSnapshot / 100m, 2, MidpointRounding.AwayFromZero);
+        SupplierPayableAmount = ReceivedAmount - PlatformCommissionAmount;
+        Status = ReceivedUnits == OrderedUnits
+            ? SupplierPurchaseOrderStatus.Received
+            : SupplierPurchaseOrderStatus.PartiallyReceived;
+        if (Status == SupplierPurchaseOrderStatus.Received)
+            CompletedAtUtc = nowUtc;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public void Cancel(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status is SupplierPurchaseOrderStatus.Rejected or SupplierPurchaseOrderStatus.Received or SupplierPurchaseOrderStatus.Cancelled)
+            throw new InvalidOperationException("This purchase order cannot be cancelled in its current state.");
+        if (PaymentConfirmedAtUtc.HasValue)
+            throw new InvalidOperationException("A paid purchase order requires a refund workflow and cannot be cancelled directly.");
+        Status = SupplierPurchaseOrderStatus.Cancelled;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public void ConfirmPayment(DateTime nowUtc)
+    {
+        EnsureUtc(nowUtc);
+        if (Status != SupplierPurchaseOrderStatus.Received)
+            throw new InvalidOperationException("Payment can only be confirmed after the full purchase order has been received.");
+        if (PaymentConfirmedAtUtc.HasValue)
+            throw new InvalidOperationException("Payment has already been confirmed.");
+        PaymentConfirmedAtUtc = nowUtc;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    private static void EnsureUtc(DateTime value)
+    {
+        if (value.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Timestamp must be UTC.");
+    }
+}
