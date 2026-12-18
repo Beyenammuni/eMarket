@@ -152,6 +152,8 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             var releaseResult = await releaseService.ReleaseAsync(persistedOrder);
 
             Assert.True(releaseResult.IsSuccess);
+            var repeatedRelease = await releaseService.ReleaseAsync(persistedOrder);
+            Assert.True(repeatedRelease.IsFailure);
 
             db.ChangeTracker.Clear();
             var restoredOrder = await db.Orders.SingleAsync(x => x.Id == order.Id);
