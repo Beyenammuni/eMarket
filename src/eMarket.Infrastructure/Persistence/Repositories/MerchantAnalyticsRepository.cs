@@ -145,15 +145,28 @@ public sealed class MerchantAnalyticsRepository(
     {
         if (businessId == Guid.Empty || asOfUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Business and UTC timestamp are required.");
         if (branchId.HasValue && !await context.Branches.AnyAsync(x => x.Id.Value == branchId.Value && x.BusinessId.Value == businessId && x.IsActive, cancellationToken))
-            throw new InvalidOperationException("Branch does not belong to the requested business or is inactive.");
+            throw new MerchantBranchScopeException("Branch does not belong to the requested business or is inactive.");
         var products = await context.Products.AsNoTracking().Where(x => !x.IsDeleted && x.Status == ProductStatus.Active && x.BusinessId.Value == businessId)
             .Select(x => new { x.Id, Name = x.Name.Value, x.StockQuantity }).ToListAsync(cancellationToken);
-        var inventory = new List<(Guid ProductId, int AvailableQuantity)>();
+        var inventoryByProduct = new Dictionary<Guid, int>();
         if (branchId.HasValue)
         {
-            var rows = await context.BranchInventories.AsNoTracking().Where(x => x.BranchId.Value == branchId.Value)
-                .Select(x => new { ProductId = x.ProductId.Value, x.AvailableQuantity }).ToListAsync(cancellationToken);
-            inventory = rows.Select(x => (x.ProductId, x.AvailableQuantity)).ToList();
+            var rows = await context.BranchInventories.AsNoTracking()
+                .Where(x => x.BranchId.Value == branchId.Value)
+                .Select(x => new
+                {
+                    ProductId = x.ProductId.Value,
+                    AvailableQuantity = x.Quantity - x.ReservedQuantity
+                })
+                .ToListAsync(cancellationToken);
+
+            // A product may have multiple variant inventory rows in one branch.
+            // Aggregate sellable (unreserved) quantities instead of taking an arbitrary row.
+            inventoryByProduct = rows
+                .GroupBy(x => x.ProductId)
+                .ToDictionary(
+                    group => group.Key,
+                    group => group.Sum(x => x.AvailableQuantity));
         }
         var start = asOfUtc.AddDays(-60);
         var sales = await GetSalesOrders(businessId, branchId, start, asOfUtc)
@@ -163,7 +176,9 @@ public sealed class MerchantAnalyticsRepository(
         {
             var recent = sales.Where(x => x.ProductId == p.Id && x.CreatedAt >= asOfUtc.AddDays(-30)).Sum(x => x.Quantity);
             var previous = sales.Where(x => x.ProductId == p.Id && x.CreatedAt < asOfUtc.AddDays(-30)).Sum(x => x.Quantity);
-            var stock = branchId.HasValue ? inventory.FirstOrDefault(x => x.ProductId == p.Id.Value).AvailableQuantity : p.StockQuantity;
+            var stock = branchId.HasValue
+                ? inventoryByProduct.GetValueOrDefault(p.Id.Value)
+                : p.StockQuantity;
             return new MerchantProductSignal(p.Id.Value, p.Name, stock, recent, previous);
         }).ToList();
     }
