@@ -122,7 +122,7 @@ public sealed class NutritionRecommendationEngineTests
         product.UpdateAllergenInformationStatus(AllergenInformationStatus.NoKnownAllergens);
         AddVerifiedNutrition(product);
 
-        var recommendation = _engine.Recommend([product], profile).Should().ContainSingle().Subject;
+        var recommendation = _engine.Recommend([product], profile).Single();
 
         recommendation.GoalScore.Should().BeNull();
         recommendation.Reasons.Should().Contain(reason =>
