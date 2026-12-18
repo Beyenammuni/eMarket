@@ -26,6 +26,7 @@ public static class B2BPurchaseOrderRefundEndpoints
             if (!currentUser.IsInRole(Roles.Admin) && !currentUser.IsInRole(Roles.SuperAdmin))
                 return Results.Forbid();
             if (purchaseOrderId == Guid.Empty || request.Amount <= 0 ||
+                request.Amount != decimal.Round(request.Amount, 2, MidpointRounding.AwayFromZero) ||
                 string.IsNullOrWhiteSpace(request.IdempotencyKey) ||
                 request.IdempotencyKey.Trim().Length > 120)
                 return Results.BadRequest(new { Error = "A positive refund amount and idempotency key are required." });
@@ -69,8 +70,11 @@ public static class B2BPurchaseOrderRefundEndpoints
                     x.SourceId == purchaseOrderId &&
                     x.Kind == PlatformRevenueEntryKind.Recognition, ct);
 
-            var priorReversals = originalRevenue is null
-                ? []
+            if (order.CommissionRateSnapshot > 0 && originalRevenue is null)
+                return Results.Conflict(new { Error = "The B2B revenue recognition entry is missing; reconcile the ledger before issuing a refund." });
+
+            List<PlatformRevenueLedgerEntry> priorReversals = originalRevenue is null
+                ? new List<PlatformRevenueLedgerEntry>()
                 : await db.PlatformRevenueLedgerEntries
                     .Where(x => x.OriginalEntryId == originalRevenue.Id &&
                         x.Kind == PlatformRevenueEntryKind.Reversal)
