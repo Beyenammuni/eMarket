@@ -29,6 +29,7 @@ public sealed class PazoraUnifiedDecisionService(
             throw new ArgumentException("At least one valid product need with a positive quantity is required.");
 
         var scopedBranchIds = branchIds.Select(BranchId.Create).ToArray();
+        var branchIdValues = scopedBranchIds.Select(x => x.Value).ToArray();
         var activeBranches = await db.Branches.AsNoTracking()
             .Where(x => scopedBranchIds.Contains(x.Id) && x.IsActive)
             .Select(x => x.Id)
@@ -54,7 +55,7 @@ public sealed class PazoraUnifiedDecisionService(
         var salesStartUtc = asOfUtc.AddDays(-7);
         var salesRows = await db.Orders.AsNoTracking()
             .Where(x => x.BranchId != null &&
-                scopedBranchIds.Contains(x.BranchId.Value) &&
+                branchIdValues.Contains(x.BranchId.Value) &&
                 DemandStatuses.Contains(x.Status) &&
                 x.CreatedAt >= salesStartUtc && x.CreatedAt < asOfUtc)
             .SelectMany(order => order.Items.Select(item => new
