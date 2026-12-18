@@ -13,7 +13,7 @@ Super Admin/Admin endpoint:
 - CSV only, maximum 10 MB and 20,000 transaction rows.
 - SHA-256 file hash is unique; uploading the same file again returns the existing batch instead of duplicating rows.
 
-The parser accepts the documented iyzico settlement/SFTP field aliases, including:
+The parser accepts the transaction section and the separate summary header/data section used by iyzico settlement files. It accepts the documented field aliases, including:
 
 - `transactionDate`, `transactionType`, `transactionStatus`
 - `paymentTxId`, `paymentId`, `conversationId`, `refundConversationId`
