@@ -89,6 +89,25 @@ public sealed class PazoraUnifiedDecisionEngineTests
     }
 
     [Fact]
+    public void Evaluate_ExplicitZeroSalesDaysProduceLowEvidenceForecastAndWarning()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var productId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var noSales = Enumerable.Range(1, 7)
+            .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 0))
+            .ToArray();
+
+        var result = _engine.Evaluate(Request(today, 50m, [], [], noSales, []));
+
+        var forecast = Assert.Single(result.DemandForecasts);
+        Assert.Equal(0m, forecast.EstimatedUnits);
+        Assert.Equal(0, forecast.DaysWithSales);
+        Assert.Contains("zero baseline", forecast.Confidence);
+        Assert.Contains(result.Warnings, warning => warning.Contains("no sales", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void Evaluate_DoesNotInventForecastWithoutDemandHistory()
     {
         var today = new DateOnly(2026, 12, 18);
