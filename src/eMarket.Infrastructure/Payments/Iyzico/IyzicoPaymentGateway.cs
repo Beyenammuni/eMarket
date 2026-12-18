@@ -530,4 +530,66 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
         }
     }
 
+
+    public async Task<PaymentRefundGatewayResult> RefundPaymentAsync(
+        string providerPaymentId,
+        decimal amount,
+        string conversationId,
+        string ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(providerPaymentId) ||
+            amount <= 0 ||
+            string.IsNullOrWhiteSpace(conversationId) ||
+            string.IsNullOrWhiteSpace(ipAddress))
+            return new PaymentRefundGatewayResult(false, false, null, "Invalid refund request.");
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var options = new Iyzipay.Options
+        {
+            ApiKey = _options.ApiKey,
+            SecretKey = _options.SecretKey,
+            BaseUrl = _options.BaseUrl
+        };
+
+        try
+        {
+            var request = new CreateAmountBasedRefundRequest
+            {
+                Locale = Locale.TR.ToString(),
+                ConversationId = conversationId,
+                PaymentId = providerPaymentId,
+                Price = amount.ToString("0.00", CultureInfo.InvariantCulture),
+                Ip = ipAddress
+            };
+
+            var response = await Refund.CreateAmountBasedRefundRequest(request, options);
+            if (response is null)
+                return new PaymentRefundGatewayResult(false, true, null,
+                    "iyzico returned an empty refund response. Reconcile before retrying.");
+
+            if (string.Equals(response.Status, "success", StringComparison.OrdinalIgnoreCase))
+            {
+                var reference = response.HostReference ?? response.AuthCode ?? conversationId;
+                return new PaymentRefundGatewayResult(true, false, reference, null);
+            }
+
+            return new PaymentRefundGatewayResult(
+                false,
+                false,
+                null,
+                response.ErrorMessage ?? "iyzico did not confirm the refund.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "iyzico refund result is unknown. PaymentId: {PaymentId}, ConversationId: {ConversationId}",
+                providerPaymentId,
+                conversationId);
+            return new PaymentRefundGatewayResult(false, true, null,
+                "Refund result is unknown. Do not retry with a new idempotency key before reconciliation.");
+        }
+    }
+
 }
