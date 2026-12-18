@@ -24,7 +24,7 @@ public sealed class PazoraUnifiedDecisionService(
             branchIds is null || branchIds.Count == 0 || branchIds.Count > 20 ||
             branchIds.Any(x => x == Guid.Empty) || branchIds.Distinct().Count() != branchIds.Count)
             throw new ArgumentException("Select between one and twenty distinct valid branch IDs.");
-        if (request.Needs is null || request.Needs.Count == 0 ||
+        if (request.Needs is null || request.Needs.Count == 0 || request.Needs.Count > 100 ||
             request.Needs.Any(x => x.ProductId == Guid.Empty || x.RequiredUnits <= 0))
             throw new ArgumentException("At least one valid product need with a positive quantity is required.");
 
