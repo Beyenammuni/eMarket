@@ -335,6 +335,27 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("SellerPlanPayments", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.SellerPlanRefund", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<string>("ErrorCode").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<Guid>("SellerPlanPaymentId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Status").HasColumnType("int");
+                    b.HasKey("Id");
+                    b.HasIndex("IdempotencyKey").IsUnique();
+                    b.HasIndex("SellerPlanPaymentId", "Status");
+                    b.ToTable("SellerPlanRefunds", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SellerPlanRefunds_Amount", "[Amount] > 0");
+                        });
+                });
+
             modelBuilder.Entity("eMarket.Domain.Businesses.Entities.SellerPlanSubscription", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1897,6 +1918,15 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasOne("eMarket.Domain.Businesses.Entities.SellerPlanSubscription", null)
                         .WithMany()
                         .HasForeignKey("SellerPlanSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.SellerPlanRefund", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.SellerPlanPayment", null)
+                        .WithMany()
+                        .HasForeignKey("SellerPlanPaymentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
