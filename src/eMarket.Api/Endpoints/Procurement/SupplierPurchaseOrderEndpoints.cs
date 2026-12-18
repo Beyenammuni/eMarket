@@ -101,6 +101,51 @@ public static class SupplierPurchaseOrderEndpoints
         .WithName("CreateSupplierPurchaseOrder")
         .WithTags("B2B Procurement");
 
+
+        app.MapGet("/api/b2b/supply-offers", async (
+            Guid businessId, ICurrentUser currentUser,
+            IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "A valid buyer businessId is required." });
+
+            var buyerId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            var offers = await (
+                from offer in db.ProducerSupplyOffers.AsNoTracking()
+                join supplier in db.Businesses.AsNoTracking()
+                    on offer.ProducerBusinessId equals supplier.Id
+                join product in db.Products.AsNoTracking()
+                    on offer.ProductId equals product.Id
+                where offer.IsVerified && offer.AvailableUnits > 0 &&
+                    offer.ProducerBusinessId != buyerId &&
+                    supplier.Status == BusinessStatus.Active && !product.IsDeleted
+                orderby offer.IsLocal descending, offer.UnitPrice ascending
+                select new
+                {
+                    offer.Id,
+                    SupplierBusinessId = supplier.Id.Value,
+                    SupplierName = supplier.Name.Value,
+                    ProductId = product.Id.Value,
+                    ProductName = product.Name.Value,
+                    offer.AvailableUnits,
+                    offer.UnitPrice,
+                    offer.Currency,
+                    offer.LeadTimeDays,
+                    offer.IsLocal,
+                    offer.VerifiedAtUtc
+                }).ToListAsync(ct);
+
+            return Results.Ok(new { BuyerBusinessId = businessId, Offers = offers });
+        })
+        .RequireAuthorization()
+        .WithName("GetB2BSupplyOffers")
+        .WithTags("B2B Procurement");
+
         app.MapGet("/api/b2b/purchase-orders", async (
             Guid businessId, ICurrentUser currentUser,
             IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
