@@ -61,7 +61,7 @@ public sealed class PazoraUnifiedDecisionService(
             .SelectMany(order => order.Items.Select(item => new
             {
                 ProductId = item.ProductId.Value,
-                BranchId = order.BranchId!.Value.Value,
+                BranchId = order.BranchId!.Value,
                 SoldAtUtc = order.CreatedAt,
                 item.Quantity
             }))
