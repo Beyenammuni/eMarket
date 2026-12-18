@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop, feature/pazora-surplus-opportunities ]
+    branches: [ main, develop, feature/pazora-surplus-opportunities, feature/pazora-b2b-purchase-orders, feature/pazora-unified-revenue-ledger, feature/pazora-b2b-iyzico-checkout, feature/pazora-b2b-refunds ]
   pull_request:
-    branches: [ main, develop ]
+    branches: [ main, develop, feature/pazora-revenue-model-foundation, feature/pazora-b2b-purchase-orders, feature/pazora-unified-revenue-ledger, feature/pazora-b2b-iyzico-checkout ]
 
 permissions:
   contents: read

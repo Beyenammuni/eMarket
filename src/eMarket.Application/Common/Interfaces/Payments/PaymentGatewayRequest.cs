@@ -11,12 +11,14 @@ public sealed record PaymentGatewayRequest(
     PaymentBuyer Buyer,
     PaymentGatewayMerchant Merchant,
     PaymentGatewayAddress DeliveryAddress,
-    IReadOnlyCollection<PaymentGatewayItem> Items);
+    IReadOnlyCollection<PaymentGatewayItem> Items,
+    Guid? PurchaseOrderId = null);
 
 public enum PaymentGatewayPaymentType
 {
     Order = 1,
-    Subscription = 2
+    Subscription = 2,
+    B2BPurchaseOrder = 3
 }
 
 public sealed record PaymentBuyer(
