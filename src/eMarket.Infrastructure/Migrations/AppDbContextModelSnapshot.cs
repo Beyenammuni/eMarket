@@ -2802,6 +2802,54 @@ namespace eMarket.Infrastructure.Migrations
                 {
                     b.Navigation("Items");
                 });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrder", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BuyerBusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("DestinationBranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("SupplierBusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("SupplyOfferId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("OrderedUnits").HasColumnType("int");
+                    b.Property<int>("ReceivedUnits").HasColumnType("int");
+                    b.Property<decimal>("UnitPriceSnapshot").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(10).HasColumnType("nvarchar(10)");
+                    b.Property<decimal>("OrderedAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("ReceivedAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("CommissionRateSnapshot").HasPrecision(5, 2).HasColumnType("decimal(5,2)");
+                    b.Property<decimal>("PlatformCommissionAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("SupplierPayableAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("AcceptedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("PaymentConfirmedAtUtc").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("SupplyOfferId");
+                    b.HasIndex("DestinationBranchId");
+                    b.HasIndex("ProductId");
+                    b.HasIndex("BuyerBusinessId", "CreatedAtUtc");
+                    b.HasIndex("SupplierBusinessId", "Status", "CreatedAtUtc");
+                    b.ToTable("SupplierPurchaseOrders", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrder", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Business", null)
+                        .WithMany().HasForeignKey("BuyerBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Branch", null)
+                        .WithMany().HasForeignKey("DestinationBranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Business", null)
+                        .WithMany().HasForeignKey("SupplierBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", null)
+                        .WithMany().HasForeignKey("SupplyOfferId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }
