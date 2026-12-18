@@ -1,5 +1,6 @@
 using eMarket.Application.AI.DecisionEngine;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 
 namespace eMarket.Api.Endpoints.Identity;
