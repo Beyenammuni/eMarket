@@ -1,5 +1,6 @@
 using eMarket.Application.AI.DecisionEngine;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Domain.Businesses.Entities;
 
 namespace eMarket.Api.Endpoints.Identity;
 
@@ -7,6 +8,40 @@ public static class CustomerUnifiedDecisionEndpoints
 {
     public static IEndpointRouteBuilder MapCustomerUnifiedDecisionEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/customer/pazora/decision-branches", async (
+            ICurrentUser currentUser, IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (!currentUser.IsInRole("Customer") || currentUser.IsInRole("Seller"))
+                return Results.Forbid();
+
+            var branches = await (
+                from branch in db.Branches.AsNoTracking()
+                join business in db.Businesses.AsNoTracking()
+                    on branch.BusinessId equals business.Id
+                where branch.IsActive && business.IsApproved &&
+                    business.Status == BusinessStatus.Active
+                orderby business.Name.Value, branch.Name
+                select new
+                {
+                    BranchId = branch.Id.Value,
+                    BusinessId = business.Id.Value,
+                    BusinessName = business.Name.Value,
+                    BranchName = branch.Name,
+                    branch.City,
+                    branch.District
+                }).ToListAsync(ct);
+
+            return Results.Ok(branches);
+        })
+        .RequireAuthorization(policy =>
+            policy.RequireAssertion(context =>
+                context.User.IsInRole("Customer") &&
+                !context.User.IsInRole("Seller")))
+        .WithName("GetCustomerDecisionBranches")
+        .WithTags("Pazora Decision Engine");
+
         app.MapPost("/api/customer/pazora/decision-plan", async (
             CustomerUnifiedDecisionRequest request,
             ICurrentUser currentUser,
