@@ -198,13 +198,13 @@ Yeni testler şu durumları kapsar: yüksek stok kapsamı, son dönemde satışs
 
 The first surplus-review workflow is exposed through the authenticated seller endpoint:
 
-`GET /api/seller/inventory/surplus-opportunities?branchId={optionalGuid}`
+`GET /api/seller/inventory/surplus-opportunities?businessId={guid}&branchId={optionalGuid}`
 
-- The endpoint uses the authenticated user's active business context and checks `Permissions.Business.View`; clients cannot supply another business ID.
+- The endpoint requires a selected `businessId` and checks `Permissions.Business.View` for that exact business against the authenticated user; a caller cannot read a business without that permission.
 - If a branch is supplied, the repository verifies that it belongs to the same business and is active.
 - Branch stock is aggregated across variant inventory rows using available quantity (physical quantity minus reservations); it is not taken from an arbitrary first row.
 - The endpoint returns calculation time, method, scope, review opportunities, and explicit flags `isExpiryAware=false` and `isMeasuredWasteReduction=false`.
-- The seller UI presents each candidate with stock, observed-sales-based 14-day demand estimate, excess estimate, confidence label, and a reminder to verify expiry/storage/branch stock.
+- The seller UI at `/surplus-opportunities` presents each candidate with stock, observed-sales-based 14-day demand estimate, excess estimate, confidence label, and a reminder to verify expiry/storage/branch stock.
 - The seller must make the decision and create any campaign manually through the existing campaign workflow.
 
 ### API limitations and safeguards
