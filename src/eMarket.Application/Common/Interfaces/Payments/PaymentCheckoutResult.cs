@@ -1,3 +1,5 @@
+using eMarket.Domain.Payments;
+
 namespace eMarket.Application.Common.Interfaces.Payments;
 
 public enum PaymentVerificationStatus
@@ -21,4 +23,6 @@ public sealed record PaymentCheckoutResult(
     public PaymentVerificationStatus VerificationStatus { get; init; }
         = PaymentVerificationStatus.Unknown;
     public int? FraudStatus { get; init; }
+    public IReadOnlyList<PaymentTransactionReference> PaymentTransactions { get; init; }
+        = Array.Empty<PaymentTransactionReference>();
 }
