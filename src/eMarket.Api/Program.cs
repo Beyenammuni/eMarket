@@ -23,6 +23,7 @@ using eMarket.Application.AI.Abstractions;
 using eMarket.Application.Catalog.Categories.Commands.UpdateCategory;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.AI.Shopping.Services;
+using eMarket.Application.AI.DecisionEngine;
 using eMarket.Application.Shopping.AdaptiveBasket;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Infrastructure.AI;
@@ -131,6 +132,8 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddScoped<IBusinessContext, BusinessContext>();
 builder.Services.AddScoped<ShoppingProductSearchService>();
 builder.Services.AddSingleton<AdaptiveBasketOptimizer>();
+builder.Services.AddSingleton<PazoraUnifiedDecisionEngine>();
+builder.Services.AddScoped<PazoraUnifiedDecisionService>();
 builder.Services.AddHealthChecks()
 
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
@@ -209,6 +212,8 @@ app.MapGetAdvancedSalesReportEndpoint();
 app.MapGetMerchantAiInsightsEndpoint();
 app.MapGetMerchantSurplusOpportunitiesEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
+app.MapInventoryLotEndpoints();
+app.MapProducerSupplyOfferEndpoints();
 app.MapGetAdvancedOrderAnalyticsEndpoint();
 app.MapGetStorePerformanceReportEndpoint();
 app.MapAuthEndpoints();
@@ -230,6 +235,7 @@ app.MapActivatePromotionEndpoint();
 app.MapCustomerShoppingAiEndpoints();
 app.MapGetPromotionByIdEndpoint();
 app.MapCustomerHealthProfileEndpoints();
+app.MapCustomerUnifiedDecisionEndpoints();
 app.MapCustomerSmartBasketEndpoints();
 app.MapNotificationsEndpoints();
 app.MapHub<NotificationsHub>("/hubs/notifications")

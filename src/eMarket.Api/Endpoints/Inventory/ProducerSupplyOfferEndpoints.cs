@@ -1,0 +1,105 @@
+using eMarket.Application.Common.Authorization;
+using eMarket.Application.Common.Interfaces;
+using eMarket.Domain.Businesses;
+using eMarket.Domain.Businesses.Entities;
+using Roles = eMarket.SharedKernel.Constants.Roles;
+using Microsoft.EntityFrameworkCore;
+
+namespace eMarket.Api.Endpoints.Inventory;
+
+public static class ProducerSupplyOfferEndpoints
+{
+    public static IEndpointRouteBuilder MapProducerSupplyOfferEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/api/seller/producers/offers", async (
+            CreateProducerSupplyOfferRequest request, ICurrentUser currentUser,
+            IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (request.BusinessId == Guid.Empty || request.ProductId == Guid.Empty ||
+                request.AvailableUnits <= 0 || request.LeadTimeDays < 0)
+                return Results.BadRequest(new { Error = "Business/product IDs, positive capacity and non-negative lead time are required." });
+
+            var businessId = BusinessId.Create(request.BusinessId);
+            if (!await authorization.HasPermissionAsync(businessId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            var product = await db.Products.FirstOrDefaultAsync(x =>
+                x.Id.Value == request.ProductId && x.BusinessId == businessId && !x.IsDeleted, ct);
+            if (product is null)
+                return Results.BadRequest(new { Error = "The producer product does not belong to this business." });
+
+            var existing = await db.ProducerSupplyOffers.FirstOrDefaultAsync(x =>
+                x.ProducerBusinessId == businessId && x.ProductId == product.Id, ct);
+            if (existing is not null)
+                return Results.Conflict(new { Error = "A supply offer already exists for this producer and product. Update its capacity instead of creating a duplicate." });
+
+            var offer = ProducerSupplyOffer.Create(businessId, product.Id,
+                request.AvailableUnits, product.Price.Amount, product.Price.Currency.ToString(),
+                request.LeadTimeDays, DateTime.UtcNow);
+            db.ProducerSupplyOffers.Add(offer);
+            await db.SaveChangesAsync(ct);
+
+            return Results.Created($"/api/seller/producers/offers/{offer.Id}",
+                new { offer.Id, ProductId = offer.ProductId.Value, offer.AvailableUnits,
+                    offer.UnitPrice, offer.Currency, offer.LeadTimeDays,
+                    offer.IsVerified, Message = "Offer saved as pending verification. It will not be used for procurement until an administrator verifies it." });
+        })
+        .RequireAuthorization()
+        .WithName("CreateProducerSupplyOffer")
+        .WithTags("Producer Supply");
+
+        app.MapPost("/api/admin/producers/offers/{offerId:guid}/verify", async (
+            Guid offerId, VerifyProducerSupplyOfferRequest request,
+            ICurrentUser currentUser, IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (!currentUser.IsInRole(Roles.Admin) && !currentUser.IsInRole(Roles.SuperAdmin))
+                return Results.Forbid();
+            if (offerId == Guid.Empty)
+                return Results.BadRequest(new { Error = "A valid offer ID is required." });
+
+            var offer = await db.ProducerSupplyOffers.FirstOrDefaultAsync(x => x.Id == offerId, ct);
+            if (offer is null)
+                return Results.NotFound();
+            offer.Verify(request.IsLocal, DateTime.UtcNow);
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { offer.Id, offer.IsVerified, offer.IsLocal, offer.VerifiedAtUtc });
+        })
+        .RequireAuthorization()
+        .WithName("VerifyProducerSupplyOffer")
+        .WithTags("Producer Supply");
+
+        app.MapGet("/api/seller/producers/offers", async (
+            Guid businessId, ICurrentUser currentUser,
+            IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "A valid businessId is required." });
+            var scopedBusinessId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(scopedBusinessId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            var offers = await db.ProducerSupplyOffers.AsNoTracking()
+                .Where(x => x.ProducerBusinessId == scopedBusinessId)
+                .OrderBy(x => x.ProductId.Value)
+                .Select(x => new { x.Id, ProductId = x.ProductId.Value, x.AvailableUnits,
+                    x.UnitPrice, x.Currency, x.LeadTimeDays, x.IsLocal, x.IsVerified,
+                    x.VerifiedAtUtc, x.CreatedAtUtc, x.UpdatedAtUtc })
+                .ToListAsync(ct);
+            return Results.Ok(new { BusinessId = businessId, Offers = offers });
+        })
+        .RequireAuthorization()
+        .WithName("GetProducerSupplyOffers")
+        .WithTags("Producer Supply");
+
+        return app;
+    }
+}
+
+public sealed record CreateProducerSupplyOfferRequest(Guid BusinessId, Guid ProductId, int AvailableUnits, int LeadTimeDays);
+public sealed record VerifyProducerSupplyOfferRequest(bool IsLocal);

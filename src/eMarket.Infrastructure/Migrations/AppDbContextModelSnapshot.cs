@@ -1070,6 +1070,75 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProducerBusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("AvailableUnits").HasColumnType("int");
+                    b.Property<decimal>("UnitPrice").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(10).HasColumnType("nvarchar(10)");
+                    b.Property<int>("LeadTimeDays").HasColumnType("int");
+                    b.Property<bool>("IsLocal").HasColumnType("bit");
+                    b.Property<bool>("IsVerified").HasColumnType("bit");
+                    b.Property<DateTime?>("VerifiedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("ProducerBusinessId", "ProductId").IsUnique();
+                    b.HasIndex("ProductId", "IsVerified", "AvailableUnits");
+                    b.ToTable("ProducerSupplyOffers", null, t =>
+                        t.HasCheckConstraint("CK_ProducerSupplyOffers_Values", "[AvailableUnits] >= 0 AND [UnitPrice] > 0 AND [LeadTimeDays] >= 0"));
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.OrderLotAllocation", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("OrderId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("LotId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Quantity").HasColumnType("int");
+                    b.Property<DateTime>("AllocatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("RestoredAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("OrderId", "LotId").IsUnique();
+                    b.HasIndex("LotId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ProductId");
+                    b.ToTable("OrderLotAllocations", null, t =>
+                        t.HasCheckConstraint("CK_OrderLotAllocations_Quantity", "[Quantity] > 0"));
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("LotCode").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<DateTime>("ReceivedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateOnly?>("ExpiryDate").HasColumnType("date");
+                    b.Property<int>("QuantityReceived").HasColumnType("int");
+                    b.Property<int>("QuantityRemaining").HasColumnType("int");
+                    b.Property<int>("ReservedQuantity").HasColumnType("int");
+                    b.Property<string>("StorageCondition").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime?>("StorageVerifiedAtUtc").HasColumnType("datetime2");
+                    b.Property<bool>("IsBlocked").HasColumnType("bit");
+                    b.Property<string>("BlockReason").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId", "LotCode").IsUnique();
+                    b.HasIndex("BranchId", "ProductId", "ExpiryDate");
+                    b.HasIndex("ProductId");
+                    b.HasIndex("ProductId", "VariantId");
+                    b.ToTable("InventoryLots", null, t =>
+                        t.HasCheckConstraint("CK_InventoryLots_Quantities", "[QuantityReceived] > 0 AND [QuantityRemaining] >= 0 AND [ReservedQuantity] >= 0 AND [ReservedQuantity] <= [QuantityRemaining] AND [QuantityRemaining] <= [QuantityReceived]"));
+                });
+
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.BranchInventory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2129,6 +2198,37 @@ namespace eMarket.Infrastructure.Migrations
 
                     b.Navigation("PhoneNumber")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Business", null)
+                        .WithMany().HasForeignKey("ProducerBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.OrderLotAllocation", b =>
+                {
+                    b.HasOne("eMarket.Domain.Sales.Orders.Order", null)
+                        .WithMany().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Inventory.Entities.InventoryLot", null)
+                        .WithMany().HasForeignKey("LotId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Branch", null)
+                        .WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Branch", null)
+                        .WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Variants.ProductVariant", null)
+                        .WithMany().HasForeignKey("ProductId", "VariantId")
+                        .HasPrincipalKey("ProductId", "Id").OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.BranchInventory", b =>

@@ -1,4 +1,5 @@
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Sales.Orders.Services;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
@@ -146,11 +147,8 @@ internal sealed class GenerateSubscriptionOrderCommandHandler
 
         var requiredItems = subscription.Items
             .GroupBy(x => x.ProductId)
-            .Select(g => new
-            {
-                ProductId = g.Key,
-                Quantity = g.Sum(x => x.Quantity)
-            })
+            .Select(g => new InventoryStockRequirement(
+                g.Key, null, g.Sum(x => x.Quantity)))
             .ToList();
 
         var transactionResult =
@@ -185,15 +183,19 @@ internal sealed class GenerateSubscriptionOrderCommandHandler
                         x.VariantId == null)
                     .ToListAsync(ct);
 
-                bool HasRequiredStock(Branch branch)
-                {
-                    return requiredItems.All(item =>
-                        inventories.Any(inventory =>
-                            inventory.BranchId == branch.Id &&
-                            inventory.ProductId == item.ProductId &&
-                            inventory.VariantId == null &&
-                            inventory.AvailableQuantity >= item.Quantity));
-                }
+                var requiredProductIds = requiredItems.Select(x => x.ProductId).ToArray();
+                var branchLots = await _businessDbContext.InventoryLots
+                    .Where(x => branchIds.Contains(x.BranchId) &&
+                        requiredProductIds.Contains(x.ProductId) && x.VariantId == null)
+                    .ToListAsync(ct);
+
+                bool HasRequiredStock(Branch branch) =>
+                    InventoryLotOrderAllocator.HasRequiredStock(
+                        branch.Id,
+                        requiredItems,
+                        inventories,
+                        branchLots,
+                        DateOnly.FromDateTime(DateTime.UtcNow));
 
                 var eligibleBranches = branches
                     .Where(HasRequiredStock)
@@ -286,6 +288,23 @@ internal sealed class GenerateSubscriptionOrderCommandHandler
                     transactionResult =
                         Result<GenerateSubscriptionOrderResponse>.Failure(
                             recordResult.Error);
+                    return;
+                }
+
+                // Consume verified in-date lots using FEFO; retain allocation rows for cancellation restoration.
+                var allocationTimeUtc = DateTime.UtcNow;
+                if (!InventoryLotOrderAllocator.Allocate(
+                    order,
+                    selectedBranch.Id,
+                    requiredItems,
+                    inventories,
+                    branchLots,
+                    _businessDbContext,
+                    DateOnly.FromDateTime(allocationTimeUtc),
+                    allocationTimeUtc))
+                {
+                    transactionResult = Result<GenerateSubscriptionOrderResponse>.Failure(
+                        new Error("Subscription.InsufficientStock", "No eligible lot or legacy stock remains."));
                     return;
                 }
 

@@ -67,6 +67,20 @@ public sealed class OrderStockReleaseService
                     inventories.Add((item, inventory));
                 }
 
+                var allocations = await _businessDbContext.OrderLotAllocations
+                    .Where(x => x.OrderId == order.Id && x.RestoredAtUtc == null)
+                    .ToListAsync(ct);
+                var allocatedLotIds = allocations.Select(x => x.LotId).Distinct().ToArray();
+                var allocatedLots = await _businessDbContext.InventoryLots
+                    .Where(x => allocatedLotIds.Contains(x.Id))
+                    .ToDictionaryAsync(x => x.Id, ct);
+
+                if (allocatedLots.Count != allocatedLotIds.Length)
+                {
+                    releaseResult = Result.Failure(OrderErrors.NotFound);
+                    return;
+                }
+
                 var cancelResult = order.Cancel();
 
                 if (cancelResult.IsFailure)
@@ -80,6 +94,15 @@ public sealed class OrderStockReleaseService
                 {
                     entry.Inventory.IncreaseStock(
                         entry.Item.Quantity);
+                }
+
+                // Restore the exact FEFO lots consumed by this order.
+                var restoredAtUtc = DateTime.UtcNow;
+                foreach (var allocation in allocations)
+                {
+                    allocatedLots[allocation.LotId].RestoreConsumedQuantity(
+                        allocation.Quantity, restoredAtUtc);
+                    allocation.MarkRestored(restoredAtUtc);
                 }
 
                 var markReleasedResult = order.MarkStockReleased();
