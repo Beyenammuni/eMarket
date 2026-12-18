@@ -68,8 +68,20 @@ public sealed class PazoraUnifiedDecisionService(
             .Where(x => productIdValues.Contains(x.ProductId))
             .ToListAsync(cancellationToken);
 
-        var demand = salesRows.Select(x => new DailyDemandObservation(
-            x.ProductId, x.BranchId, DateOnly.FromDateTime(x.SoldAtUtc), x.Quantity)).ToArray();
+        var demandRows = salesRows.Select(x => new DailyDemandObservation(
+            x.ProductId, x.BranchId, DateOnly.FromDateTime(x.SoldAtUtc), x.Quantity)).ToList();
+        for (var offset = 1; offset <= 7; offset++)
+        {
+            var observationDate = DateOnly.FromDateTime(asOfUtc.AddDays(-offset));
+            foreach (var selectedBranchId in branchIdValues)
+            foreach (var productIdValue in productIdValues)
+            {
+                if (!demandRows.Any(x => x.BranchId == selectedBranchId &&
+                    x.ProductId == productIdValue && x.Date == observationDate))
+                    demandRows.Add(new DailyDemandObservation(productIdValue, selectedBranchId, observationDate, 0));
+            }
+        }
+        var demand = demandRows.ToArray();
 
         var offers = await db.ProducerSupplyOffers.AsNoTracking()
             .Where(x => x.IsVerified && x.AvailableUnits > 0 && productIds.Contains(x.ProductId))
