@@ -261,3 +261,15 @@ Limitations:
 - Seller Pro subscription refunds are not yet connected to this endpoint.
 - The refund API is admin-only; a dedicated admin refund review screen and refund history UI remain to be added.
 - Refund confirmation is not bank settlement. Chargeback, provider fee and bank settlement reconciliation remain open.
+
+## Delivery status after the B2B checkout/refund implementation
+
+- **B2C marketplace commission:** existing payment commission snapshots are retained; confirmed B2C revenue is posted to the unified ledger.
+- **Seller Pro subscription revenue:** confirmed Seller Pro payments are posted as a separate ledger category; this does not imply automatic recurring billing.
+- **B2B supplier commission:** purchase orders, full-receipt checkout, commission-rate snapshots, provider verification and B2B ledger posting are implemented.
+- **B2B refunds:** an admin-only iyzico Refund V2 workflow records pending/succeeded/failed attempts, reserves amounts, prevents over-refunds and posts a compensating ledger entry only after provider-confirmed success.
+- **Administration:** the revenue summary endpoint and dashboard report gross revenue, reversals and net revenue by category and currency.
+
+The following are deliberately **not represented as completed**: multi-item B2C refunds, Seller Pro subscription refunds, refund review/history UI, iyzico bank-settlement reconciliation, provider-fee/chargeback accounting, and live merchant-account payment/refund verification. B2C multi-item refunds require durable per-item paymentTransactionId and refundable-balance records before they can be safely enabled. Provider payment confirmation must not be treated as proof of bank settlement.
+
+Pro procurement analytics are derived from persisted supplier purchase orders and received spend, grouped by currency. They are operational reporting, not a trained or backtested forecasting model.
