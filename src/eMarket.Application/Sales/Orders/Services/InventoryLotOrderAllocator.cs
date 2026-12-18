@@ -23,9 +23,6 @@ public static class InventoryLotOrderAllocator
         IReadOnlyCollection<InventoryLot> lots,
         DateOnly asOfDate)
     {
-        if (!HasRequiredStock(branchId, requirements, inventories, lots, asOfDate))
-            return false;
-
         foreach (var requirement in requirements)
         {
             var inventory = inventories.FirstOrDefault(x =>
@@ -62,6 +59,9 @@ public static class InventoryLotOrderAllocator
         DateOnly asOfDate,
         DateTime allocatedAtUtc)
     {
+        if (!HasRequiredStock(branchId, requirements, inventories, lots, asOfDate))
+            return false;
+
         foreach (var requirement in requirements)
         {
             var inventory = inventories.FirstOrDefault(x =>
