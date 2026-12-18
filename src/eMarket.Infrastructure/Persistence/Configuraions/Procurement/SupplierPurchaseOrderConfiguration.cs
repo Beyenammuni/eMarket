@@ -28,6 +28,7 @@ public sealed class SupplierPurchaseOrderConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.SupplierBusinessId).HasConversion(x => x.Value, x => BusinessId.Create(x)).IsRequired();
         builder.Property(x => x.ProductId).HasConversion(x => x.Value, x => ProductId.Create(x)).IsRequired();
         builder.Property(x => x.SupplyOfferId).IsRequired();
+        builder.Property(x => x.CommissionPolicyId).IsRequired();
         builder.Property(x => x.OrderedUnits).IsRequired();
         builder.Property(x => x.ReceivedUnits).IsRequired();
         builder.Property(x => x.UnitPriceSnapshot).HasPrecision(18, 2).IsRequired();
@@ -50,9 +51,11 @@ public sealed class SupplierPurchaseOrderConfiguration : IEntityTypeConfiguratio
         builder.HasOne<Business>().WithMany().HasForeignKey(x => x.SupplierBusinessId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ProducerSupplyOffer>().WithMany().HasForeignKey(x => x.SupplyOfferId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<B2BCommissionPolicy>().WithMany().HasForeignKey(x => x.CommissionPolicyId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.BuyerBusinessId, x.CreatedAtUtc });
         builder.HasIndex(x => new { x.SupplierBusinessId, x.Status, x.CreatedAtUtc });
         builder.HasIndex(x => x.SupplyOfferId);
+        builder.HasIndex(x => x.CommissionPolicyId);
     }
 }
