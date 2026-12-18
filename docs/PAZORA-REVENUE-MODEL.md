@@ -233,6 +233,10 @@ Branch `feature/pazora-b2b-iyzico-checkout` adds the first provider-verified B2B
 5. The callback re-retrieves the checkout from iyzico and verifies payment ID, conversation ID, purchase-order basket ID, amount, paid amount and currency.
 6. In one serializable SQL transaction, the payment is marked successful, the purchase order is marked paid, and B2B commission is posted to the revenue ledger using the purchase order's received amount and commission snapshot.
 
+Required configuration:
+- `Payments:B2BPurchaseOrderCallbackUrl` — absolute HTTPS API callback URL (HTTP only when explicitly allowed in Development).
+- `Payments:B2BPurchaseOrderReturnUrl` — frontend page that receives the final `paymentStatus` and `purchaseOrderId` query parameters.
+
 Routes:
 - `POST /api/b2b/purchase-orders/{purchaseOrderId}/checkout`
 - `POST /api/payments/b2b-purchase-orders/checkout-callback` (provider callback)
