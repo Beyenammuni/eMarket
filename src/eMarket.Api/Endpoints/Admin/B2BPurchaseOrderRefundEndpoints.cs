@@ -47,6 +47,7 @@ public static class B2BPurchaseOrderRefundEndpoints
             decimal commissionReversal = 0m;
             decimal remainingAmount = 0m;
             string? reservationError = null;
+            var existingRefundFound = false;
             var idempotencyKey = request.IdempotencyKey.Trim();
 
             await db.ExecuteInSerializableTransactionAsync(async token =>
@@ -56,6 +57,7 @@ public static class B2BPurchaseOrderRefundEndpoints
                 if (existing is not null)
                 {
                     refund = existing;
+                    existingRefundFound = true;
                     return;
                 }
 
@@ -96,9 +98,12 @@ public static class B2BPurchaseOrderRefundEndpoints
                 if (originalRevenue is not null)
                 {
                     var reversedGross = priorReversals.Sum(x => x.GrossTransactionAmount);
+                    var pendingGrossReserved = activeRefunds
+                        .Where(x => x.Status == PaymentRefundStatus.Pending)
+                        .Sum(x => x.Amount);
                     var remainingRecognizedGross = decimal.Round(
                         originalRevenue.GrossTransactionAmount - reversedGross -
-                        activeRefunds.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero);
+                        pendingGrossReserved, 2, MidpointRounding.AwayFromZero);
                     if (request.Amount > remainingRecognizedGross)
                     {
                         reservationError = "Refund exceeds the remaining recognized transaction value.";
@@ -137,12 +142,11 @@ public static class B2BPurchaseOrderRefundEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
                     title: "Refund reservation could not be created.");
 
-            if (refund.Status == PaymentRefundStatus.Succeeded)
+            if (existingRefundFound && refund.Status == PaymentRefundStatus.Succeeded)
                 return Results.Ok(new { refund.Id, Status = "Succeeded", refund.Amount, refund.Currency, refund.ProviderReference });
-            if (refund.Status == PaymentRefundStatus.Pending &&
-                !string.Equals(refund.IdempotencyKey, idempotencyKey, StringComparison.Ordinal))
-                return Results.Accepted(value: new { refund.Id, Status = "Pending", refund.Amount, refund.Currency });
-            if (refund.Status == PaymentRefundStatus.Failed)
+            if (existingRefundFound && refund.Status == PaymentRefundStatus.Pending)
+                return Results.Accepted(value: new { refund.Id, Status = "PendingReconciliation", refund.Amount, refund.Currency });
+            if (existingRefundFound && refund.Status == PaymentRefundStatus.Failed)
                 return Results.Conflict(new { refund.Id, Status = "Failed", refund.ErrorCode });
 
             var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
