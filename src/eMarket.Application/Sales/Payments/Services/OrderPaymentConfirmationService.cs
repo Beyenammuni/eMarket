@@ -175,6 +175,14 @@ public sealed class OrderPaymentConfirmationService
                     "Payment.ProviderPaymentIdMismatch",
                     "The provider payment ID does not match."));
         }
+        if (checkout.PaymentTransactions.Count > 0)
+        {
+            var transactionResult = payment.SetProviderTransactions(
+                checkout.PaymentTransactions);
+            if (transactionResult.IsFailure)
+                return transactionResult;
+        }
+
         var paymentResult = payment.MarkAsSucceeded(
             "iyzico",
             checkout.PaymentId);
