@@ -3,7 +3,6 @@ using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Catalog.Products;
-using eMarket.Domain.Businesses.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.Common.Interfaces;
