@@ -22,12 +22,11 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                 IMerchantAnalyticsRepository analyticsRepository,
                 CancellationToken cancellationToken) =>
             {
-                if (currentUser.UserId is null ||
-                    !currentUser.IsAuthenticated ||
-                    businessId == Guid.Empty)
-                {
+                if (currentUser.UserId is null || !currentUser.IsAuthenticated)
                     return ApiResults.Unauthorized();
-                }
+
+                if (businessId == Guid.Empty)
+                    return Results.BadRequest(new { Error = "A valid businessId is required." });
 
                 var businessScope = BusinessId.Create(businessId);
                 var hasPermission = await businessAuthorization.HasPermissionAsync(
