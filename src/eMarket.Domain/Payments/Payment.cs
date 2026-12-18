@@ -94,7 +94,8 @@ public sealed class Payment : AggregateRoot<PaymentId>
         Guid? subscriptionId,
         Money amount,
         PaymentMethod method,
-        decimal platformCommissionRate)
+        decimal platformCommissionRate,
+        Guid? purchaseOrderId = null)
     {
         if ((orderId.HasValue ? 1 : 0) + (subscriptionId.HasValue ? 1 : 0) +
             (purchaseOrderId.HasValue ? 1 : 0) != 1)
