@@ -1,0 +1,222 @@
+# Pazora Revenue Model and Monetization Architecture
+
+## Purpose
+
+This document extends the existing eMarket monetization implementation into one coherent revenue model for Pazora as a B2B2C commerce platform. It is a design and implementation contract; it does not claim that unimplemented B2B purchasing, logistics, or analytics billing already exists.
+
+## 1. Revenue streams and implementation status
+
+| Stream | How Pazora earns | Current repository status | Next implementation |
+|---|---|---|---|
+| B2C marketplace commission | Commission on successful consumer orders sold by a store | Existing `Business.PlatformCommissionRate`, `Payment.PlatformCommissionRate`, `PlatformCommissionAmount`, `SellerAmount`, and iyzico sub-merchant checkout | Preserve; ensure refunds/reversals and consolidated platform revenue reporting |
+| Store Pro subscription | Recurring or period-based fee for seller control-panel features | Existing `SellerPlan`, `SellerPlanSubscription`, `SellerPlanPayment`, iyzico checkout callback, and feature gates | Improve plan catalogue, entitlement lifecycle, renewal/expiry handling, payment history and revenue reporting. Do not duplicate subscription infrastructure |
+| B2B supplier-to-store commission | Commission on a completed and paid purchase order between a store and supplier | Not implemented as a transaction: `ProducerSupplyOffer` is only a verified capacity/price/lead-time offer | Build supplier purchase orders, order confirmation, receipt, payment/settlement and commission snapshots before recognizing revenue |
+| Logistics services | Explicit service fee for delivery, storage, or handling actually provided | Not implemented as a logistics service | Add only when an operational service/provider, service order, pricing and fulfillment evidence exist |
+| Advanced analytics | Higher subscription tier or add-on for forecasting, optimization and multi-branch analytics | Existing seller-plan feature gating can support feature entitlements; no separate analytics billing stream is proven | Prefer plan features/add-ons over a second subscription engine; activate paid add-ons only after the advanced capability is delivered |
+
+## 2. Existing code that must be reused
+
+### B2C
+
+- `Business.PlatformCommissionRate` is the store's current commission setting (default currently 10%).
+- `CreatePaymentCommandHandler` snapshots that rate into `Payment`.
+- `Payment` calculates `PlatformCommissionAmount` and `SellerAmount`.
+- iyzico checkout uses the store's sub-merchant key and commission rate.
+- Existing advanced-sales and store-performance reports read successful payments and expose sales, commission and seller net.
+
+Do not create a second B2C commission calculator. Preserve the rate snapshot on each payment so changing a store's future rate does not rewrite historical transactions.
+
+### Pro subscription
+
+- `SellerPlan` owns the plan price, currency, duration and active state.
+- `SellerPlanSubscription` owns the business entitlement period and status.
+- `SellerPlanPayment` owns the checkout/payment record.
+- `SellerPlanFeature` plus `SellerPlanFeatureService` gates Pro functionality.
+
+Do not model Pro payments as B2C sales or charge marketplace commission on a subscription payment. Subscription income is a separate revenue category. Verify the actual provider payment before activating an entitlement. The current seller-plan flow is a period-based checkout; do not market it as automatic recurring billing until provider-side recurring billing and renewal handling are implemented and tested.
+
+## 3. B2B commission: the missing transaction layer
+
+A `ProducerSupplyOffer` is not a sale. It describes a supplier's proposed capacity, unit price, currency and lead time. Creating or verifying an offer must never create revenue.
+
+The B2B lifecycle must be:
+
+1. Supplier publishes or updates a verified offer.
+2. A store creates a purchase order referencing the offer and supplier.
+3. Supplier accepts, partially accepts or rejects the order.
+4. The supplier fulfills the order and the store records received quantities (including lot/expiry details where applicable).
+5. Payment is verified and the order reaches the commission-eligible completed state.
+6. Pazora records its B2B commission and the supplier's net payable amount.
+7. Cancellation, partial receipt, refund or dispute creates an auditable reversal/adjustment rather than deleting the original financial record.
+
+The B2B purchase order must be distinct from the consumer `Order` aggregate. This avoids mixing supplier procurement with customer checkout and supports separate terms, minimum order quantities, partial delivery, invoice references and settlement.
+
+### B2B commission policy
+
+- A separate B2B commission policy is required; do not reuse `Business.PlatformCommissionRate` blindly because that field currently describes the store's B2C marketplace commission.
+- The policy should support an effective-dated default and optional negotiated override for a supplier or supplier/store relationship.
+- Snapshot the selected policy ID, rate, currency, eligible base amount and calculated commission on the purchase order/payment.
+- Calculate commission only on the agreed eligible merchandise amount. Shipping, tax, deposits, discounts and refunds must be explicitly classified in the policy; never silently include them.
+- Enforce non-negative amounts and a documented rounding rule.
+- Make payment confirmation and commission recognition idempotent.
+- Keep gross merchandise value (GMV), supplier payable, platform commission, tax and payment-provider fees as separate values.
+
+No B2B percentage is prescribed here. It must be a commercial decision and configurable without a code deployment.
+
+## 4. One platform revenue ledger
+
+After the underlying transactions exist, consolidate recognized platform income into an append-only ledger. Suggested categories:
+
+- `B2CMarketplaceCommission`
+- `B2BSupplierCommission`
+- `SellerProSubscription`
+- `LogisticsServiceFee`
+- `AdvancedAnalyticsSubscription`
+
+Each ledger entry should contain at least:
+
+- unique ID;
+- revenue category;
+- source type and source ID (unique idempotency key);
+- business/supplier ID where applicable;
+- gross transaction amount and currency;
+- platform revenue amount and currency;
+- effective commission rate where applicable;
+- status (pending, recognized, reversed);
+- created/recognized timestamps;
+- optional original-entry reference for reversals.
+
+Ledger entries are financial records: do not update/delete recognized entries to hide history. Refunds and corrections append compensating entries. A unique constraint on source type + source ID + revenue category prevents duplicate recognition from repeated callbacks.
+
+Do not add unrelated currencies together in totals. Reports must group by currency and distinguish:
+- GMV (total value traded);
+- gross platform revenue;
+- refunds/reversals;
+- net platform revenue;
+- payment-provider fees and taxes (where available);
+- supplier/store payable amounts.
+
+A ledger entry is not proof that money was settled into Pazora's bank account. Settlement reconciliation is a separate concern.
+
+## 5. Logistics and analytics monetization
+
+### Logistics
+
+Only charge a logistics fee when Pazora or a contracted provider actually supplies the service. Keep logistics price separate from merchandise commission, record who performs the service, service status, provider cost and customer/store charge, and support cancellation/refund. Existing store-defined delivery fees are not automatically Pazora revenue.
+
+### Advanced analytics
+
+Use the existing seller-plan feature entitlement model. Possible feature codes can be introduced after the actual capabilities are implemented, for example:
+- demand forecast and confidence intervals;
+- multi-branch replenishment optimization;
+- supplier comparison and purchasing recommendations;
+- advanced performance and waste/expiry analytics.
+
+Offer these as a higher plan or explicitly priced add-on. Avoid charging twice for a feature already included in Pro. Do not sell model accuracy or predictive capabilities before they have been backtested and validated.
+
+## 6. Revenue dashboard requirements
+
+An Admin/SuperAdmin revenue dashboard should show:
+
+- revenue by category and currency;
+- B2C GMV, B2C commission and seller net;
+- B2B purchase volume, B2B commission and supplier payable;
+- Pro plan sales, active subscriptions, renewals, expirations and failed payments;
+- logistics fees and provider costs (only when implemented);
+- analytics add-on revenue (only when implemented);
+- refunds, reversals and net revenue;
+- transaction-level drill-down and exportable audit history.
+
+Store users should see only their own sales, fees, payouts and plan billing. Supplier users should see only their own purchase orders, fees and settlements. Platform-wide financial totals must be restricted to authorized administrative roles.
+
+## 7. Delivery sequence
+
+### Phase A — preserve and clarify current monetization
+- Keep existing B2C commission and seller-plan checkout.
+- Add tests for commission snapshots, successful-payment idempotency, failed payments and refund/reversal behavior.
+- Improve plan/feature lifecycle and make the recurring-billing limitation explicit.
+
+### Phase B — implement B2B commerce and commission
+- Supplier/store purchase-order aggregate and line items.
+- Offer reference and immutable price/quantity snapshots.
+- Acceptance, partial fulfillment, receipt and cancellation.
+- B2B payment/settlement integration with iyzico only after the supported marketplace payment flow is confirmed.
+- Separate B2B commission policy and idempotent commission recognition.
+- SQL Server integration tests for the complete B2B lifecycle.
+
+### Phase C — platform revenue ledger and reporting
+- Append-only revenue ledger.
+- Connect successful B2C commissions and verified Pro subscription payments.
+- Connect B2B commission when Phase B is complete.
+- Add reversal entries and Admin/SuperAdmin reports.
+- Reconcile provider fees, refunds and settlements.
+
+### Phase D — new paid services
+- Add logistics fee records only after fulfillment operations exist.
+- Add advanced analytics plans/add-ons only after those features are delivered and validated.
+
+## 8. Critical marketplace/payment constraints
+
+- The current production-readiness notes identify that a consumer cart may contain products from multiple businesses while the existing order does not persist a BusinessId. Resolve the vendor-order boundary before expanding multi-seller checkout or assuming one payment can safely settle multiple sellers.
+- Keep consumer checkout, supplier purchase orders and seller subscriptions as separate business/payment flows.
+- Confirm the payment provider's current marketplace split, refund and settlement capabilities before promising automatic B2B commission deduction.
+- Do not treat a commission calculation as collected revenue until payment verification and settlement state are represented.
+- Never expose one tenant's financial data to another tenant.
+
+## 9. Definition of done
+
+Pazora's revenue system is operationally complete only when each active revenue stream has:
+1. a defined commercial policy;
+2. a persisted source transaction;
+3. verified payment or fulfillment evidence as appropriate;
+4. an immutable, idempotent revenue record;
+5. cancellation/refund/reversal handling;
+6. tenant-scoped views and authorized platform reporting;
+7. SQL Server integration tests and reconciliation evidence.
+
+Until then, mark the stream as planned or partially implemented rather than active revenue.
+
+## 10. First B2B procurement implementation slice
+
+The implementation branch `feature/pazora-b2b-purchase-orders` adds the first supplier-to-store purchase-order vertical slice:
+
+- A dedicated `SupplierPurchaseOrder` aggregate, separate from consumer `Order`.
+- Commercial snapshots for supplier price, currency, quantity and B2B commission rate.
+- Supplier accept/reject lifecycle.
+- Buyer-side receipt into the destination branch using a real `InventoryLot` and `BranchInventory` record. The lot remains unverified until the seller verifies its storage conditions through the existing inventory workflow.
+- Partial receipt tracking; commission and supplier payable calculations are based on received merchandise quantity, not merely the submitted offer.
+- Purchase-order reads scoped to the buyer/supplier business.
+- Serializable capacity checks against outstanding submitted, accepted and partially received purchase orders for the same offer.
+
+The B2B commission rate is deliberately not hard-coded. Admin/SuperAdmin can manage the active version through `GET/PUT /api/admin/marketplace/b2b-commission-policy`. Each update deactivates the prior version and appends a new policy version with the administrator and effective timestamp. Until a policy is configured, new B2B purchase orders are not accepted. Each purchase order snapshots both the policy ID and rate so later policy changes do not rewrite historical orders.
+
+**Important payment boundary:** this first slice calculates the commission amount on received goods, but it does not yet collect B2B payment or recognize commission as earned revenue. Payment confirmation is a separate state transition and must be connected to a verified provider callback before the amount can enter the platform revenue ledger. No supplier payment or platform commission is claimed as collected by this slice.
+
+
+## 11. Unified platform revenue ledger — first implementation
+
+Branch `feature/pazora-unified-revenue-ledger` introduces an append-only `PlatformRevenueLedgerEntries` table.
+
+### Recognized revenue currently posted
+- **B2C marketplace commission:** posted only after the existing iyzico order checkout is provider-verified and the order/payment are marked successful. The ledger stores the payment's commission snapshot, gross amount, currency, business, provider and provider payment reference.
+- **Seller Pro plan:** posted only after the existing iyzico seller-plan checkout is verified and the subscription is activated. The full plan payment is categorized as subscription income; no B2C marketplace commission is applied to it.
+
+Both posting paths use stable idempotency keys and a unique database index. The revenue entry is added to the same EF Core unit of work as the successful payment/entitlement update, so an ordinary database save cannot persist one without the other.
+
+### Reversals
+The ledger domain supports a separate compensating reversal entry linked to its original recognition. Recognized entries are not edited or deleted. This is the accounting primitive for partial/full refunds; it is not, by itself, proof that the provider refund was executed.
+
+### Admin reporting
+- `GET /api/admin/revenue/summary?fromUtc=...&toUtc=...`
+- Admin/SuperAdmin only.
+- UTC range limited to 366 days.
+- Totals are grouped by category and currency; currencies are never combined.
+- The response distinguishes gross transaction value, recognized platform revenue, reversals and net recognized revenue.
+
+### Remaining payment/reconciliation boundary
+- **B2B:** the purchase-order flow calculates commission on received merchandise, but no verified B2B payment checkout has been connected yet. Therefore B2B commission is not posted as recognized revenue.
+- **Refund execution:** the current payment result model does not persist iyzico's per-item `paymentTransactionId` values. Marketplace refunds must target the correct item transaction; iyzico documents payment-level Refund V2 but advises against it for baskets with multiple products. Do not expose a generic refund action until transaction identifiers and per-item refund balances are persisted and verified.
+- **Settlement:** a ledger recognition is not bank settlement. Provider settlement reports, iyzico fees, chargebacks and bank reconciliation are not yet imported.
+- **Automatic recurring Pro billing:** the current flow is a verified period-based checkout, not automatic card-on-file recurring billing.
+
+This slice establishes a single reliable revenue record for the two currently live income paths. It deliberately does not manufacture B2B income, refund completion, provider fees or settlement data.
