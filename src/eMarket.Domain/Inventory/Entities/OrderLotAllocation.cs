@@ -1,6 +1,6 @@
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
-using eMarket.Domain.Sales.Orders.ValueObjects;
+using eMarket.Domain.Sales.Orders;
 
 namespace eMarket.Domain.Inventory.Entities;
 
