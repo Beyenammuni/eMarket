@@ -3,6 +3,7 @@ using eMarket.Application.AI.Merchant;
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
+using eMarket.Domain.Businesses;
 
 namespace eMarket.Api.Endpoints.Reports;
 
@@ -14,6 +15,7 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
         app.MapGet(
             "/api/seller/inventory/surplus-opportunities",
             async (
+                Guid businessId,
                 Guid? branchId,
                 ICurrentUser currentUser,
                 IBusinessAuthorization businessAuthorization,
@@ -21,15 +23,15 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                 CancellationToken cancellationToken) =>
             {
                 if (currentUser.UserId is null ||
-                    currentUser.BusinessId is null ||
-                    !currentUser.IsAuthenticated)
+                    !currentUser.IsAuthenticated ||
+                    businessId == Guid.Empty)
                 {
                     return ApiResults.Unauthorized();
                 }
 
-                var businessId = currentUser.BusinessId.Value;
+                var businessScope = BusinessId.Create(businessId);
                 var hasPermission = await businessAuthorization.HasPermissionAsync(
-                    currentUser.BusinessId,
+                    businessScope,
                     Permissions.Business.View,
                     cancellationToken);
 
