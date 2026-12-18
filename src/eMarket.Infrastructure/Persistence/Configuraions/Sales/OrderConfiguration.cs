@@ -157,6 +157,8 @@ public sealed class OrderConfiguration
                     x => x.OriginalUnitPrice,
                     money =>
                     {
+                        // Explicitly reuse the composite OrderItem key for each owned Money value.
+                        money.WithOwner().HasForeignKey("OrderId", "Id");
                         money.Property(x => x.Amount)
                             .HasColumnName("OriginalUnitPrice")
                             .HasPrecision(18, 2)
@@ -173,6 +175,8 @@ public sealed class OrderConfiguration
                     x => x.DiscountAmount,
                     money =>
                     {
+                        // Explicitly reuse the composite OrderItem key for each owned Money value.
+                        money.WithOwner().HasForeignKey("OrderId", "Id");
                         money.Property(x => x.Amount)
                             .HasColumnName("DiscountAmount")
                             .HasPrecision(18, 2)
@@ -189,6 +193,8 @@ public sealed class OrderConfiguration
                     x => x.UnitPrice,
                     money =>
                     {
+                        // Explicitly reuse the composite OrderItem key for each owned Money value.
+                        money.WithOwner().HasForeignKey("OrderId", "Id");
                         money.Property(x => x.Amount)
                             .HasColumnName("UnitPrice")
                             .HasPrecision(18, 2)
