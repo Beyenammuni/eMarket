@@ -265,6 +265,8 @@ public static class IyzicoSettlementCsvParser
 
         var formats = new[]
         {
+            "yyyyMMddHHmmss",
+            "yyyyMMddHHmm",
             "yyyyMMdd",
             "yyyy-MM-dd",
             "yyyy-MM-dd HH:mm:ss",
