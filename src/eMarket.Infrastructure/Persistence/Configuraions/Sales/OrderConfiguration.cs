@@ -157,8 +157,10 @@ public sealed class OrderConfiguration
                     x => x.OriginalUnitPrice,
                     money =>
                     {
-                        // Explicitly reuse the composite OrderItem key for each owned Money value.
-                        money.WithOwner().HasForeignKey("OrderId", "Id");
+                        // Use navigation-specific FK property names to keep the three owned Money types distinct.
+                        money.WithOwner().HasForeignKey("OriginalUnitPriceOrderId", "OriginalUnitPriceItemId");
+                        money.Property<Guid>("OriginalUnitPriceOrderId").HasColumnName("OrderId");
+                        money.Property<Guid>("OriginalUnitPriceItemId").HasColumnName("Id");
                         money.Property(x => x.Amount)
                             .HasColumnName("OriginalUnitPrice")
                             .HasPrecision(18, 2)
@@ -175,8 +177,10 @@ public sealed class OrderConfiguration
                     x => x.DiscountAmount,
                     money =>
                     {
-                        // Explicitly reuse the composite OrderItem key for each owned Money value.
-                        money.WithOwner().HasForeignKey("OrderId", "Id");
+                        // Use navigation-specific FK property names to keep the three owned Money types distinct.
+                        money.WithOwner().HasForeignKey("DiscountAmountOrderId", "DiscountAmountItemId");
+                        money.Property<Guid>("DiscountAmountOrderId").HasColumnName("OrderId");
+                        money.Property<Guid>("DiscountAmountItemId").HasColumnName("Id");
                         money.Property(x => x.Amount)
                             .HasColumnName("DiscountAmount")
                             .HasPrecision(18, 2)
@@ -193,8 +197,10 @@ public sealed class OrderConfiguration
                     x => x.UnitPrice,
                     money =>
                     {
-                        // Explicitly reuse the composite OrderItem key for each owned Money value.
-                        money.WithOwner().HasForeignKey("OrderId", "Id");
+                        // Use navigation-specific FK property names to keep the three owned Money types distinct.
+                        money.WithOwner().HasForeignKey("UnitPriceOrderId", "UnitPriceItemId");
+                        money.Property<Guid>("UnitPriceOrderId").HasColumnName("OrderId");
+                        money.Property<Guid>("UnitPriceItemId").HasColumnName("Id");
                         money.Property(x => x.Amount)
                             .HasColumnName("UnitPrice")
                             .HasPrecision(18, 2)
