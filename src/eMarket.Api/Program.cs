@@ -227,6 +227,7 @@ app.MapSubscriptionEndpoints();
 app.MapAdminEndpoints();
 app.MapSellerPlanEndpoints();
 app.MapSellerPlanManagementEndpoints();
+app.MapSellerPlanRefundEndpoints();
 app.MapApproveBusinessEndpoint();
 app.MapCloseBusinessEndpoint();
 app.MapUserEndpoints();

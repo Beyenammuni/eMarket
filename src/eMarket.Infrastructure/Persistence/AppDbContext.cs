@@ -79,6 +79,7 @@ public sealed class AppDbContext : DbContext
         => Set<SellerPlanSubscription>();
     public DbSet<SellerPlanPayment> SellerPlanPayments
     => Set<SellerPlanPayment>();
+    public DbSet<SellerPlanRefund> SellerPlanRefunds => Set<SellerPlanRefund>();
     public DbSet<SellerPlanFeature> SellerPlanFeatures
     => Set<SellerPlanFeature>();
     public DbSet<ProductAllergen> ProductAllergens
