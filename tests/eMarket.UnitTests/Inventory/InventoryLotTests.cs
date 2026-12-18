@@ -68,6 +68,29 @@ public sealed class InventoryLotTests
     }
 
     [Fact]
+    public void ConsumeForOrder_UsesOnlyVerifiedEligibleStock_AndCanBeRestored()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var now = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+        var lot = InventoryLot.Receive(BranchId.New(), ProductId.New(), null,
+            "LOT-2026-005", now, today.AddDays(5), 5, "Keep refrigerated");
+        lot.VerifyStorage("Temperature verified", now.AddMinutes(1));
+
+        lot.ConsumeForOrder(3, today, now.AddMinutes(2));
+
+        Assert.Equal(2, lot.QuantityRemaining);
+        Assert.Equal(2, lot.AvailableQuantity);
+        Assert.Throws<InvalidOperationException>(() =>
+            lot.ConsumeForOrder(3, today, now.AddMinutes(3)));
+
+        lot.RestoreConsumedQuantity(3, now.AddMinutes(4));
+
+        Assert.Equal(5, lot.QuantityRemaining);
+        Assert.Throws<InvalidOperationException>(() =>
+            lot.RestoreConsumedQuantity(1, now.AddMinutes(5)));
+    }
+
+    [Fact]
     public void Receive_RejectsExpiryBeforeReceiptAndInvalidQuantities()
     {
         var now = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
