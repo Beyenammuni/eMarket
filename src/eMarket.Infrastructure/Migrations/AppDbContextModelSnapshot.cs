@@ -2930,6 +2930,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("PaymentId").HasColumnType("uniqueidentifier");
                     b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("PlatformCommissionReversalAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
                     b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
                     b.Property<int>("Status").HasColumnType("int");
