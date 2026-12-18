@@ -204,6 +204,7 @@ public static class B2BPurchaseOrderPaymentEndpoints
             IBusinessDbContext db,
             IPaymentGateway gateway,
             IConfiguration configuration,
+            IHostEnvironment environment,
             CancellationToken ct) =>
         {
             if (!request.HasFormContentType)
@@ -219,8 +220,18 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 !string.Equals(payment.CheckoutToken, token, StringComparison.Ordinal))
                 return Results.BadRequest("B2B payment reference or checkout token does not match.");
 
-            var returnUrl = configuration["Payments:B2BPurchaseOrderReturnUrl"]
-                ?? "http://localhost:5173/seller/procurement";
+            var returnUrl = configuration["Payments:B2BPurchaseOrderReturnUrl"];
+            if (string.IsNullOrWhiteSpace(returnUrl) ||
+                !Uri.TryCreate(returnUrl, UriKind.Absolute, out var returnUri) ||
+                (returnUri.Scheme != Uri.UriSchemeHttps &&
+                 !(environment.IsDevelopment() &&
+                   configuration.GetValue<bool>("Payments:AllowHttpCallbacksInDevelopment"))))
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "B2B payment return URL is not configured with a secure absolute URL.");
+            }
+
             var separator = returnUrl.Contains('?') ? "&" : "?";
 
             if (payment.Status == PaymentStatus.Succeeded)
