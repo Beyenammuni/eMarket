@@ -4,6 +4,8 @@ using eMarket.Application.Common.Models;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Inventory.Entities;
+using eMarket.Application.Sales.Orders.Services;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Promotions.ValueObjects;
 using eMarket.Domain.Sales.Orders;
@@ -264,42 +266,28 @@ internal sealed class CreateOrderCommandHandler
                         .Where(x => branchIds.Contains(x.BranchId))
                         .ToListAsync(ct);
 
-                // Aggregate repeated cart lines
+                // Aggregate repeated cart lines and load lot-level stock.
                 var stockRequirements = cart.Items
-                    .GroupBy(x => new
-                    {
-                        x.ProductId,
-                        x.VariantId
-                    })
-                    .Select(group => new
-                    {
+                    .GroupBy(x => new { x.ProductId, x.VariantId })
+                    .Select(group => new InventoryStockRequirement(
                         group.Key.ProductId,
                         group.Key.VariantId,
-                        Quantity = group.Sum(
-                            x => x.Quantity!.Value)
-                    })
+                        group.Sum(x => x.Quantity!.Value)))
                     .ToList();
 
-                bool HasRequiredStock(Branch branch)
-                {
-                    foreach (var requirement in stockRequirements)
-                    {
-                        var inventory = branchInventories.FirstOrDefault(
-                            x =>
-                                x.BranchId == branch.Id &&
-                                x.ProductId == requirement.ProductId &&
-                                x.VariantId == requirement.VariantId);
+                var requiredProductIds = stockRequirements.Select(x => x.ProductId).ToArray();
+                var branchLots = await _businessDbContext.InventoryLots
+                    .Where(x => branchIds.Contains(x.BranchId) &&
+                        requiredProductIds.Contains(x.ProductId))
+                    .ToListAsync(ct);
 
-                        if (inventory is null ||
-                            inventory.AvailableQuantity <
-                            requirement.Quantity)
-                        {
-                            return false;
-                        }
-                    }
-
-                    return true;
-                }
+                bool HasRequiredStock(Branch branch) =>
+                    InventoryLotOrderAllocator.HasRequiredStock(
+                        branch.Id,
+                        stockRequirements,
+                        branchInventories,
+                        branchLots,
+                        DateOnly.FromDateTime(DateTime.UtcNow));
 
                 var eligibleBranches = branches
                     .Where(HasRequiredStock)
@@ -432,6 +420,22 @@ internal sealed class CreateOrderCommandHandler
 
                         return;
                     }
+                }
+
+                // Consume eligible lots in FEFO order and persist allocations for cancellation restoration.
+                var allocationTimeUtc = DateTime.UtcNow;
+                if (!InventoryLotOrderAllocator.Allocate(
+                    order,
+                    selectedBranch.Id,
+                    stockRequirements,
+                    branchInventories,
+                    branchLots,
+                    _businessDbContext,
+                    DateOnly.FromDateTime(allocationTimeUtc),
+                    allocationTimeUtc))
+                {
+                    orderResponse = Result<CreateOrderResponse>.Failure(OrderErrors.InsufficientStock);
+                    return;
                 }
 
                 // Deduct stock from the selected branch
