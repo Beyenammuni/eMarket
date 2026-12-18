@@ -40,7 +40,7 @@ public sealed class PazoraUnifiedDecisionService(
         var productIds = request.Needs.Select(x => ProductId.Create(x.ProductId)).Distinct().ToArray();
         var productIdValues = productIds.Select(x => x.Value).ToArray();
         var products = await db.Products.AsNoTracking()
-            .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
+            .Where(x => productIds.Contains(x.Id) && !x.IsDeleted && x.Status == ProductStatus.Active)
             .ToListAsync(cancellationToken);
         if (products.Count != productIds.Length)
             throw new KeyNotFoundException("One or more requested products do not exist or are unavailable.");
