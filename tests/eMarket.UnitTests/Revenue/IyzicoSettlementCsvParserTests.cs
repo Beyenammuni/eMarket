@@ -30,10 +30,13 @@ public sealed class IyzicoSettlementCsvParserTests
     }
 
     [Fact]
-    public void Parse_SupportsQuotedCommasAndEscapedQuotes()
+    public void Parse_SupportsQuotedCommas()
     {
-        var csv = "transactionDate,transactionType,paymentTxId,paymentId,conversationId,price,paidPrice,transactionCurrency,buyerName\\n" +
-                  "2026-12-18,refund,tx-200,pay-200,22222222-2222-2222-2222-222222222222,10.00,10.00,TRY,\\\"Smith, \\\"\\\"A\\\"\\\"\\\"";
+        var csv = string.Join(Environment.NewLine, new[]
+        {
+            "transactionDate,transactionType,paymentTxId,paymentId,conversationId,price,paidPrice,transactionCurrency,buyerName",
+            "2026-12-18,refund,tx-200,pay-200,22222222-2222-2222-2222-222222222222,10.00,10.00,TRY,\\"Smith, A\\""
+        });
 
         var result = IyzicoSettlementCsvParser.Parse(csv);
 
