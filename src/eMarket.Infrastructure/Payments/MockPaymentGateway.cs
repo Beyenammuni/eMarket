@@ -44,4 +44,16 @@ public sealed class MockPaymentGateway : IPaymentGateway
         return Task.FromResult(new PaymentRefundGatewayResult(
             true, false, $"MOCK-REFUND-{Guid.NewGuid():N}", null));
     }
+
+    public Task<PaymentRefundGatewayResult> RefundPaymentTransactionAsync(
+        string paymentTransactionId,
+        decimal amount,
+        string currency,
+        string conversationId,
+        string ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new PaymentRefundGatewayResult(
+            true, false, $"MOCK-ITEM-REFUND-{Guid.NewGuid():N}", null));
+    }
 }
