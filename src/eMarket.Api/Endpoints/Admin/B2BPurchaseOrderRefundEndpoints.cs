@@ -1,7 +1,6 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Domain.Payments;
-using eMarket.Domain.Procurement;
 using eMarket.Domain.Revenue;
 using eMarket.SharedKernel.Constants;
 using Microsoft.EntityFrameworkCore;
@@ -29,19 +28,7 @@ public static class B2BPurchaseOrderRefundEndpoints
                 request.Amount != decimal.Round(request.Amount, 2, MidpointRounding.AwayFromZero) ||
                 string.IsNullOrWhiteSpace(request.IdempotencyKey) ||
                 request.IdempotencyKey.Trim().Length > 120)
-                return Results.BadRequest(new { Error = "A positive refund amount and idempotency key are required." });
-
-            var existing = await db.PaymentRefunds.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.IdempotencyKey == request.IdempotencyKey.Trim(), ct);
-            if (existing is not null)
-            {
-                return existing.Status switch
-                {
-                    PaymentRefundStatus.Succeeded => Results.Ok(new { existing.Id, Status = "Succeeded", existing.Amount, existing.Currency, existing.ProviderReference }),
-                    PaymentRefundStatus.Pending => Results.Accepted(value: new { existing.Id, Status = "Pending", existing.Amount, existing.Currency }),
-                    _ => Results.Conflict(new { existing.Id, Status = "Failed", existing.ErrorCode })
-                };
-            }
+                return Results.BadRequest(new { Error = "A positive refund amount with two-decimal precision and an idempotency key are required." });
 
             var order = await db.SupplierPurchaseOrders
                 .FirstOrDefaultAsync(x => x.Id == purchaseOrderId, ct);
@@ -55,63 +42,114 @@ public static class B2BPurchaseOrderRefundEndpoints
                 !order.PaymentConfirmedAtUtc.HasValue)
                 return Results.Conflict(new { Error = "A provider-confirmed B2B payment is required before refund." });
 
-            var previousRefunds = await db.PaymentRefunds
-                .Where(x => x.PaymentId == payment.Id.Value &&
-                    (x.Status == PaymentRefundStatus.Pending || x.Status == PaymentRefundStatus.Succeeded))
-                .ToListAsync(ct);
-            var reservedAmount = previousRefunds.Sum(x => x.Amount);
-            var remainingAmount = decimal.Round(payment.Amount.Amount - reservedAmount, 2, MidpointRounding.AwayFromZero);
-            if (request.Amount > remainingAmount)
-                return Results.BadRequest(new { Error = "Refund amount exceeds the remaining refundable balance.", remainingAmount });
+            PaymentRefund? refund = null;
+            PlatformRevenueLedgerEntry? originalRevenue = null;
+            decimal commissionReversal = 0m;
+            decimal remainingAmount = 0m;
+            string? reservationError = null;
+            var idempotencyKey = request.IdempotencyKey.Trim();
 
-            var originalRevenue = await db.PlatformRevenueLedgerEntries
-                .FirstOrDefaultAsync(x =>
-                    x.SourceType == "SupplierPurchaseOrder" &&
-                    x.SourceId == purchaseOrderId &&
-                    x.Kind == PlatformRevenueEntryKind.Recognition, ct);
+            await db.ExecuteInSerializableTransactionAsync(async token =>
+            {
+                var existing = await db.PaymentRefunds
+                    .FirstOrDefaultAsync(x => x.IdempotencyKey == idempotencyKey, token);
+                if (existing is not null)
+                {
+                    refund = existing;
+                    return;
+                }
 
-            if (order.CommissionRateSnapshot > 0 && originalRevenue is null)
-                return Results.Conflict(new { Error = "The B2B revenue recognition entry is missing; reconcile the ledger before issuing a refund." });
+                var activeRefunds = await db.PaymentRefunds
+                    .Where(x => x.PaymentId == payment.Id.Value &&
+                        (x.Status == PaymentRefundStatus.Pending || x.Status == PaymentRefundStatus.Succeeded))
+                    .ToListAsync(token);
 
-            List<PlatformRevenueLedgerEntry> priorReversals = originalRevenue is null
-                ? new List<PlatformRevenueLedgerEntry>()
-                : await db.PlatformRevenueLedgerEntries
-                    .Where(x => x.OriginalEntryId == originalRevenue.Id &&
-                        x.Kind == PlatformRevenueEntryKind.Reversal)
-                    .ToListAsync(ct);
+                remainingAmount = decimal.Round(
+                    payment.Amount.Amount - activeRefunds.Sum(x => x.Amount),
+                    2,
+                    MidpointRounding.AwayFromZero);
+                if (request.Amount > remainingAmount)
+                {
+                    reservationError = "Refund amount exceeds the remaining refundable balance.";
+                    return;
+                }
 
-            var priorReversedGross = priorReversals.Sum(x => x.GrossTransactionAmount);
-            var priorReversedRevenue = priorReversals.Sum(x => x.PlatformRevenueAmount);
-            var remainingRecognizedGross = originalRevenue is null
-                ? 0m
-                : decimal.Round(originalRevenue.GrossTransactionAmount - priorReversedGross, 2);
-            var remainingRecognizedRevenue = originalRevenue is null
-                ? 0m
-                : decimal.Round(originalRevenue.PlatformRevenueAmount - priorReversedRevenue, 2);
+                originalRevenue = await db.PlatformRevenueLedgerEntries
+                    .FirstOrDefaultAsync(x =>
+                        x.SourceType == "SupplierPurchaseOrder" &&
+                        x.SourceId == purchaseOrderId &&
+                        x.Kind == PlatformRevenueEntryKind.Recognition, token);
 
-            if (originalRevenue is not null && request.Amount > remainingRecognizedGross)
-                return Results.BadRequest(new { Error = "Refund exceeds the remaining recognized transaction value." });
+                if (order.CommissionRateSnapshot > 0 && originalRevenue is null)
+                {
+                    reservationError = "The B2B revenue recognition entry is missing; reconcile the ledger before issuing a refund.";
+                    return;
+                }
 
-            var commissionReversal = originalRevenue is null
-                ? 0m
-                : Math.Min(
-                    remainingRecognizedRevenue,
-                    decimal.Round(request.Amount * order.CommissionRateSnapshot / 100m, 2, MidpointRounding.AwayFromZero));
+                var priorReversals = originalRevenue is null
+                    ? new List<PlatformRevenueLedgerEntry>()
+                    : await db.PlatformRevenueLedgerEntries
+                        .Where(x => x.OriginalEntryId == originalRevenue.Id &&
+                            x.Kind == PlatformRevenueEntryKind.Reversal)
+                        .ToListAsync(token);
 
-            var refund = PaymentRefund.CreatePending(
-                payment.Id.Value,
-                request.Amount,
-                payment.Amount.Currency.ToString(),
-                request.IdempotencyKey.Trim(),
-                DateTime.UtcNow);
-            db.PaymentRefunds.Add(refund);
-            await db.SaveChangesAsync(ct);
+                if (originalRevenue is not null)
+                {
+                    var reversedGross = priorReversals.Sum(x => x.GrossTransactionAmount);
+                    var remainingRecognizedGross = decimal.Round(
+                        originalRevenue.GrossTransactionAmount - reversedGross -
+                        activeRefunds.Sum(x => x.Amount), 2, MidpointRounding.AwayFromZero);
+                    if (request.Amount > remainingRecognizedGross)
+                    {
+                        reservationError = "Refund exceeds the remaining recognized transaction value.";
+                        return;
+                    }
+
+                    var reversedCommission = priorReversals.Sum(x => x.PlatformRevenueAmount);
+                    var reservedPendingCommission = activeRefunds
+                        .Where(x => x.Status == PaymentRefundStatus.Pending)
+                        .Sum(x => x.PlatformCommissionReversalAmount);
+                    var remainingCommission = decimal.Round(
+                        originalRevenue.PlatformRevenueAmount - reversedCommission - reservedPendingCommission,
+                        2,
+                        MidpointRounding.AwayFromZero);
+                    commissionReversal = Math.Min(
+                        Math.Max(0m, remainingCommission),
+                        decimal.Round(request.Amount * order.CommissionRateSnapshot / 100m,
+                            2, MidpointRounding.AwayFromZero));
+                }
+
+                refund = PaymentRefund.CreatePending(
+                    payment.Id.Value,
+                    request.Amount,
+                    commissionReversal,
+                    payment.Amount.Currency.ToString(),
+                    idempotencyKey,
+                    DateTime.UtcNow);
+                db.PaymentRefunds.Add(refund);
+                await db.SaveChangesAsync(token);
+            }, ct);
+
+            if (reservationError is not null)
+                return Results.BadRequest(new { Error = reservationError, remainingAmount });
+
+            if (refund is null)
+                return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
+                    title: "Refund reservation could not be created.");
+
+            if (refund.Status == PaymentRefundStatus.Succeeded)
+                return Results.Ok(new { refund.Id, Status = "Succeeded", refund.Amount, refund.Currency, refund.ProviderReference });
+            if (refund.Status == PaymentRefundStatus.Pending &&
+                !string.Equals(refund.IdempotencyKey, idempotencyKey, StringComparison.Ordinal))
+                return Results.Accepted(value: new { refund.Id, Status = "Pending", refund.Amount, refund.Currency });
+            if (refund.Status == PaymentRefundStatus.Failed)
+                return Results.Conflict(new { refund.Id, Status = "Failed", refund.ErrorCode });
 
             var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
             var providerResult = await gateway.RefundPaymentAsync(
                 payment.ProviderPaymentId,
                 request.Amount,
-                request.IdempotencyKey.Trim(),
+                idempotencyKey,
                 ipAddress,
                 ct);
 
@@ -142,16 +180,19 @@ public static class B2BPurchaseOrderRefundEndpoints
 
                 if (trackedRefund.Status == PaymentRefundStatus.Succeeded)
                     return;
+                if (trackedRefund.Status != PaymentRefundStatus.Pending)
+                    throw new InvalidOperationException("Refund attempt is no longer pending.");
+
                 trackedRefund.MarkSucceeded(providerResult.ProviderReference!, DateTime.UtcNow);
 
-                if (originalRevenue is not null && commissionReversal > 0)
+                if (originalRevenue is not null && trackedRefund.PlatformCommissionReversalAmount > 0)
                 {
                     db.PlatformRevenueLedgerEntries.Add(
                         PlatformRevenueLedgerEntry.Reverse(
                             originalRevenue,
-                            request.Amount,
-                            commissionReversal,
-                            $"{request.IdempotencyKey.Trim()}:LEDGER",
+                            trackedRefund.Amount,
+                            trackedRefund.PlatformCommissionReversalAmount,
+                            $"{trackedRefund.IdempotencyKey}:LEDGER",
                             providerResult.ProviderReference,
                             DateTime.UtcNow));
                 }
@@ -166,7 +207,7 @@ public static class B2BPurchaseOrderRefundEndpoints
                 refund.Amount,
                 refund.Currency,
                 refund.ProviderReference,
-                PlatformCommissionReversed = commissionReversal
+                PlatformCommissionReversed = refund.PlatformCommissionReversalAmount
             });
         })
         .RequireAuthorization()
