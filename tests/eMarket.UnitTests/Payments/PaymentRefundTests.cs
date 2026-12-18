@@ -51,7 +51,7 @@ public sealed class PaymentRefundTests
     {
         Assert.Throws<ArgumentException>(() =>
             PaymentRefund.CreatePending(
-                Guid.NewGuid(), 50m, "TRY", "refund-request-004",
+                Guid.NewGuid(), 50m, 1m, "TRY", "refund-request-004",
                 DateTime.SpecifyKind(Now, DateTimeKind.Local)));
     }
 }
