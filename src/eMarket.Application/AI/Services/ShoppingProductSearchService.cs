@@ -29,7 +29,25 @@ public sealed class ShoppingProductSearchService(
                 ImageUrl: product.ImageUrl,
                 StockQuantity: product.StockQuantity,
                 BusinessId: product.BusinessId.Value,
-                CategoryId: product.CategoryId.Value))
+                CategoryId: product.CategoryId.Value,
+                Nutrition: product.NutritionProfile is null ? null : new ShoppingProductNutrition(
+                    product.NutritionProfile.IsVerified,
+                    product.NutritionProfile.MeasurementBasis,
+                    product.NutritionProfile.EnergyKcal,
+                    product.NutritionProfile.Protein,
+                    product.NutritionProfile.AddedSugars,
+                    product.NutritionProfile.Fiber,
+                    product.NutritionProfile.SodiumMg),
+                Package: product.Package is null ? null : new ShoppingProductPackage(
+                    product.Package.NetAmount,
+                    product.Package.Unit,
+                    product.Package.UnitsPerPackage,
+                    product.Package.EdibleFraction),
+                AllergenInformationStatus: product.AllergenInformationStatus.ToString(),
+                Allergens: product.Allergens.Select(x => new ShoppingProductAllergen(
+                    x.Allergen.ToString(), x.Presence.ToString())).ToArray(),
+                DietaryClassifications: product.DietaryClassifications.Select(x =>
+                    new ShoppingProductDietaryClassification(x.Type.ToString(), x.Status.ToString())).ToArray()))
             .ToList();
 
         return new ShoppingProductSearchResult(
