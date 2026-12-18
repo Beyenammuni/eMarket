@@ -1,4 +1,5 @@
 using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Common;
 using eMarket.Domain.Payments;
 
 namespace eMarket.UnitTests.Payments;
@@ -16,7 +17,7 @@ public sealed class PaymentPurchaseOrderReferenceTests
             PaymentMethod.Card,
             2.5m);
 
-        Assert.True(result.IsSuccess);
+        Assert.False(result.IsFailure);
         Assert.Equal(purchaseOrderId, result.Value.PurchaseOrderId);
         Assert.Null(result.Value.OrderId);
         Assert.Null(result.Value.SubscriptionId);
