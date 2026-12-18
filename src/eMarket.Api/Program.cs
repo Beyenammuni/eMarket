@@ -209,6 +209,7 @@ app.MapBusinessEndpoints();
 app.MapOrderEndpoints();
 app.MapPaymentEndpoints();
 app.MapPlatformRevenueEndpoints();
+app.MapIyzicoSettlementReconciliationEndpoints();
 app.MapGetSellerDashboardEndpoint();
 app.MapGetAdvancedSalesReportEndpoint();
 app.MapGetMerchantAiInsightsEndpoint();
