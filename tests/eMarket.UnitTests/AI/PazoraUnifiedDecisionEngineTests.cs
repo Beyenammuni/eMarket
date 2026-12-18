@@ -70,6 +70,25 @@ public sealed class PazoraUnifiedDecisionEngineTests
     }
 
     [Fact]
+    public void Evaluate_SubtractsHouseholdAllocationsBeforeRetailReplenishment()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var productId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var lot = Lot(productId, branchId, 30, 1m, today.AddDays(20));
+        var history = Enumerable.Range(1, 7)
+            .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2))
+            .ToArray();
+
+        var result = _engine.Evaluate(Request(today, 5m,
+            [new HouseholdProductNeed(productId, 5)], [lot], history));
+
+        var procurement = Assert.Single(result.ProcurementNeeds);
+        Assert.Equal(25, procurement.EligibleStockUnits);
+        Assert.Equal(3, procurement.UncoveredUnits);
+    }
+
+    [Fact]
     public void Evaluate_DoesNotInventForecastWithoutDemandHistory()
     {
         var today = new DateOnly(2026, 12, 18);
