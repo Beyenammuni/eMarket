@@ -255,12 +255,20 @@ public static class IyzicoSettlementReconciliationEndpoints
                 if (paymentRefund is not null)
                 {
                     var amount = row.Price ?? row.PaidPrice;
+                    var refundPayment = await db.Payments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == paymentRefund.PaymentId, ct);
+                    var providerPaymentMatches = string.IsNullOrWhiteSpace(row.ProviderPaymentId) ||
+                        (refundPayment is not null && string.Equals(
+                            row.ProviderPaymentId, refundPayment.ProviderPaymentId, StringComparison.Ordinal));
+                    var transactionMatches = paymentRefund.ProviderTransactionId is null
+                        ? providerPaymentMatches
+                        : string.IsNullOrWhiteSpace(row.PaymentTransactionId) ||
+                          string.Equals(row.PaymentTransactionId, paymentRefund.ProviderTransactionId, StringComparison.Ordinal);
                     var matches = amount.HasValue &&
                         decimal.Round(amount.Value, 2, MidpointRounding.AwayFromZero) ==
                         decimal.Round(paymentRefund.Amount, 2, MidpointRounding.AwayFromZero) &&
                         string.Equals(row.Currency, paymentRefund.Currency, StringComparison.OrdinalIgnoreCase) &&
-                        (string.IsNullOrWhiteSpace(row.PaymentTransactionId) ||
-                         string.Equals(row.PaymentTransactionId, paymentRefund.ProviderTransactionId, StringComparison.Ordinal));
+                        providerPaymentMatches && transactionMatches;
                     var refundStatusMatches = paymentRefund.Status == PaymentRefundStatus.Succeeded;
                     var finalMatches = matches && refundStatusMatches;
                     return new(finalMatches ? "Matched" : "Discrepancy",
@@ -277,10 +285,16 @@ public static class IyzicoSettlementReconciliationEndpoints
                 if (sellerRefund is not null)
                 {
                     var amount = row.Price ?? row.PaidPrice;
+                    var sellerPlanPayment = await db.SellerPlanPayments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == sellerRefund.SellerPlanPaymentId, ct);
+                    var providerPaymentMatches = string.IsNullOrWhiteSpace(row.ProviderPaymentId) ||
+                        (sellerPlanPayment is not null && string.Equals(
+                            row.ProviderPaymentId, sellerPlanPayment.ProviderPaymentId, StringComparison.Ordinal));
                     var matches = amount.HasValue &&
                         decimal.Round(amount.Value, 2, MidpointRounding.AwayFromZero) ==
                         decimal.Round(sellerRefund.Amount, 2, MidpointRounding.AwayFromZero) &&
-                        string.Equals(row.Currency, sellerRefund.Currency, StringComparison.OrdinalIgnoreCase);
+                        string.Equals(row.Currency, sellerRefund.Currency, StringComparison.OrdinalIgnoreCase) &&
+                        providerPaymentMatches;
                     var refundStatusMatches = sellerRefund.Status == SellerPlanRefundStatus.Succeeded;
                     var finalMatches = matches && refundStatusMatches;
                     return new(finalMatches ? "Matched" : "Discrepancy",
