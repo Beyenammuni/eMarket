@@ -27,7 +27,7 @@ public sealed class PaymentRefundConfiguration : IEntityTypeConfiguration<Paymen
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.CompletedAtUtc);
 
-        builder.HasOne<Payment>().WithMany()
+        builder.HasOne<eMarket.Domain.Payments.Payment>().WithMany()
             .HasForeignKey(x => x.PaymentId)
             .OnDelete(DeleteBehavior.Restrict);
 
