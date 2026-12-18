@@ -18,6 +18,7 @@ public sealed class PaymentRefund
     public Guid Id { get; private set; }
     public Guid PaymentId { get; private set; }
     public decimal Amount { get; private set; }
+    public decimal PlatformCommissionReversalAmount { get; private set; }
     public string Currency { get; private set; } = string.Empty;
     public string IdempotencyKey { get; private set; } = string.Empty;
     public PaymentRefundStatus Status { get; private set; }
@@ -29,12 +30,15 @@ public sealed class PaymentRefund
     public static PaymentRefund CreatePending(
         Guid paymentId,
         decimal amount,
+        decimal platformCommissionReversalAmount,
         string currency,
         string idempotencyKey,
         DateTime nowUtc)
     {
         if (paymentId == Guid.Empty) throw new ArgumentException("Payment ID is required.", nameof(paymentId));
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
+        if (platformCommissionReversalAmount < 0 || platformCommissionReversalAmount > amount)
+            throw new ArgumentOutOfRangeException(nameof(platformCommissionReversalAmount));
         if (string.IsNullOrWhiteSpace(currency) || currency.Trim().Length != 3)
             throw new ArgumentException("A three-letter currency is required.", nameof(currency));
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Trim().Length > 120)
@@ -46,6 +50,7 @@ public sealed class PaymentRefund
             Id = Guid.NewGuid(),
             PaymentId = paymentId,
             Amount = decimal.Round(amount, 2, MidpointRounding.AwayFromZero),
+            PlatformCommissionReversalAmount = decimal.Round(platformCommissionReversalAmount, 2, MidpointRounding.AwayFromZero),
             Currency = currency.Trim().ToUpperInvariant(),
             IdempotencyKey = idempotencyKey.Trim(),
             Status = PaymentRefundStatus.Pending,
