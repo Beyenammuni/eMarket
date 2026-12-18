@@ -2,7 +2,7 @@ using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
-using eMarket.SharedKernel.Constants;
+using Roles = eMarket.SharedKernel.Constants.Roles;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Api.Endpoints.Inventory;
