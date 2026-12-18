@@ -6,6 +6,7 @@ using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
+using eMarket.Domain.Common;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Procurement;
