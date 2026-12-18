@@ -16,7 +16,9 @@ public sealed class PaymentRefundConfiguration : IEntityTypeConfiguration<Paymen
 
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
-        builder.Property(x => x.PaymentId).IsRequired();
+        builder.Property(x => x.PaymentId)
+            .HasConversion(id => id.Value, value => PaymentId.Create(value))
+            .IsRequired();
         builder.Property(x => x.Amount).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.PlatformCommissionReversalAmount).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.Currency).HasMaxLength(3).IsRequired();
