@@ -1,7 +1,6 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
-using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Sales.Orders;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,50 +16,57 @@ public sealed class PazoraUnifiedDecisionService(
     ];
 
     public async Task<UnifiedDecisionResult> PlanAsync(
-        Guid businessId, Guid branchId, HouseholdDecisionPlanRequest request,
+        IReadOnlyCollection<Guid> branchIds, HouseholdDecisionPlanRequest request,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (businessId == Guid.Empty || branchId == Guid.Empty)
-            throw new ArgumentException("Business and branch IDs are required.");
+        if (branchIds is null || branchIds.Count == 0 || branchIds.Count > 20 ||
+            branchIds.Any(x => x == Guid.Empty) || branchIds.Distinct().Count() != branchIds.Count)
+            throw new ArgumentException("Select between one and twenty distinct valid branch IDs.");
+        if (request.Needs is null || request.Needs.Count == 0 ||
+            request.Needs.Any(x => x.ProductId == Guid.Empty || x.RequiredUnits <= 0))
+            throw new ArgumentException("At least one valid product need with a positive quantity is required.");
 
-        var scopedBusinessId = BusinessId.Create(businessId);
-        var scopedBranchId = BranchId.Create(branchId);
-        var branchExists = await db.Branches.AsNoTracking().AnyAsync(x =>
-            x.Id == scopedBranchId && x.BusinessId == scopedBusinessId && x.IsActive, cancellationToken);
-        if (!branchExists)
-            throw new KeyNotFoundException("The selected active branch does not belong to this business.");
+        var scopedBranchIds = branchIds.Select(BranchId.Create).ToArray();
+        var activeBranches = await db.Branches.AsNoTracking()
+            .Where(x => scopedBranchIds.Contains(x.Id) && x.IsActive)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        if (activeBranches.Count != scopedBranchIds.Length)
+            throw new KeyNotFoundException("One or more selected branches are inactive or unavailable.");
 
         var productIds = request.Needs.Select(x => ProductId.Create(x.ProductId)).Distinct().ToArray();
         var products = await db.Products.AsNoTracking()
-            .Where(x => productIds.Contains(x.Id) && x.BusinessId == scopedBusinessId && !x.IsDeleted)
+            .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
             .ToListAsync(cancellationToken);
         if (products.Count != productIds.Length)
-            throw new KeyNotFoundException("One or more requested products do not belong to the selected business.");
-
+            throw new KeyNotFoundException("One or more requested products do not exist or are unavailable.");
         var productById = products.ToDictionary(x => x.Id.Value);
+
         var lots = await db.InventoryLots.AsNoTracking()
-            .Where(x => x.BranchId == scopedBranchId && productIds.Contains(x.ProductId))
+            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
             .ToListAsync(cancellationToken);
 
         var asOfUtc = DateTime.UtcNow;
         var asOfDate = DateOnly.FromDateTime(asOfUtc);
         var salesStartUtc = asOfUtc.AddDays(-7);
         var salesRows = await db.Orders.AsNoTracking()
-            .Where(x => x.BusinessId == scopedBusinessId &&
-                x.BranchId == scopedBranchId &&
+            .Where(x => x.BranchId != null &&
+                scopedBranchIds.Contains(x.BranchId.Value) &&
                 DemandStatuses.Contains(x.Status) &&
                 x.CreatedAt >= salesStartUtc && x.CreatedAt < asOfUtc)
             .SelectMany(order => order.Items.Select(item => new
             {
                 ProductId = item.ProductId.Value,
+                BranchId = order.BranchId!.Value.Value,
                 SoldAtUtc = order.CreatedAt,
                 item.Quantity
             }))
+            .Where(x => productIds.Select(id => id.Value).Contains(x.ProductId))
             .ToListAsync(cancellationToken);
 
         var demand = salesRows.Select(x => new DailyDemandObservation(
-            x.ProductId, branchId, DateOnly.FromDateTime(x.SoldAtUtc), x.Quantity)).ToArray();
+            x.ProductId, x.BranchId, DateOnly.FromDateTime(x.SoldAtUtc), x.Quantity)).ToArray();
 
         var offers = await db.ProducerSupplyOffers.AsNoTracking()
             .Where(x => x.IsVerified && x.AvailableUnits > 0 && productIds.Contains(x.ProductId))
@@ -95,21 +101,25 @@ public sealed class PazoraUnifiedDecisionService(
             request.ProcurementBudget, request.PreferLocalProducers));
 
         var aggregateRows = await db.BranchInventories.AsNoTracking()
-            .Where(x => x.BranchId == scopedBranchId && productIds.Contains(x.ProductId))
-            .Select(x => new { ProductId = x.ProductId.Value, Available = x.Quantity - x.ReservedQuantity })
+            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
+            .Select(x => new { BranchId = x.BranchId.Value, ProductId = x.ProductId.Value, Available = x.Quantity - x.ReservedQuantity })
             .ToListAsync(cancellationToken);
-        var trackedByProduct = lots.GroupBy(x => x.ProductId.Value)
+        var trackedByKey = lots.GroupBy(x => (BranchId: x.BranchId.Value, ProductId: x.ProductId.Value))
             .ToDictionary(x => x.Key, x => x.Sum(lot => lot.QuantityRemaining));
-        var aggregateByProduct = aggregateRows.GroupBy(x => x.ProductId)
+        var aggregateByKey = aggregateRows.GroupBy(x => (x.BranchId, x.ProductId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Available));
         var warnings = result.Warnings.ToList();
-        foreach (var productIdValue in productIds.Select(x => x.Value))
+        foreach (var row in aggregateByKey)
         {
-            var aggregate = aggregateByProduct.GetValueOrDefault(productIdValue);
-            var tracked = trackedByProduct.GetValueOrDefault(productIdValue);
-            if (aggregate > tracked)
-                warnings.Add($"Product {productIdValue}: {aggregate - tracked} units remain in legacy untracked stock and were excluded from expiry-aware household allocation.");
+            var tracked = trackedByKey.GetValueOrDefault(row.Key);
+            if (row.Value > tracked)
+                warnings.Add($"Branch {row.Key.BranchId}, product {row.Key.ProductId}: {row.Value - tracked} units remain in legacy untracked stock and were excluded from expiry-aware household allocation.");
         }
+
+        var currency = request.Currency.Trim();
+        foreach (var product in products.Where(x =>
+            !string.Equals(x.Price.Currency.ToString(), currency, StringComparison.OrdinalIgnoreCase)))
+            warnings.Add($"Product {product.Id.Value} uses {product.Price.Currency}; it was excluded because automatic foreign-exchange conversion is not configured.");
 
         return result with { Warnings = warnings };
     }
