@@ -13,6 +13,7 @@ using eMarket.Domain.Nutrition.Recipes;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Notifications.Entities;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Procurement;
 using eMarket.Domain.Promotions.Entities;
 using eMarket.Domain.Sales.Carts;
 using eMarket.Domain.Sales.Orders;
@@ -46,6 +47,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<BusinessMember> BusinessMembers => Set<BusinessMember>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<ProducerSupplyOffer> ProducerSupplyOffers => Set<ProducerSupplyOffer>();
+    public DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders => Set<SupplierPurchaseOrder>();
     public DbSet<BranchInventory> BranchInventories
     => Set<BranchInventory>();
     public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
