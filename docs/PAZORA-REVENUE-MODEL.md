@@ -273,3 +273,4 @@ Limitations:
 The following are deliberately **not represented as completed**: multi-item B2C refunds, Seller Pro subscription refunds, refund review/history UI, iyzico bank-settlement reconciliation, provider-fee/chargeback accounting, and live merchant-account payment/refund verification. B2C multi-item refunds require durable per-item paymentTransactionId and refundable-balance records before they can be safely enabled. Provider payment confirmation must not be treated as proof of bank settlement.
 
 Pro procurement analytics are derived from persisted supplier purchase orders and received spend, grouped by currency. They are operational reporting, not a trained or backtested forecasting model.
+The SQL Server integration test also compares the runtime EF model with the committed migration snapshot and fails with the pending operation types if they diverge.
