@@ -48,7 +48,7 @@ public sealed class PaymentRefund
         return new PaymentRefund
         {
             Id = Guid.NewGuid(),
-            PaymentId = Payments.PaymentId.Create(paymentId),
+            PaymentId = PaymentId.Create(paymentId),
             Amount = decimal.Round(amount, 2, MidpointRounding.AwayFromZero),
             PlatformCommissionReversalAmount = decimal.Round(platformCommissionReversalAmount, 2, MidpointRounding.AwayFromZero),
             Currency = currency.Trim().ToUpperInvariant(),
