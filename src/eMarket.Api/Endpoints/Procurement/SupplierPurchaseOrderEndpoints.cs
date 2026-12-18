@@ -1,4 +1,3 @@
-using System.Globalization;
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
@@ -6,6 +5,7 @@ using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Procurement;
+using Roles = eMarket.SharedKernel.Constants.Roles;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Api.Endpoints.Procurement;
@@ -16,7 +16,6 @@ public static class SupplierPurchaseOrderEndpoints
     {
         app.MapPost("/api/b2b/purchase-orders", async (
             CreateSupplierPurchaseOrderRequest request,
-            IConfiguration configuration,
             ICurrentUser currentUser,
             IBusinessAuthorization authorization,
             IBusinessDbContext db,
@@ -28,14 +27,6 @@ public static class SupplierPurchaseOrderEndpoints
                 request.SupplyOfferId == Guid.Empty || request.Quantity <= 0)
                 return Results.BadRequest(new { Error = "Buyer, destination branch, offer and positive quantity are required." });
 
-            if (!decimal.TryParse(configuration["Marketplace:B2BCommissionRate"],
-                NumberStyles.Number, CultureInfo.InvariantCulture, out var commissionRate) ||
-                commissionRate < 0 || commissionRate > 100)
-                return Results.Problem(
-                    statusCode: StatusCodes.Status503ServiceUnavailable,
-                    title: "B2B commission policy is not configured",
-                    detail: "Set Marketplace:B2BCommissionRate to a negotiated percentage between 0 and 100 before accepting B2B orders.");
-
             var buyerId = BusinessId.Create(request.BuyerBusinessId);
             if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
@@ -45,6 +36,11 @@ public static class SupplierPurchaseOrderEndpoints
             {
                 await db.ExecuteInSerializableTransactionAsync(async token =>
                 {
+                    var commissionPolicy = await db.B2BCommissionPolicies.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.IsActive, token);
+                    if (commissionPolicy is null)
+                        throw new B2BCommissionPolicyNotConfiguredException();
+
                     var branch = await db.Branches.FirstOrDefaultAsync(x =>
                         x.Id.Value == request.DestinationBranchId &&
                         x.BusinessId == buyerId && x.IsActive, token);
@@ -76,11 +72,18 @@ public static class SupplierPurchaseOrderEndpoints
 
                     created = SupplierPurchaseOrder.Submit(
                         buyerId, branch.Id, offer.ProducerBusinessId, offer.Id,
-                        offer.ProductId, request.Quantity, offer.UnitPrice,
-                        offer.Currency, commissionRate, DateTime.UtcNow);
+                        commissionPolicy.Id, offer.ProductId, request.Quantity, offer.UnitPrice,
+                        offer.Currency, commissionPolicy.Rate, DateTime.UtcNow);
                     db.SupplierPurchaseOrders.Add(created);
                     await db.SaveChangesAsync(token);
                 }, ct);
+            }
+            catch (B2BCommissionPolicyNotConfiguredException)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "B2B commission policy is not configured",
+                    detail: "An administrator must configure the B2B commission rate before purchase orders can be created.");
             }
             catch (KeyNotFoundException)
             {
@@ -435,8 +438,70 @@ public static class SupplierPurchaseOrderEndpoints
         .WithName("GetProProcurementAnalytics")
         .WithTags("B2B Procurement", "Pazora Pro");
 
+
+        app.MapGet("/api/admin/marketplace/b2b-commission-policy", async (
+            ICurrentUser currentUser, IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (!currentUser.IsInRole(Roles.Admin) && !currentUser.IsInRole(Roles.SuperAdmin))
+                return Results.Forbid();
+
+            var policy = await db.B2BCommissionPolicies.AsNoTracking()
+                .Where(x => x.IsActive)
+                .Select(x => new { x.Id, x.Rate, x.EffectiveFromUtc, x.CreatedAtUtc, CreatedByUserId = x.CreatedByUserId.Value })
+                .FirstOrDefaultAsync(ct);
+            return policy is null ? Results.NotFound(new { Error = "B2B commission policy has not been configured." }) : Results.Ok(policy);
+        })
+        .RequireAuthorization()
+        .WithName("GetB2BCommissionPolicy")
+        .WithTags("Marketplace Revenue");
+
+        app.MapPut("/api/admin/marketplace/b2b-commission-policy", async (
+            UpdateB2BCommissionPolicyRequest request,
+            ICurrentUser currentUser, IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (!currentUser.IsInRole(Roles.Admin) && !currentUser.IsInRole(Roles.SuperAdmin))
+                return Results.Forbid();
+            if (request.Rate < 0 || request.Rate > 100)
+                return Results.BadRequest(new { Error = "B2B commission rate must be between 0 and 100." });
+
+            B2BCommissionPolicy? created = null;
+            var nowUtc = DateTime.UtcNow;
+            await db.ExecuteInSerializableTransactionAsync(async token =>
+            {
+                var current = await db.B2BCommissionPolicies
+                    .FirstOrDefaultAsync(x => x.IsActive, token);
+                if (current is not null)
+                {
+                    current.Deactivate(nowUtc);
+                    await db.SaveChangesAsync(token);
+                }
+
+                created = B2BCommissionPolicy.Create(request.Rate, currentUser.UserId.Value, nowUtc);
+                db.B2BCommissionPolicies.Add(created);
+                await db.SaveChangesAsync(token);
+            }, ct);
+
+            return Results.Ok(new
+            {
+                created!.Id,
+                created.Rate,
+                created.EffectiveFromUtc,
+                created.CreatedAtUtc,
+                CreatedByUserId = created.CreatedByUserId.Value
+            });
+        })
+        .RequireAuthorization()
+        .WithName("UpdateB2BCommissionPolicy")
+        .WithTags("Marketplace Revenue");
+
         return app;
     }
+
+    private sealed class B2BCommissionPolicyNotConfiguredException : Exception { }
 
     private static object ToResponse(SupplierPurchaseOrder x) => new
     {
@@ -445,6 +510,7 @@ public static class SupplierPurchaseOrderEndpoints
         SupplierBusinessId = x.SupplierBusinessId.Value,
         DestinationBranchId = x.DestinationBranchId.Value,
         x.SupplyOfferId,
+        x.CommissionPolicyId,
         ProductId = x.ProductId.Value,
         x.OrderedUnits,
         x.ReceivedUnits,
@@ -469,3 +535,5 @@ public sealed record CreateSupplierPurchaseOrderRequest(
 
 public sealed record ReceiveSupplierPurchaseOrderRequest(
     int Quantity, string LotCode, DateOnly? ExpiryDate, string? StorageCondition);
+
+public sealed record UpdateB2BCommissionPolicyRequest(decimal Rate);
