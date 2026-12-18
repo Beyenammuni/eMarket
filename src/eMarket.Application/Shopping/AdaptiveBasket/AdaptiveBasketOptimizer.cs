@@ -11,10 +11,20 @@ public sealed class AdaptiveBasketOptimizer
         ArgumentNullException.ThrowIfNull(candidates);
         if (budget <= 0) throw new ArgumentOutOfRangeException(nameof(budget));
 
+        // Canonical ordering makes the heuristic baseline reproducible even when
+        // the repository returns equivalent rows in a different order.
         var eligible = candidates
             .Where(x => x.Price > 0 && x.StockQuantity > 0)
             .GroupBy(x => x.ProductId)
-            .Select(x => x.First())
+            .Select(x => x.OrderBy(p => p.Price)
+                .ThenBy(p => p.BusinessId)
+                .ThenBy(p => p.CategoryId)
+                .First())
+            .OrderBy(x => x.Price)
+            .ThenBy(x => x.CategoryId)
+            .ThenBy(x => x.BusinessId)
+            .ThenBy(x => x.ProductId)
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         return
@@ -30,10 +40,9 @@ public sealed class AdaptiveBasketOptimizer
     {
         var selected = new Dictionary<Guid, int>();
         var remaining = budget;
-        var ordered = candidates.OrderBy(x => x.Price).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
-        foreach (var item in ordered)
+        foreach (var item in candidates)
             AddAffordableQuantity(item, selected, ref remaining, maximumQuantity: 1);
-        foreach (var item in ordered)
+        foreach (var item in candidates)
             AddAffordableQuantity(item, selected, ref remaining);
         return CreatePlan(candidates, selected, budget,
             "lowest-cost", "الأكثر توفيراً",
@@ -47,11 +56,14 @@ public sealed class AdaptiveBasketOptimizer
         var remaining = budget;
         foreach (var item in candidates
             .GroupBy(x => x.CategoryId)
-            .Select(g => g.OrderBy(x => x.Price).First())
-            .OrderBy(x => x.Price))
+            .Select(g => g.OrderBy(x => x.Price)
+                .ThenBy(x => x.BusinessId)
+                .ThenBy(x => x.ProductId)
+                .First())
+            .OrderBy(x => x.CategoryId))
             AddAffordableQuantity(item, selected, ref remaining, maximumQuantity: 1);
 
-        foreach (var item in candidates.OrderBy(x => x.Price).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+        foreach (var item in candidates)
             AddAffordableQuantity(item, selected, ref remaining);
 
         return CreatePlan(candidates, selected, budget,
@@ -71,7 +83,10 @@ public sealed class AdaptiveBasketOptimizer
             .ThenBy(g => g.Key);
 
         foreach (var merchant in merchants)
-            foreach (var item in merchant.OrderBy(x => x.Price))
+            foreach (var item in merchant
+                .OrderBy(x => x.Price)
+                .ThenBy(x => x.CategoryId)
+                .ThenBy(x => x.ProductId))
                 AddAffordableQuantity(item, selected, ref remaining);
 
         return CreatePlan(candidates, selected, budget,
@@ -90,8 +105,8 @@ public sealed class AdaptiveBasketOptimizer
 
         selected.TryGetValue(item.ProductId, out var alreadySelected);
         var available = Math.Max(0, item.StockQuantity - alreadySelected);
-        var affordable = (int)decimal.Floor(remaining / item.Price);
-        var quantity = Math.Min(available, affordable);
+        var affordable = decimal.Floor(remaining / item.Price);
+        var quantity = affordable >= available ? available : (int)affordable;
         if (maximumQuantity.HasValue)
             quantity = Math.Min(quantity, maximumQuantity.Value);
         if (quantity <= 0) return;
