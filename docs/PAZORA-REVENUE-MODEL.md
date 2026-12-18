@@ -191,3 +191,32 @@ The implementation branch `feature/pazora-b2b-purchase-orders` adds the first su
 The B2B commission rate is deliberately not hard-coded. Admin/SuperAdmin can manage the active version through `GET/PUT /api/admin/marketplace/b2b-commission-policy`. Each update deactivates the prior version and appends a new policy version with the administrator and effective timestamp. Until a policy is configured, new B2B purchase orders are not accepted. Each purchase order snapshots both the policy ID and rate so later policy changes do not rewrite historical orders.
 
 **Important payment boundary:** this first slice calculates the commission amount on received goods, but it does not yet collect B2B payment or recognize commission as earned revenue. Payment confirmation is a separate state transition and must be connected to a verified provider callback before the amount can enter the platform revenue ledger. No supplier payment or platform commission is claimed as collected by this slice.
+
+
+## 11. Unified platform revenue ledger — first implementation
+
+Branch `feature/pazora-unified-revenue-ledger` introduces an append-only `PlatformRevenueLedgerEntries` table.
+
+### Recognized revenue currently posted
+- **B2C marketplace commission:** posted only after the existing iyzico order checkout is provider-verified and the order/payment are marked successful. The ledger stores the payment's commission snapshot, gross amount, currency, business, provider and provider payment reference.
+- **Seller Pro plan:** posted only after the existing iyzico seller-plan checkout is verified and the subscription is activated. The full plan payment is categorized as subscription income; no B2C marketplace commission is applied to it.
+
+Both posting paths use stable idempotency keys and a unique database index. The revenue entry is added to the same EF Core unit of work as the successful payment/entitlement update, so an ordinary database save cannot persist one without the other.
+
+### Reversals
+The ledger domain supports a separate compensating reversal entry linked to its original recognition. Recognized entries are not edited or deleted. This is the accounting primitive for partial/full refunds; it is not, by itself, proof that the provider refund was executed.
+
+### Admin reporting
+- `GET /api/admin/revenue/summary?fromUtc=...&toUtc=...`
+- Admin/SuperAdmin only.
+- UTC range limited to 366 days.
+- Totals are grouped by category and currency; currencies are never combined.
+- The response distinguishes gross transaction value, recognized platform revenue, reversals and net recognized revenue.
+
+### Remaining payment/reconciliation boundary
+- **B2B:** the purchase-order flow calculates commission on received merchandise, but no verified B2B payment checkout has been connected yet. Therefore B2B commission is not posted as recognized revenue.
+- **Refund execution:** the current payment result model does not persist iyzico's per-item `paymentTransactionId` values. Marketplace refunds must target the correct item transaction; iyzico documents payment-level Refund V2 but advises against it for baskets with multiple products. Do not expose a generic refund action until transaction identifiers and per-item refund balances are persisted and verified.
+- **Settlement:** a ledger recognition is not bank settlement. Provider settlement reports, iyzico fees, chargebacks and bank reconciliation are not yet imported.
+- **Automatic recurring Pro billing:** the current flow is a verified period-based checkout, not automatic card-on-file recurring billing.
+
+This slice establishes a single reliable revenue record for the two currently live income paths. It deliberately does not manufacture B2B income, refund completion, provider fees or settlement data.

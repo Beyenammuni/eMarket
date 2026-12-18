@@ -2,6 +2,7 @@
 using System.Globalization;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
+using eMarket.Domain.Revenue;
 using eMarket.SharedKernel.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -223,6 +224,26 @@ public sealed class CompleteSellerPlanCheckoutCommandHandler
                     activationStart,
                     plan.DurationDays,
                     checkout.PaymentId);
+
+                var idempotencyKey = $"PRO:SELLER-PLAN-PAYMENT:{payment.Id:N}";
+                var revenueAlreadyRecorded = await _businessDb.PlatformRevenueLedgerEntries
+                    .AnyAsync(x => x.IdempotencyKey == idempotencyKey, ct);
+                if (!revenueAlreadyRecorded)
+                {
+                    _businessDb.PlatformRevenueLedgerEntries.Add(
+                        PlatformRevenueLedgerEntry.Recognize(
+                            PlatformRevenueCategory.SellerProSubscription,
+                            "SellerPlanPayment",
+                            payment.Id,
+                            payment.BusinessId.Value,
+                            payment.Amount,
+                            payment.Amount,
+                            payment.Currency,
+                            idempotencyKey,
+                            "iyzico",
+                            checkout.PaymentId,
+                            now));
+                }
 
                 await _businessDb.SaveChangesAsync(ct);
 
