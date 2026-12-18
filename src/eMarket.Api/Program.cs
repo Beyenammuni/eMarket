@@ -208,6 +208,7 @@ app.MapProductEndpoints();
 app.MapBusinessEndpoints();
 app.MapOrderEndpoints();
 app.MapPaymentEndpoints();
+app.MapPlatformRevenueEndpoints();
 app.MapGetSellerDashboardEndpoint();
 app.MapGetAdvancedSalesReportEndpoint();
 app.MapGetMerchantAiInsightsEndpoint();
