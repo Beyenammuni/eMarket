@@ -9,7 +9,10 @@ public sealed class PaymentRefundConfiguration : IEntityTypeConfiguration<Paymen
     public void Configure(EntityTypeBuilder<PaymentRefund> builder)
     {
         builder.ToTable("PaymentRefunds", table =>
-            table.HasCheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0"));
+        {
+            table.HasCheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0");
+            table.HasCheckConstraint("CK_PaymentRefunds_CommissionReversal", "[PlatformCommissionReversalAmount] >= 0 AND [PlatformCommissionReversalAmount] <= [Amount]");
+        });
 
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
