@@ -20,4 +20,12 @@ public interface IPaymentGateway
         string conversationId,
         string ipAddress,
         CancellationToken cancellationToken = default);
+
+    Task<PaymentRefundGatewayResult> RefundPaymentTransactionAsync(
+        string paymentTransactionId,
+        decimal amount,
+        string currency,
+        string conversationId,
+        string ipAddress,
+        CancellationToken cancellationToken = default);
 }

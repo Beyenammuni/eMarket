@@ -219,6 +219,7 @@ app.MapProducerSupplyOfferEndpoints();
 app.MapSupplierPurchaseOrderEndpoints();
 app.MapB2BPurchaseOrderPaymentEndpoints();
 app.MapB2BPurchaseOrderRefundEndpoints();
+app.MapB2CPaymentRefundEndpoints();
 app.MapGetAdvancedOrderAnalyticsEndpoint();
 app.MapGetStorePerformanceReportEndpoint();
 app.MapAuthEndpoints();

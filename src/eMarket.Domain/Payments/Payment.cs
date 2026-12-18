@@ -3,6 +3,7 @@ using eMarket.Domain.Payments.Events;
 using eMarket.Domain.Subscriptions;
 using eMarket.SharedKernel.Common;
 using eMarket.SharedKernel.Results;
+using System.Text.Json;
 
 namespace eMarket.Domain.Payments;
 
@@ -65,6 +66,52 @@ public sealed class Payment : AggregateRoot<PaymentId>
     public string? Provider { get; private set; }
 
     public string? ProviderPaymentId { get; private set; }
+
+    public string? ProviderTransactionsJson { get; private set; }
+
+    public IReadOnlyList<PaymentTransactionReference> GetProviderTransactions()
+    {
+        if (string.IsNullOrWhiteSpace(ProviderTransactionsJson))
+            return Array.Empty<PaymentTransactionReference>();
+
+        try
+        {
+            var transactions = JsonSerializer.Deserialize<List<PaymentTransactionReference>>(
+                ProviderTransactionsJson);
+            return transactions ?? (IReadOnlyList<PaymentTransactionReference>)Array.Empty<PaymentTransactionReference>();
+        }
+        catch (JsonException)
+        {
+            return Array.Empty<PaymentTransactionReference>();
+        }
+    }
+
+    public Result SetProviderTransactions(
+        IReadOnlyCollection<PaymentTransactionReference> transactions)
+    {
+        if (Status != PaymentStatus.Pending)
+            return Result.Failure(PaymentErrors.InvalidStatus);
+
+        if (transactions is null || transactions.Count == 0 ||
+            transactions.Any(x =>
+                string.IsNullOrWhiteSpace(x.ItemId) ||
+                string.IsNullOrWhiteSpace(x.PaymentTransactionId) ||
+                x.Price <= 0 || x.PaidPrice <= 0) ||
+            transactions.Select(x => x.PaymentTransactionId)
+                .Distinct(StringComparer.Ordinal).Count() != transactions.Count)
+        {
+            return Result.Failure(PaymentErrors.InvalidProviderResponse);
+        }
+
+        var total = decimal.Round(
+            transactions.Sum(x => x.Price), 2, MidpointRounding.AwayFromZero);
+        if (total != decimal.Round(Amount.Amount, 2, MidpointRounding.AwayFromZero))
+            return Result.Failure(PaymentErrors.InvalidProviderResponse);
+
+        ProviderTransactionsJson = JsonSerializer.Serialize(transactions);
+        UpdatedAt = DateTime.UtcNow;
+        return Result.Success();
+    }
     public string? CheckoutToken { get; private set; }
 
     public DateTime? CheckoutExpiresAt { get; private set; }
