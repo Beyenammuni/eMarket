@@ -122,6 +122,8 @@ public sealed class PazoraUnifiedDecisionEngine
     {
         var output = new List<ProcurementNeedResult>();
         var procurementBudget = request.ProcurementBudget ?? decimal.MaxValue;
+        var remainingProducerCapacity = request.ProducerOffers.ToDictionary(
+            x => (x.ProducerId, x.ProductId), x => x.AvailableUnits);
         foreach (var forecast in forecasts)
         {
             var stock = eligibleLots.Where(x => x.ProductId == forecast.ProductId && x.BranchId == forecast.BranchId).Sum(x => remainingByLot[x.LotId]);
@@ -138,11 +140,13 @@ public sealed class PazoraUnifiedDecisionEngine
             {
                 if (remaining == 0 || procurementBudget < offer.UnitPrice) break;
                 var affordable = (int)Math.Min(int.MaxValue, decimal.Floor(procurementBudget / offer.UnitPrice));
-                var quantity = Math.Min(remaining, Math.Min(offer.AvailableUnits, affordable));
+                var capacity = remainingProducerCapacity[(offer.ProducerId, offer.ProductId)];
+                var quantity = Math.Min(remaining, Math.Min(capacity, affordable));
                 if (quantity <= 0) continue;
                 var lineTotal = decimal.Round(quantity * offer.UnitPrice, 2);
                 allocations.Add(new ProducerProcurementAllocation(forecast.ProductId, offer.ProducerId, quantity, offer.UnitPrice, lineTotal, offer.LeadTimeDays, offer.IsLocal));
                 procurementBudget = decimal.Round(procurementBudget - lineTotal, 2);
+                remainingProducerCapacity[(offer.ProducerId, offer.ProductId)] -= quantity;
                 remaining -= quantity;
             }
             if (forecast.DaysWithSales == 0)
@@ -176,5 +180,7 @@ public sealed class PazoraUnifiedDecisionEngine
         if (request.ProducerOffers.Any(x => x.ProducerId == Guid.Empty || x.ProductId == Guid.Empty ||
             x.AvailableUnits < 0 || x.UnitPrice < 0 || x.LeadTimeDays < 0))
             throw new ArgumentException("Producer offers contain invalid identifiers, quantities, prices or lead times.");
+        if (request.ProducerOffers.GroupBy(x => (x.ProducerId, x.ProductId)).Any(x => x.Count() > 1))
+            throw new ArgumentException("A producer may have only one capacity offer per product in a planning snapshot.");
     }
 }
