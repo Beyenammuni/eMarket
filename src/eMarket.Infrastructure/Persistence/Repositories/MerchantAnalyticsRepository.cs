@@ -153,7 +153,11 @@ public sealed class MerchantAnalyticsRepository(
         {
             var rows = await context.BranchInventories.AsNoTracking()
                 .Where(x => x.BranchId.Value == branchId.Value)
-                .Select(x => new { ProductId = x.ProductId.Value, x.AvailableQuantity })
+                .Select(x => new
+                {
+                    ProductId = x.ProductId.Value,
+                    AvailableQuantity = x.Quantity - x.ReservedQuantity
+                })
                 .ToListAsync(cancellationToken);
 
             // A product may have multiple variant inventory rows in one branch.
