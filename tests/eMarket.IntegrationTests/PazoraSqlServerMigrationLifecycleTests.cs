@@ -10,6 +10,9 @@ using eMarket.Domain.Sales.Orders.ValueObjects;
 using eMarket.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace eMarket.IntegrationTests;
 
@@ -52,6 +55,20 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
                 .Options;
 
             await using var db = new AppDbContext(options);
+
+            // Keep the model snapshot and runtime model aligned before applying migrations.
+            var snapshot = db.GetService<IMigrationsAssembly>().ModelSnapshot?.Model;
+            Assert.NotNull(snapshot);
+            if (snapshot is IMutableModel mutableSnapshot)
+                snapshot = mutableSnapshot.FinalizeModel();
+            snapshot = db.GetService<IModelRuntimeInitializer>().Initialize(snapshot);
+            var designTimeModel = db.GetService<IDesignTimeModel>().Model;
+            var modelDifferences = db.GetService<IMigrationsModelDiffer>().GetDifferences(
+                snapshot.GetRelationalModel(),
+                designTimeModel.GetRelationalModel());
+            Assert.True(
+                modelDifferences.Count == 0,
+                $"AppDbContext has pending migration operations: {string.Join(", ", modelDifferences.Select(x => x.GetType().Name))}");
 
             // Apply every migration from the repository, not EnsureCreated.
             await db.Database.MigrateAsync();
