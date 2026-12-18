@@ -20,7 +20,8 @@ public sealed class PazoraUnifiedDecisionService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (branchIds is null || branchIds.Count == 0 || branchIds.Count > 20 ||
+        if (string.IsNullOrWhiteSpace(request.Currency) || request.Needs is null ||
+            branchIds is null || branchIds.Count == 0 || branchIds.Count > 20 ||
             branchIds.Any(x => x == Guid.Empty) || branchIds.Distinct().Count() != branchIds.Count)
             throw new ArgumentException("Select between one and twenty distinct valid branch IDs.");
         if (request.Needs is null || request.Needs.Count == 0 ||
@@ -36,6 +37,7 @@ public sealed class PazoraUnifiedDecisionService(
             throw new KeyNotFoundException("One or more selected branches are inactive or unavailable.");
 
         var productIds = request.Needs.Select(x => ProductId.Create(x.ProductId)).Distinct().ToArray();
+        var productIdValues = productIds.Select(x => x.Value).ToArray();
         var products = await db.Products.AsNoTracking()
             .Where(x => productIds.Contains(x.Id) && !x.IsDeleted)
             .ToListAsync(cancellationToken);
@@ -62,7 +64,7 @@ public sealed class PazoraUnifiedDecisionService(
                 SoldAtUtc = order.CreatedAt,
                 item.Quantity
             }))
-            .Where(x => productIds.Select(id => id.Value).Contains(x.ProductId))
+            .Where(x => productIdValues.Contains(x.ProductId))
             .ToListAsync(cancellationToken);
 
         var demand = salesRows.Select(x => new DailyDemandObservation(
