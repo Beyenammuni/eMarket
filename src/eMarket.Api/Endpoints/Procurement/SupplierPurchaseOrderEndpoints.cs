@@ -1,5 +1,6 @@
 using System.Globalization;
 using eMarket.Application.Common.Authorization;
+using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
@@ -296,6 +297,92 @@ public static class SupplierPurchaseOrderEndpoints
         .RequireAuthorization()
         .WithName("CancelSupplierPurchaseOrder")
         .WithTags("B2B Procurement");
+
+
+        app.MapGet("/api/seller/b2b/procurement/analytics", async (
+            Guid businessId, ICurrentUser currentUser,
+            IBusinessAuthorization authorization,
+            ISellerPlanFeatureService planFeatures,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "A valid businessId is required." });
+
+            var scopedId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(scopedId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+            if (!await planFeatures.HasFeatureAsync(businessId,
+                SellerPlanFeatureCodes.Procurement.AdvancedAnalytics, ct))
+                return Results.Json(new
+                {
+                    Error = "This report requires Pazora Pro.",
+                    RequiredFeature = SellerPlanFeatureCodes.Procurement.AdvancedAnalytics
+                }, statusCode: StatusCodes.Status402PaymentRequired);
+
+            var orders = db.SupplierPurchaseOrders.AsNoTracking()
+                .Where(x => x.BuyerBusinessId == scopedId);
+            var totalOrders = await orders.CountAsync(ct);
+            var openOrders = await orders.CountAsync(x =>
+                x.Status == SupplierPurchaseOrderStatus.Submitted ||
+                x.Status == SupplierPurchaseOrderStatus.Accepted ||
+                x.Status == SupplierPurchaseOrderStatus.PartiallyReceived, ct);
+            var completedOrders = await orders.CountAsync(x =>
+                x.Status == SupplierPurchaseOrderStatus.Received, ct);
+            var cancelledOrders = await orders.CountAsync(x =>
+                x.Status == SupplierPurchaseOrderStatus.Cancelled ||
+                x.Status == SupplierPurchaseOrderStatus.Rejected, ct);
+
+            var financials = await orders
+                .GroupBy(x => x.Currency)
+                .Select(g => new
+                {
+                    Currency = g.Key,
+                    OrderedValue = g.Sum(x => x.OrderedAmount),
+                    ReceivedSpend = g.Sum(x => x.ReceivedAmount),
+                    CalculatedPlatformCommission = g.Sum(x => x.PlatformCommissionAmount),
+                    SupplierPayable = g.Sum(x => x.SupplierPayableAmount)
+                }).ToListAsync(ct);
+
+            var supplierSpend = await orders
+                .GroupBy(x => new { x.SupplierBusinessId, x.Currency })
+                .Select(g => new
+                {
+                    SupplierBusinessId = g.Key.SupplierBusinessId.Value,
+                    Currency = g.Key.Currency,
+                    OrderCount = g.Count(),
+                    ReceivedSpend = g.Sum(x => x.ReceivedAmount)
+                }).OrderByDescending(x => x.ReceivedSpend).Take(10).ToListAsync(ct);
+
+            var supplierIds = supplierSpend.Select(x => x.SupplierBusinessId).Distinct().ToList();
+            var supplierNames = await db.Businesses.AsNoTracking()
+                .Where(x => supplierIds.Contains(x.Id.Value))
+                .Select(x => new { Id = x.Id.Value, Name = x.Name.Value })
+                .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+
+            var topSuppliers = supplierSpend.Select(x => new
+            {
+                x.SupplierBusinessId,
+                SupplierName = supplierNames.GetValueOrDefault(x.SupplierBusinessId, "Unknown supplier"),
+                x.Currency,
+                x.OrderCount,
+                x.ReceivedSpend
+            }).ToList();
+
+            return Results.Ok(new
+            {
+                BusinessId = businessId,
+                GeneratedAtUtc = DateTime.UtcNow,
+                Summary = new { TotalPurchaseOrders = totalOrders, OpenPurchaseOrders = openOrders,
+                    CompletedPurchaseOrders = completedOrders, CancelledOrRejectedPurchaseOrders = cancelledOrders },
+                FinancialsByCurrency = financials,
+                TopSuppliers = topSuppliers
+            });
+        })
+        .RequireAuthorization()
+        .WithName("GetProProcurementAnalytics")
+        .WithTags("B2B Procurement", "Pazora Pro");
 
         return app;
     }
