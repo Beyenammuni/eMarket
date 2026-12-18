@@ -1,4 +1,5 @@
 using eMarket.Domain.Payments;
+using eMarket.Domain.Procurement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -31,6 +32,9 @@ public sealed class PaymentConfiguration
 
         builder.Property(x => x.PurchaseOrderId).IsRequired(false);
         builder.HasIndex(x => x.PurchaseOrderId);
+        builder.HasOne<SupplierPurchaseOrder>().WithMany()
+            .HasForeignKey(x => x.PurchaseOrderId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.SubscriptionId);
 
