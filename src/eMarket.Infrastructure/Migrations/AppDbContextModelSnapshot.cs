@@ -2928,7 +2928,11 @@ namespace eMarket.Infrastructure.Migrations
             modelBuilder.Entity("eMarket.Domain.Payments.PaymentRefund", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
-                    b.Property<Guid>("PaymentId").HasColumnType("uniqueidentifier");
+                    b.Property<eMarket.Domain.Payments.PaymentId>("PaymentId")
+                        .HasConversion(
+                            id => id.Value,
+                            value => eMarket.Domain.Payments.PaymentId.Create(value))
+                        .HasColumnType("uniqueidentifier");
                     b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<decimal>("PlatformCommissionReversalAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
