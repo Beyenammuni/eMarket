@@ -324,6 +324,7 @@ public sealed class ProductRepository : IProductRepository
         var query = _context.Products
             .AsNoTracking()
             .AsSplitQuery()
+            .Include(x => x.NutritionProfile)
             .Include(x => x.Allergens)
             .Include(x => x.DietaryClassifications)
             .Where(x =>
