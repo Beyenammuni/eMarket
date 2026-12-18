@@ -1,6 +1,7 @@
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Inventory.Entities;
+using eMarket.Domain.Catalog.Products;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.Common.Interfaces;
@@ -13,6 +14,8 @@ public interface IBusinessDbContext
     DbSet<Branch> Branches { get; }
     DbSet<BusinessMemberPermission> BusinessMemberPermissions { get; }
     DbSet<BranchInventory> BranchInventories { get; }
+    DbSet<InventoryLot> InventoryLots { get; }
+    DbSet<Product> Products { get; }
     DbSet<BusinessActivityLog> BusinessActivityLogs { get; }
 
     Task<int> SaveChangesAsync(
