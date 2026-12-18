@@ -4,6 +4,7 @@ using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Procurement;
+using eMarket.Domain.Payments;
 using eMarket.Domain.Revenue;
 using Microsoft.EntityFrameworkCore;
 
@@ -26,6 +27,9 @@ public interface IBusinessDbContext
     DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries { get; }
 
     DbSet<Order> Orders { get; }
+    DbSet<Payment> Payments { get; }
+    DbSet<PaymentRefund> PaymentRefunds { get; }
+
     DbSet<BusinessActivityLog> BusinessActivityLogs { get; }
 
     Task<int> SaveChangesAsync(
