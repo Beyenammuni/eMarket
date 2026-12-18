@@ -172,7 +172,7 @@ public static class SupplierPurchaseOrderEndpoints
                     x.OrderedUnits, x.ReceivedUnits, x.UnitPriceSnapshot,
                     x.Currency, x.OrderedAmount, x.ReceivedAmount,
                     x.CommissionRateSnapshot, x.PlatformCommissionAmount,
-                    x.SupplierPayableAmount, x.Status, x.PaymentConfirmedAtUtc,
+                    x.SupplierPayableAmount, Status = x.Status.ToString(), x.PaymentConfirmedAtUtc,
                     x.CreatedAtUtc, x.AcceptedAtUtc, x.CompletedAtUtc
                 }).ToListAsync(ct);
 
@@ -450,7 +450,7 @@ public static class SupplierPurchaseOrderEndpoints
         x.CommissionRateSnapshot,
         x.PlatformCommissionAmount,
         x.SupplierPayableAmount,
-        x.Status,
+        Status = x.Status.ToString(),
         x.PaymentConfirmedAtUtc,
         x.CreatedAtUtc,
         x.AcceptedAtUtc,
