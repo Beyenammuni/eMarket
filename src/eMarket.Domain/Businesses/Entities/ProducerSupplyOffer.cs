@@ -63,6 +63,17 @@ public sealed class ProducerSupplyOffer
         UpdatedAtUtc = verifiedAtUtc;
     }
 
+    public void FulfillUnits(int quantity, DateTime updatedAtUtc)
+    {
+        if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
+        if (updatedAtUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Timestamp must be UTC.", nameof(updatedAtUtc));
+        if (quantity > AvailableUnits)
+            throw new InvalidOperationException("Fulfilled quantity exceeds the supplier's remaining offer capacity.");
+        AvailableUnits -= quantity;
+        UpdatedAtUtc = updatedAtUtc;
+    }
+
     public void UpdateAvailability(int availableUnits, DateTime updatedAtUtc)
     {
         if (availableUnits < 0) throw new ArgumentOutOfRangeException(nameof(availableUnits));
