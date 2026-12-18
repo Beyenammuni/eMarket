@@ -1,0 +1,73 @@
+using eMarket.Domain.Businesses;
+using eMarket.Domain.Catalog.Products;
+
+namespace eMarket.Domain.Businesses.Entities;
+
+public sealed class ProducerSupplyOffer
+{
+    private ProducerSupplyOffer() { }
+
+    private ProducerSupplyOffer(Guid id, BusinessId producerBusinessId, ProductId productId,
+        int availableUnits, decimal unitPrice, string currency, int leadTimeDays, DateTime createdAtUtc)
+    {
+        Id = id;
+        ProducerBusinessId = producerBusinessId;
+        ProductId = productId;
+        AvailableUnits = availableUnits;
+        UnitPrice = unitPrice;
+        Currency = currency;
+        LeadTimeDays = leadTimeDays;
+        IsLocal = false;
+        IsVerified = false;
+        CreatedAtUtc = createdAtUtc;
+        UpdatedAtUtc = createdAtUtc;
+    }
+
+    public Guid Id { get; private set; }
+    public BusinessId ProducerBusinessId { get; private set; } = default!;
+    public ProductId ProductId { get; private set; } = default!;
+    public int AvailableUnits { get; private set; }
+    public decimal UnitPrice { get; private set; }
+    public string Currency { get; private set; } = string.Empty;
+    public int LeadTimeDays { get; private set; }
+    public bool IsLocal { get; private set; }
+    public bool IsVerified { get; private set; }
+    public DateTime? VerifiedAtUtc { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public DateTime UpdatedAtUtc { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public static ProducerSupplyOffer Create(BusinessId producerBusinessId, ProductId productId,
+        int availableUnits, decimal unitPrice, string currency, int leadTimeDays, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(producerBusinessId);
+        ArgumentNullException.ThrowIfNull(productId);
+        if (availableUnits <= 0) throw new ArgumentOutOfRangeException(nameof(availableUnits));
+        if (unitPrice <= 0) throw new ArgumentOutOfRangeException(nameof(unitPrice));
+        if (string.IsNullOrWhiteSpace(currency) || currency.Length > 10)
+            throw new ArgumentException("A valid currency code is required.", nameof(currency));
+        if (leadTimeDays < 0 || leadTimeDays > 365)
+            throw new ArgumentOutOfRangeException(nameof(leadTimeDays));
+        if (nowUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.", nameof(nowUtc));
+        return new ProducerSupplyOffer(Guid.NewGuid(), producerBusinessId, productId,
+            availableUnits, unitPrice, currency.Trim().ToUpperInvariant(), leadTimeDays, nowUtc);
+    }
+
+    public void Verify(bool isLocal, DateTime verifiedAtUtc)
+    {
+        if (verifiedAtUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Verification timestamp must be UTC.", nameof(verifiedAtUtc));
+        IsVerified = true;
+        IsLocal = isLocal;
+        VerifiedAtUtc = verifiedAtUtc;
+        UpdatedAtUtc = verifiedAtUtc;
+    }
+
+    public void UpdateAvailability(int availableUnits, DateTime updatedAtUtc)
+    {
+        if (availableUnits < 0) throw new ArgumentOutOfRangeException(nameof(availableUnits));
+        if (updatedAtUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.", nameof(updatedAtUtc));
+        AvailableUnits = availableUnits;
+        UpdatedAtUtc = updatedAtUtc;
+    }
+}
