@@ -26,8 +26,7 @@ public static class B2BPurchaseOrderRefundEndpoints
                 return Results.Forbid();
             if (purchaseOrderId == Guid.Empty || request.Amount <= 0 ||
                 request.Amount != decimal.Round(request.Amount, 2, MidpointRounding.AwayFromZero) ||
-                string.IsNullOrWhiteSpace(request.IdempotencyKey) ||
-                request.IdempotencyKey.Trim().Length > 120)
+                !Guid.TryParse(request.IdempotencyKey, out _))
                 return Results.BadRequest(new { Error = "A positive refund amount with two-decimal precision and an idempotency key are required." });
 
             var order = await db.SupplierPurchaseOrders
@@ -48,7 +47,7 @@ public static class B2BPurchaseOrderRefundEndpoints
             decimal remainingAmount = 0m;
             string? reservationError = null;
             var existingRefundFound = false;
-            var idempotencyKey = request.IdempotencyKey.Trim();
+            var idempotencyKey = Guid.Parse(request.IdempotencyKey).ToString("N");
 
             await db.ExecuteInSerializableTransactionAsync(async token =>
             {
