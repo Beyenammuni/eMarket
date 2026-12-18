@@ -76,8 +76,9 @@ public sealed class Payment : AggregateRoot<PaymentId>
 
         try
         {
-            return JsonSerializer.Deserialize<List<PaymentTransactionReference>>(
-                ProviderTransactionsJson) ?? Array.Empty<PaymentTransactionReference>();
+            var transactions = JsonSerializer.Deserialize<List<PaymentTransactionReference>>(
+                ProviderTransactionsJson);
+            return transactions ?? (IReadOnlyList<PaymentTransactionReference>)Array.Empty<PaymentTransactionReference>();
         }
         catch (JsonException)
         {
