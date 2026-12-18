@@ -2942,7 +2942,8 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("IdempotencyKey").IsUnique();
                     b.HasIndex("PaymentId", "Status");
                     b.ToTable("PaymentRefunds", null, t =>
-                        t.HasCheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0"));
+                        t.HasCheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0");
+                            t.HasCheckConstraint("CK_PaymentRefunds_CommissionReversal", "[PlatformCommissionReversalAmount] >= 0 AND [PlatformCommissionReversalAmount] <= [Amount]"));
                 });
 
             modelBuilder.Entity("eMarket.Domain.Payments.PaymentRefund", b =>
