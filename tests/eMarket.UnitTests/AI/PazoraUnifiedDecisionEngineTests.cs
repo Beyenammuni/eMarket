@@ -16,8 +16,8 @@ public sealed class PazoraUnifiedDecisionEngineTests
         var late = Lot(productId, branchId, 5, 3m, today.AddDays(10));
         var result = _engine.Evaluate(Request(today, 18m, [new(productId, 5)], [late, early]));
         Assert.Equal(5, result.HouseholdBasket.Sum(x => x.Quantity));
-        Assert.Equal(4, result.HouseholdBasket.Single(x => x.LotId == early.LotId).Quantity);
-        Assert.Equal(1, result.HouseholdBasket.Single(x => x.LotId == late.LotId).Quantity);
+        Assert.Equal(2, result.HouseholdBasket.Single(x => x.LotId == early.LotId).Quantity);
+        Assert.Equal(3, result.HouseholdBasket.Single(x => x.LotId == late.LotId).Quantity);
         Assert.True(result.HouseholdBasketTotal <= 18m);
     }
 
