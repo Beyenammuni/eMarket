@@ -91,6 +91,28 @@ public sealed class InventoryLot
         UpdatedAtUtc = blockedAtUtc;
     }
 
+    public void ConsumeForOrder(int quantity, DateOnly asOfDate, DateTime atUtc)
+    {
+        if (atUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Order timestamp must be UTC.", nameof(atUtc));
+        if (!IsEligibleForRecommendation(asOfDate, 0))
+            throw new InvalidOperationException("Lot is not eligible for order fulfillment.");
+        if (quantity <= 0 || quantity > AvailableQuantity)
+            throw new InvalidOperationException("Lot has insufficient available quantity.");
+        QuantityRemaining -= quantity;
+        UpdatedAtUtc = atUtc;
+    }
+
+    public void RestoreConsumedQuantity(int quantity, DateTime atUtc)
+    {
+        if (atUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Restoration timestamp must be UTC.", nameof(atUtc));
+        if (quantity <= 0 || QuantityRemaining + quantity > QuantityReceived)
+            throw new InvalidOperationException("Restored quantity exceeds the original lot receipt.");
+        QuantityRemaining = checked(QuantityRemaining + quantity);
+        UpdatedAtUtc = atUtc;
+    }
+
     public void Reserve(int quantity, DateTime atUtc)
     {
         if (quantity <= 0 || quantity > AvailableQuantity)
