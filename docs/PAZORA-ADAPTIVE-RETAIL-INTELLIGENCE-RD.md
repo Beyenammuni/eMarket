@@ -167,3 +167,28 @@ Pazora, çok satıcılı perakendede tüketici satın alma kararlarını ve sat�
 **Henüz kanıtlanmamış olan:** matematiksel optimum, özgün algoritma, tahmin doğruluğu, tasarruf yüzdesi, kullanıcı kabul oranı veya rakip üstünlük.
 
 Başvuruda bu ayrım açık tutulmalıdır. Patent veya literatür yeniliği iddiası için ayrıca sistematik prior-art taraması ve uzman değerlendirmesi gerekir.
+
+
+## 6.1 İlk prototip: satıcı için fazla stok fırsatları
+
+Dal: `feature/pazora-surplus-opportunities`
+
+İlk uygulama deterministik ve yerel bir karar destek kuralıdır; harici LLM veya tahmin servisi çağırmaz. `MerchantSurplusOpportunityBuilder`, mevcut `MerchantProductSignal` alanlarından (mevcut stok, son 30 gün satışları ve önceki 30 gün satışları) olası fazla stok inceleme fırsatları üretir.
+
+Kurallar:
+- Son 30 günde satış yok, önceki 30 günde satış var: mevcut stok incelemeye alınır; güven seviyesi düşük olarak işaretlenir.
+- Son 30 günlük satış hızına göre stok kapsamı en az 30 günse: 14 günlük talep tahmini düşülerek incelenecek fazla miktar hesaplanır.
+- Stok sıfırsa veya iki dönemde de satış geçmişi yoksa fırsat üretilmez.
+- Sonuçlar tahmini fazla miktara göre deterministik sıralanır.
+- Her fırsat için son kullanma tarihi, saklama koşulları ve şube stoğu insan tarafından doğrulanmalıdır.
+
+Önemli sınırlamalar:
+- Ürün/parti bazlı son kullanma tarihi, bozulabilirlik ve saklama verisi mevcut sinyal modelinde bulunmadığından bu prototip yaklaşan son kullanma tarihini tespit etmez ve gıda israfını ölçmez.
+- Tahmini 14 günlük talep, basit 30 günlük ortalamaya dayanır; ölçülmüş tahmin doğruluğu değildir.
+- Öneri otomatik indirim, fiyat değişikliği, bağış veya stok hareketi yapmaz.
+- Hane halkı talebiyle eşleştirme, tüketiciye yakınlık ve gerçek zamanlı şube/variant kullanılabilirliği sonraki entegrasyon iş paketleridir.
+- Bu nedenle çıktı yalnızca mağaza yöneticisinin incelemesi için aday listesi olarak sunulmalıdır; gerçekleşmiş tasarruf veya önlenmiş atık iddiası değildir.
+
+### Prototip testleri
+
+Yeni testler şu durumları kapsar: yüksek stok kapsamı, son dönemde satışsız kalan stok, normal stok seviyeleri, satış geçmişi olmayan yeni ürünler ve geçersiz stok sinyalleri. Pilot öncesinde gerçek veriyle eşikler doğrulanmalı ve fazla stok sınıflandırmasının yanlış pozitif/negatif oranları raporlanmalıdır.
