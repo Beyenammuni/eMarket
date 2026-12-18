@@ -34,6 +34,8 @@ public sealed class AddB2BCommissionPolicies : Migration
             "B2BCommissionPolicies", "IsActive", unique: true, filter: "[IsActive] = 1");
         migrationBuilder.CreateIndex("IX_B2BCommissionPolicies_EffectiveFromUtc",
             "B2BCommissionPolicies", "EffectiveFromUtc");
+        migrationBuilder.CreateIndex("IX_B2BCommissionPolicies_CreatedByUserId",
+            "B2BCommissionPolicies", "CreatedByUserId");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
