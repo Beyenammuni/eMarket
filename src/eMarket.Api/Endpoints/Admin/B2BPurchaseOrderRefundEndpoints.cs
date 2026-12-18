@@ -243,6 +243,17 @@ public static class B2BPurchaseOrderRefundEndpoints
                 .ToListAsync(ct);
 
             var paymentIds = payments.Select(x => x.Id).ToArray();
+            var reservedByPayment = paymentIds.Length == 0
+                ? new Dictionary<PaymentId, decimal>()
+                : await db.PaymentRefunds
+                    .AsNoTracking()
+                    .Where(x => paymentIds.Contains(x.PaymentId) &&
+                        (x.Status == PaymentRefundStatus.Pending || x.Status == PaymentRefundStatus.Succeeded))
+                    .GroupBy(x => x.PaymentId)
+                    .Select(group => new { PaymentId = group.Key, Amount = group.Sum(x => x.Amount) })
+                    .ToDictionaryAsync(x => x.PaymentId, x => x.Amount, ct);
+
+            // Keep the history response bounded without truncating the balance calculation.
             var refunds = paymentIds.Length == 0
                 ? new List<PaymentRefund>()
                 : await db.PaymentRefunds
@@ -253,10 +264,6 @@ public static class B2BPurchaseOrderRefundEndpoints
                     .ToListAsync(ct);
 
             var paymentById = payments.ToDictionary(x => x.Id);
-            var reservedByPayment = refunds
-                .Where(x => x.Status == PaymentRefundStatus.Pending || x.Status == PaymentRefundStatus.Succeeded)
-                .GroupBy(x => x.PaymentId)
-                .ToDictionary(x => x.Key, x => x.Sum(y => y.Amount));
 
             var refundablePayments = payments
                 .Select(payment =>
