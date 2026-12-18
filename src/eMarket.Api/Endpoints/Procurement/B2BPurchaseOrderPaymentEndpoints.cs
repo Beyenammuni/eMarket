@@ -101,9 +101,11 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 PaymentMethod.Card,
                 order.CommissionRateSnapshot);
             if (paymentResult.IsFailure)
-                return Results.BadRequest(new { Error = paymentResult.Error.Message });
+                return Results.BadRequest(new { Error = paymentResult.Error.Description });
 
             var payment = paymentResult.Value;
+            if (payment is null)
+                return Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "B2B payment could not be created.");
             db.Payments.Add(payment);
 
             var callbackUrl = $"{callbackBase.TrimEnd('/')}?paymentId={payment.Id.Value}";
@@ -267,7 +269,7 @@ public static class B2BPurchaseOrderPaymentEndpoints
 
                     var marked = trackedPayment.MarkAsSucceeded("iyzico", checkout.PaymentId!);
                     if (marked.IsFailure)
-                        throw new InvalidOperationException(marked.Error.Message);
+                        throw new InvalidOperationException(marked.Error.Description);
 
                     trackedOrder.ConfirmPayment(DateTime.UtcNow);
 
