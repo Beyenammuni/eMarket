@@ -19,6 +19,7 @@ public sealed class AddSupplierPurchaseOrders : Migration
                 DestinationBranchId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 SupplierBusinessId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 SupplyOfferId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
+                CommissionPolicyId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 ProductId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 OrderedUnits = table.Column<int>(type: "int", nullable: false),
                 ReceivedUnits = table.Column<int>(type: "int", nullable: false),
@@ -48,11 +49,13 @@ public sealed class AddSupplierPurchaseOrders : Migration
                 table.ForeignKey("FK_SupplierPurchaseOrders_Businesses_SupplierBusinessId", x => x.SupplierBusinessId, "Businesses", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_SupplierPurchaseOrders_Products_ProductId", x => x.ProductId, "Products", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_SupplierPurchaseOrders_ProducerSupplyOffers_SupplyOfferId", x => x.SupplyOfferId, "ProducerSupplyOffers", "Id", onDelete: ReferentialAction.Restrict);
+                table.ForeignKey("FK_SupplierPurchaseOrders_B2BCommissionPolicies_CommissionPolicyId", x => x.CommissionPolicyId, "B2BCommissionPolicies", "Id", onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateIndex("IX_SupplierPurchaseOrders_BuyerBusinessId_CreatedAtUtc", "SupplierPurchaseOrders", new[] { "BuyerBusinessId", "CreatedAtUtc" });
         migrationBuilder.CreateIndex("IX_SupplierPurchaseOrders_SupplierBusinessId_Status_CreatedAtUtc", "SupplierPurchaseOrders", new[] { "SupplierBusinessId", "Status", "CreatedAtUtc" });
         migrationBuilder.CreateIndex("IX_SupplierPurchaseOrders_SupplyOfferId", "SupplierPurchaseOrders", "SupplyOfferId");
+        migrationBuilder.CreateIndex("IX_SupplierPurchaseOrders_CommissionPolicyId", "SupplierPurchaseOrders", "CommissionPolicyId");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
