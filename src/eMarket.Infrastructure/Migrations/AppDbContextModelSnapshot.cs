@@ -2882,6 +2882,35 @@ namespace eMarket.Infrastructure.Migrations
                         .WithMany().HasForeignKey("CreatedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
+
+            modelBuilder.Entity("eMarket.Domain.Revenue.PlatformRevenueLedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Category").HasColumnType("int");
+                    b.Property<int>("Kind").HasColumnType("int");
+                    b.Property<string>("SourceType").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<Guid>("SourceId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("BusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<decimal>("GrossTransactionAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("PlatformRevenueAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<string>("Provider").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<Guid?>("OriginalEntryId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("Category", "Currency", "CreatedAtUtc");
+                    b.HasIndex("IdempotencyKey").IsUnique();
+                    b.HasIndex("OriginalEntryId");
+                    b.HasIndex("SourceType", "SourceId");
+                    b.ToTable("PlatformRevenueLedgerEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformRevenueLedger_Gross", "[GrossTransactionAmount] > 0");
+                            t.HasCheckConstraint("CK_PlatformRevenueLedger_Revenue", "[PlatformRevenueAmount] > 0 AND [PlatformRevenueAmount] <= [GrossTransactionAmount]");
+                        });
+                });
+
 #pragma warning restore 612, 618
         }
     }
