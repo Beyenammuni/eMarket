@@ -2979,7 +2979,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid?>("MatchedSellerPlanPaymentId").HasColumnType("uniqueidentifier");
                     b.Property<decimal?>("PaidPrice").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<string>("PaymentTransactionId").HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<Guid>("RowNumber").HasColumnType("int");
+                    b.Property<int>("RowNumber").HasColumnType("int");
                     b.Property<decimal?>("Price").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<string>("ProviderPaymentId").HasMaxLength(100).HasColumnType("nvarchar(100)");
                     b.Property<decimal?>("SettlementAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
