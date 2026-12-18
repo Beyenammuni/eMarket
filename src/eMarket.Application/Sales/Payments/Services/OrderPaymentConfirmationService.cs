@@ -3,6 +3,8 @@ using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Sales.Orders.Services;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Revenue;
+using Microsoft.EntityFrameworkCore;
 using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Results;
 using Microsoft.Extensions.Logging;
@@ -17,19 +19,22 @@ public sealed class OrderPaymentConfirmationService
     private readonly IUnitOfWork _unitOfWork;
     private readonly OrderStockReleaseService _stockReleaseService;
     private readonly ILogger<OrderPaymentConfirmationService> _logger;
+    private readonly IBusinessDbContext _businessDb;
 
     public OrderPaymentConfirmationService(
         IOrderRepository orderRepository,
         IPaymentGateway paymentGateway,
         IUnitOfWork unitOfWork,
         OrderStockReleaseService stockReleaseService,
-        ILogger<OrderPaymentConfirmationService> logger)
+        ILogger<OrderPaymentConfirmationService> logger,
+        IBusinessDbContext businessDb)
     {
         _orderRepository = orderRepository;
         _paymentGateway = paymentGateway;
         _unitOfWork = unitOfWork;
         _stockReleaseService = stockReleaseService;
         _logger = logger;
+        _businessDb = businessDb;
     }
 
     public async Task<Result> ConfirmAsync(
@@ -181,6 +186,30 @@ public sealed class OrderPaymentConfirmationService
 
         if (orderResult.IsFailure)
             return orderResult;
+
+        if (payment.PlatformCommissionAmount.Amount > 0)
+        {
+            var idempotencyKey = $"B2C:PAYMENT:{payment.Id.Value:N}";
+            var alreadyRecorded = await _businessDb.PlatformRevenueLedgerEntries
+                .AnyAsync(x => x.IdempotencyKey == idempotencyKey, cancellationToken);
+
+            if (!alreadyRecorded)
+            {
+                _businessDb.PlatformRevenueLedgerEntries.Add(
+                    PlatformRevenueLedgerEntry.Recognize(
+                        PlatformRevenueCategory.B2CMarketplaceCommission,
+                        "Payment",
+                        payment.Id.Value,
+                        order.BusinessId.Value,
+                        payment.Amount.Amount,
+                        payment.PlatformCommissionAmount.Amount,
+                        payment.Amount.Currency.ToString(),
+                        idempotencyKey,
+                        payment.Provider,
+                        payment.ProviderPaymentId,
+                        DateTime.UtcNow));
+            }
+        }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
