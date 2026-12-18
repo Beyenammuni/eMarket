@@ -107,7 +107,8 @@ public sealed class PazoraUnifiedDecisionEngine
                 .GroupBy(x => x.Date).ToDictionary(x => x.Key, x => x.Sum(v => v.UnitsSold));
             var daily = Enumerable.Range(0, ForecastSampleDays).Select(offset => observations.GetValueOrDefault(firstDay.AddDays(offset))).ToArray();
             var daysWithSales = daily.Count(x => x > 0);
-            var estimate = decimal.Round(daily.Average() * request.RetailPlanningHorizonDays, 1);
+            var averageDailyUnits = daily.Sum(x => (decimal)x) / ForecastSampleDays;
+            var estimate = decimal.Round(averageDailyUnits * request.RetailPlanningHorizonDays, 1);
             results.Add(new DemandForecastResult(key.ProductId, key.BranchId, estimate, ForecastSampleDays, daysWithSales,
                 daysWithSales >= 6 ? "Moderate historical coverage; accuracy not measured" :
                 daysWithSales > 0 ? "Low historical coverage; accuracy not measured" :
