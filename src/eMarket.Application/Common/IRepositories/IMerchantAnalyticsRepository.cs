@@ -30,6 +30,8 @@ public interface IMerchantAnalyticsRepository
 
 public sealed record MerchantProductSignal(Guid ProductId, string ProductName, int AvailableStock, int UnitsLast30Days, int UnitsPrevious30Days);
 
+public sealed class MerchantBranchScopeException(string message) : Exception(message);
+
 public sealed record MerchantSalesSummary(
     int PaidOrdersCount,
     int TotalUnitsSold,
