@@ -1092,6 +1092,25 @@ namespace eMarket.Infrastructure.Migrations
                         t.HasCheckConstraint("CK_ProducerSupplyOffers_Values", "[AvailableUnits] >= 0 AND [UnitPrice] > 0 AND [LeadTimeDays] >= 0"));
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.OrderLotAllocation", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("OrderId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("LotId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Quantity").HasColumnType("int");
+                    b.Property<DateTime>("AllocatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("RestoredAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("OrderId", "LotId").IsUnique();
+                    b.HasIndex("LotId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ProductId");
+                    b.ToTable("OrderLotAllocations", null, t =>
+                        t.HasCheckConstraint("CK_OrderLotAllocations_Quantity", "[Quantity] > 0"));
+                });
+
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
@@ -2185,6 +2204,18 @@ namespace eMarket.Infrastructure.Migrations
                 {
                     b.HasOne("eMarket.Domain.Businesses.Entities.Business", null)
                         .WithMany().HasForeignKey("ProducerBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.OrderLotAllocation", b =>
+                {
+                    b.HasOne("eMarket.Domain.Sales.Orders.Order", null)
+                        .WithMany().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Inventory.Entities.InventoryLot", null)
+                        .WithMany().HasForeignKey("LotId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Branch", null)
+                        .WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
                         .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
