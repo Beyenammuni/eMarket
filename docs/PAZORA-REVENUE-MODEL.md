@@ -175,3 +175,19 @@ Pazora's revenue system is operationally complete only when each active revenue 
 7. SQL Server integration tests and reconciliation evidence.
 
 Until then, mark the stream as planned or partially implemented rather than active revenue.
+
+## 10. First B2B procurement implementation slice
+
+The implementation branch `feature/pazora-b2b-purchase-orders` adds the first supplier-to-store purchase-order vertical slice:
+
+- A dedicated `SupplierPurchaseOrder` aggregate, separate from consumer `Order`.
+- Commercial snapshots for supplier price, currency, quantity and B2B commission rate.
+- Supplier accept/reject lifecycle.
+- Buyer-side receipt into the destination branch using a real `InventoryLot` and `BranchInventory` record. The lot remains unverified until the seller verifies its storage conditions through the existing inventory workflow.
+- Partial receipt tracking; commission and supplier payable calculations are based on received merchandise quantity, not merely the submitted offer.
+- Purchase-order reads scoped to the buyer/supplier business.
+- Serializable capacity checks against outstanding submitted, accepted and partially received purchase orders for the same offer.
+
+The B2B commission rate is deliberately not hard-coded. The create endpoint requires `Marketplace:B2BCommissionRate` to be configured as a percentage between 0 and 100. Until a commercial rate is approved and configured, new B2B purchase orders are not accepted. The rate is snapshotted on each purchase order so later policy changes do not rewrite historical orders.
+
+**Important payment boundary:** this first slice calculates the commission amount on received goods, but it does not yet collect B2B payment or recognize commission as earned revenue. Payment confirmation is a separate state transition and must be connected to a verified provider callback before the amount can enter the platform revenue ledger. No supplier payment or platform commission is claimed as collected by this slice.
