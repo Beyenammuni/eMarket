@@ -1,4 +1,5 @@
 using eMarket.Domain.Businesses;
+using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Sales.Orders;
