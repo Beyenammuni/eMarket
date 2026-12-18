@@ -29,6 +29,9 @@ public sealed class PaymentConfiguration
         builder.Property(x => x.SubscriptionId)
     .IsRequired(false);
 
+        builder.Property(x => x.PurchaseOrderId).IsRequired(false);
+        builder.HasIndex(x => x.PurchaseOrderId);
+
         builder.HasIndex(x => x.SubscriptionId);
 
         builder.Property(x => x.Status)
