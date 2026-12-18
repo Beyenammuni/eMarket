@@ -59,7 +59,6 @@ public sealed class PaymentConfiguration
         builder.Property(x => x.ProviderTransactionsJson)
             .HasColumnType("nvarchar(max)");
 
-        builder.Ignore(nameof(Payment.GetProviderTransactions));
         builder.Property(x => x.CheckoutToken)
     .HasMaxLength(200);
 
