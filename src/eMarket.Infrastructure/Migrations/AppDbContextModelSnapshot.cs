@@ -2833,7 +2833,12 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("ProductId");
                     b.HasIndex("BuyerBusinessId", "CreatedAtUtc");
                     b.HasIndex("SupplierBusinessId", "Status", "CreatedAtUtc");
-                    b.ToTable("SupplierPurchaseOrders", (string)null);
+                    b.ToTable("SupplierPurchaseOrders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierPurchaseOrders_Units", "[OrderedUnits] > 0 AND [ReceivedUnits] >= 0 AND [ReceivedUnits] <= [OrderedUnits]");
+                            t.HasCheckConstraint("CK_SupplierPurchaseOrders_Amounts", "[UnitPriceSnapshot] > 0 AND [OrderedAmount] >= 0 AND [ReceivedAmount] >= 0 AND [PlatformCommissionAmount] >= 0 AND [SupplierPayableAmount] >= 0");
+                            t.HasCheckConstraint("CK_SupplierPurchaseOrders_CommissionRate", "[CommissionRateSnapshot] >= 0 AND [CommissionRateSnapshot] <= 100");
+                        });
                 });
 
             modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrder", b =>
