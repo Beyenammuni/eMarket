@@ -10,9 +10,11 @@ public sealed class PaymentRefundTests
     [Fact]
     public void CreatePending_StoresAmountAndIdempotencyKey()
     {
+        var paymentId = PaymentId.New();
         var refund = PaymentRefund.CreatePending(
-            Guid.NewGuid(), 125.50m, 3.14m, "try", "refund-request-001", Now);
+            paymentId.Value, 125.50m, 3.14m, "try", "refund-request-001", Now);
 
+        Assert.Equal(paymentId, refund.PaymentId);
         Assert.Equal(PaymentRefundStatus.Pending, refund.Status);
         Assert.Equal(125.50m, refund.Amount);
         Assert.Equal("TRY", refund.Currency);
