@@ -145,7 +145,7 @@ public sealed class MerchantAnalyticsRepository(
     {
         if (businessId == Guid.Empty || asOfUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Business and UTC timestamp are required.");
         if (branchId.HasValue && !await context.Branches.AnyAsync(x => x.Id.Value == branchId.Value && x.BusinessId.Value == businessId && x.IsActive, cancellationToken))
-            throw new InvalidOperationException("Branch does not belong to the requested business or is inactive.");
+            throw new MerchantBranchScopeException("Branch does not belong to the requested business or is inactive.");
         var products = await context.Products.AsNoTracking().Where(x => !x.IsDeleted && x.Status == ProductStatus.Active && x.BusinessId.Value == businessId)
             .Select(x => new { x.Id, Name = x.Name.Value, x.StockQuantity }).ToListAsync(cancellationToken);
         var inventoryByProduct = new Dictionary<Guid, int>();
