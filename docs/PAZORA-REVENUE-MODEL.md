@@ -274,3 +274,4 @@ The following are deliberately **not represented as completed**: multi-item B2C 
 
 Pro procurement analytics are derived from persisted supplier purchase orders and received spend, grouped by currency. They are operational reporting, not a trained or backtested forecasting model.
 The SQL Server integration test also compares the runtime EF model with the committed migration snapshot and fails with the pending operation types if they diverge.
+The migration consistency assertion reports affected tables, columns, constraints and indexes to make schema drift actionable.
