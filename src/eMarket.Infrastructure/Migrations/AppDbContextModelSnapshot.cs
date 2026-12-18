@@ -2924,6 +2924,37 @@ namespace eMarket.Infrastructure.Migrations
                         });
                 });
 
+
+            modelBuilder.Entity("eMarket.Domain.Payments.PaymentRefund", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("PaymentId").HasColumnType("uniqueidentifier");
+                    b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("PlatformCommissionReversalAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<int>("Status").HasColumnType("int");
+                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("ErrorCode").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("IdempotencyKey").IsUnique();
+                    b.HasIndex("PaymentId", "Status");
+                    b.ToTable("PaymentRefunds", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0");
+                            t.HasCheckConstraint("CK_PaymentRefunds_CommissionReversal", "[PlatformCommissionReversalAmount] >= 0 AND [PlatformCommissionReversalAmount] <= [Amount]");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Payments.PaymentRefund", b =>
+                {
+                    b.HasOne("eMarket.Domain.Payments.Payment", null)
+                        .WithMany().HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }

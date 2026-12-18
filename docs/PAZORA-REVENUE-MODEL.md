@@ -215,7 +215,7 @@ The ledger domain supports a separate compensating reversal entry linked to its 
 
 ### Remaining payment/reconciliation boundary
 - **B2B:** the purchase-order flow calculates commission on received merchandise, but no verified B2B payment checkout has been connected yet. Therefore B2B commission is not posted as recognized revenue.
-- **Refund execution:** the current payment result model does not persist iyzico's per-item `paymentTransactionId` values. Marketplace refunds must target the correct item transaction; iyzico documents payment-level Refund V2 but advises against it for baskets with multiple products. Do not expose a generic refund action until transaction identifiers and per-item refund balances are persisted and verified.
+- **Refund execution:** the B2B purchase-order refund path is added in section 13 and is limited to the one-product B2B basket. B2C multi-item refunds still require persisted iyzico per-item `paymentTransactionId` values and per-item refundable balances; do not use payment-level Refund V2 for those baskets.
 - **Settlement:** a ledger recognition is not bank settlement. Provider settlement reports, iyzico fees, chargebacks and bank reconciliation are not yet imported.
 - **Automatic recurring Pro billing:** the current flow is a verified period-based checkout, not automatic card-on-file recurring billing.
 
@@ -242,3 +242,22 @@ Routes:
 - `POST /api/payments/b2b-purchase-orders/checkout-callback` (provider callback)
 
 This path is **pay-after-full-receipt** to match the existing purchase-order domain rule. A pending/successful payment attempt blocks a second checkout; failed attempts can be retried. It does not yet implement refunds, chargebacks, provider settlement reconciliation, or supplier payout reports. A successful iyzico checkout is provider-confirmed payment, but settlement-to-bank remains a separate reconciliation state.
+
+
+## 13. B2B refunds — single-item purchase orders only
+
+Branch `feature/pazora-b2b-refunds` adds an Admin/SuperAdmin-only refund endpoint for B2B supplier purchase orders:
+
+- `POST /api/admin/b2b/purchase-orders/{purchaseOrderId}/refund`
+- Request: `{ amount, idempotencyKey }`, where `idempotencyKey` must be a GUID and is reused for any retry of the same request.
+- Uses iyzico amount-based Refund V2 only for the B2B purchase-order basket, which contains exactly one product line.
+- A durable pending refund is stored before contacting iyzico. The pending amount and proportional commission reversal reserve both balances under a serializable transaction.
+- Repeated requests with the same idempotency key return the existing refund state and do not issue a second provider request.
+- On provider-confirmed success, a separate reversal entry is appended to the revenue ledger; the original revenue recognition is never edited or deleted.
+- A provider timeout/unknown result remains PendingReconciliation and reserves the amount. It must be reconciled in iyzico before any retry; do not create a new idempotency key for the same uncertain refund.
+
+Limitations:
+- This endpoint is not a general B2C refund system. Multi-item consumer orders require per-item `paymentTransactionId` storage and refund balances first.
+- Seller Pro subscription refunds are not yet connected to this endpoint.
+- The refund API is admin-only; a dedicated admin refund review screen and refund history UI remain to be added.
+- Refund confirmation is not bank settlement. Chargeback, provider fee and bank settlement reconciliation remain open.

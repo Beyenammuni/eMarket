@@ -28,6 +28,8 @@ public interface IBusinessDbContext
 
     DbSet<Order> Orders { get; }
     DbSet<Payment> Payments { get; }
+    DbSet<PaymentRefund> PaymentRefunds { get; }
+
     DbSet<BusinessActivityLog> BusinessActivityLogs { get; }
 
     Task<int> SaveChangesAsync(
