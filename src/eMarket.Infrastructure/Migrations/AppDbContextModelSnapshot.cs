@@ -2810,6 +2810,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("DestinationBranchId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("SupplierBusinessId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("SupplyOfferId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("CommissionPolicyId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
                     b.Property<int>("OrderedUnits").HasColumnType("int");
                     b.Property<int>("ReceivedUnits").HasColumnType("int");
@@ -2829,6 +2830,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
                     b.HasKey("Id");
                     b.HasIndex("SupplyOfferId");
+                    b.HasIndex("CommissionPolicyId");
                     b.HasIndex("DestinationBranchId");
                     b.HasIndex("ProductId");
                     b.HasIndex("BuyerBusinessId", "CreatedAtUtc");
@@ -2853,6 +2855,31 @@ namespace eMarket.Infrastructure.Migrations
                         .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", null)
                         .WithMany().HasForeignKey("SupplyOfferId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Procurement.B2BCommissionPolicy", null)
+                        .WithMany().HasForeignKey("CommissionPolicyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.B2BCommissionPolicy", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<decimal>("Rate").HasPrecision(5, 2).HasColumnType("decimal(5,2)");
+                    b.Property<Guid>("CreatedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("EffectiveFromUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<bool>("IsActive").HasColumnType("bit");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("EffectiveFromUtc");
+                    b.HasIndex("IsActive").IsUnique().HasFilter("[IsActive] = 1");
+                    b.ToTable("B2BCommissionPolicies", null, t =>
+                        t.HasCheckConstraint("CK_B2BCommissionPolicies_Rate", "[Rate] >= 0 AND [Rate] <= 100"));
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.B2BCommissionPolicy", b =>
+                {
+                    b.HasOne("eMarket.Domain.Identity.User", null)
+                        .WithMany().HasForeignKey("CreatedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
 #pragma warning restore 612, 618
