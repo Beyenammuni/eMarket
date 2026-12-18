@@ -16,7 +16,19 @@ concurrency:
 jobs:
   build-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: ${{ secrets.EMARKET_TEST_SQLSERVER_PASSWORD || 'Pazora_Test_Only!2026_Strong' }}
+        ports:
+          - 1433:1433
+
+    env:
+      EMARKET_TEST_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=${{ secrets.EMARKET_TEST_SQLSERVER_PASSWORD || 'Pazora_Test_Only!2026_Strong' }};TrustServerCertificate=True;Encrypt=False;Connect Timeout=30"
 
     steps:
       - name: Checkout
@@ -33,7 +45,7 @@ jobs:
       - name: Build
         run: dotnet build eMarket.slnx --configuration Release --no-restore
 
-      - name: Test
+      - name: Test (including SQL Server migration and lot lifecycle integration)
         run: dotnet test eMarket.slnx --configuration Release --no-build --verbosity normal
 
       - name: Vulnerability audit (informational)
