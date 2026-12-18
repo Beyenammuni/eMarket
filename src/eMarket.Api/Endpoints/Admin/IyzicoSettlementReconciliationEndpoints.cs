@@ -72,7 +72,7 @@ public static class IyzicoSettlementReconciliationEndpoints
                 summary?.BankReferenceCode,
                 summary?.BankName,
                 summary?.SettlementDateUtc ?? parsed.Rows.Select(x => x.SettlementDateUtc).FirstOrDefault(x => x.HasValue),
-                currentUser.UserId!.Value.Value,
+                currentUser.UserId!.Value,
                 importedAt);
 
             var lines = new List<IyzicoSettlementLine>(parsed.Rows.Count);
