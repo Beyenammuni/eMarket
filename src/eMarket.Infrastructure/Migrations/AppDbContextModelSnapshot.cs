@@ -1070,6 +1070,34 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("LotCode").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<DateTime>("ReceivedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateOnly?>("ExpiryDate").HasColumnType("date");
+                    b.Property<int>("QuantityReceived").HasColumnType("int");
+                    b.Property<int>("QuantityRemaining").HasColumnType("int");
+                    b.Property<int>("ReservedQuantity").HasColumnType("int");
+                    b.Property<string>("StorageCondition").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime?>("StorageVerifiedAtUtc").HasColumnType("datetime2");
+                    b.Property<bool>("IsBlocked").HasColumnType("bit");
+                    b.Property<string>("BlockReason").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId", "LotCode").IsUnique();
+                    b.HasIndex("BranchId", "ProductId", "ExpiryDate");
+                    b.HasIndex("ProductId");
+                    b.HasIndex("ProductId", "VariantId");
+                    b.ToTable("InventoryLots", null, t =>
+                        t.HasCheckConstraint("CK_InventoryLots_Quantities", "[QuantityReceived] > 0 AND [QuantityRemaining] >= 0 AND [ReservedQuantity] >= 0 AND [ReservedQuantity] <= [QuantityRemaining] AND [QuantityRemaining] <= [QuantityReceived]"));
+                });
+
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.BranchInventory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2129,6 +2157,17 @@ namespace eMarket.Infrastructure.Migrations
 
                     b.Navigation("PhoneNumber")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Branch", null)
+                        .WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Variants.ProductVariant", null)
+                        .WithMany().HasForeignKey("ProductId", "VariantId")
+                        .HasPrincipalKey("ProductId", "Id").OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.BranchInventory", b =>
