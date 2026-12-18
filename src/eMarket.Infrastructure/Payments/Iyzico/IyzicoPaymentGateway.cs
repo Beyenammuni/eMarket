@@ -67,6 +67,7 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
             BasketId = (
                 request.OrderId ??
                 request.SubscriptionId ??
+                request.PurchaseOrderId ??
                 request.PaymentId
             ).ToString(),
 
