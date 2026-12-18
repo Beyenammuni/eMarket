@@ -23,6 +23,7 @@ public sealed class PaymentRefund
     public string IdempotencyKey { get; private set; } = string.Empty;
     public PaymentRefundStatus Status { get; private set; }
     public string? ProviderReference { get; private set; }
+    public string? ProviderTransactionId { get; private set; }
     public string? ErrorCode { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
@@ -33,7 +34,8 @@ public sealed class PaymentRefund
         decimal platformCommissionReversalAmount,
         string currency,
         string idempotencyKey,
-        DateTime nowUtc)
+        DateTime nowUtc,
+        string? providerTransactionId = null)
     {
         if (paymentId == Guid.Empty) throw new ArgumentException("Payment ID is required.", nameof(paymentId));
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
@@ -53,6 +55,9 @@ public sealed class PaymentRefund
             PlatformCommissionReversalAmount = decimal.Round(platformCommissionReversalAmount, 2, MidpointRounding.AwayFromZero),
             Currency = currency.Trim().ToUpperInvariant(),
             IdempotencyKey = idempotencyKey.Trim(),
+            ProviderTransactionId = string.IsNullOrWhiteSpace(providerTransactionId)
+                ? null
+                : providerTransactionId.Trim(),
             Status = PaymentRefundStatus.Pending,
             CreatedAtUtc = nowUtc
         };
