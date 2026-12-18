@@ -105,8 +105,8 @@ public sealed class AdaptiveBasketOptimizer
 
         selected.TryGetValue(item.ProductId, out var alreadySelected);
         var available = Math.Max(0, item.StockQuantity - alreadySelected);
-        var affordable = (int)decimal.Floor(remaining / item.Price);
-        var quantity = Math.Min(available, affordable);
+        var affordable = decimal.Floor(remaining / item.Price);
+        var quantity = affordable >= available ? available : (int)affordable;
         if (maximumQuantity.HasValue)
             quantity = Math.Min(quantity, maximumQuantity.Value);
         if (quantity <= 0) return;

@@ -81,6 +81,18 @@ public sealed class AdaptiveBasketOptimizerTests
             .Which.UnitPrice.Should().Be(4m);
     }
 
+    [Fact]
+    public void Optimize_ShouldCapAffordableQuantityAtStockWithoutIntegerOverflow()
+    {
+        var tinyPrice = Item("Tiny", 0.0000001m, 2, 1, 1, 1);
+
+        var plans = _optimizer.Optimize([tinyPrice], 1_000_000m);
+
+        plans.Should().OnlyContain(plan =>
+            plan.Items.Single().Quantity == 2 &&
+            plan.Total == 0.00m);
+    }
+
     private static ShoppingProductItem Item(
         string name, decimal price, int stock, int business, int category, int product) =>
         new(GuidFrom(product), name, name, name, price, Currency.TRY, null,
