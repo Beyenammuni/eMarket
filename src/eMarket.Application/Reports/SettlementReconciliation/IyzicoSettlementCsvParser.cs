@@ -257,10 +257,41 @@ public static class IyzicoSettlementCsvParser
     {
         if (string.IsNullOrWhiteSpace(value))
             return null;
-        if (DateTimeOffset.TryParse(value.Trim(), CultureInfo.InvariantCulture,
+        var trimmed = value.Trim();
+        if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var parsed))
             return parsed.UtcDateTime;
+
+        var formats = new[]
+        {
+            "yyyyMMdd",
+            "yyyy-MM-dd",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-ddTHH:mm:ss",
+            "dd.MM.yyyy",
+            "dd.MM.yyyy HH:mm:ss"
+        };
+        if (DateTime.TryParseExact(trimmed, formats, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var exact))
+            return DateTime.SpecifyKind(exact, DateTimeKind.Utc);
+
+        if (long.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unix))
+        {
+            try
+            {
+                if (trimmed.Length >= 13)
+                    return DateTimeOffset.FromUnixTimeMilliseconds(unix).UtcDateTime;
+                if (trimmed.Length == 10)
+                    return DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                // Fall through to a format error for unsupported numeric values.
+            }
+        }
+
         throw new FormatException($"Invalid settlement date '{value}'.");
     }
 }
