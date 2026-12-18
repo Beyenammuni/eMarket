@@ -133,6 +133,7 @@ builder.Services.AddScoped<IBusinessContext, BusinessContext>();
 builder.Services.AddScoped<ShoppingProductSearchService>();
 builder.Services.AddSingleton<AdaptiveBasketOptimizer>();
 builder.Services.AddSingleton<PazoraUnifiedDecisionEngine>();
+builder.Services.AddScoped<PazoraUnifiedDecisionService>();
 builder.Services.AddHealthChecks()
 
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
@@ -234,6 +235,7 @@ app.MapActivatePromotionEndpoint();
 app.MapCustomerShoppingAiEndpoints();
 app.MapGetPromotionByIdEndpoint();
 app.MapCustomerHealthProfileEndpoints();
+app.MapCustomerUnifiedDecisionEndpoints();
 app.MapCustomerSmartBasketEndpoints();
 app.MapNotificationsEndpoints();
 app.MapHub<NotificationsHub>("/hubs/notifications")
