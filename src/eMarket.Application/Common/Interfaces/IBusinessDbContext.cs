@@ -25,6 +25,8 @@ public interface IBusinessDbContext
     DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders { get; }
     DbSet<B2BCommissionPolicy> B2BCommissionPolicies { get; }
     DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries { get; }
+    DbSet<IyzicoSettlementBatch> IyzicoSettlementBatches { get; }
+    DbSet<IyzicoSettlementLine> IyzicoSettlementLines { get; }
 
     DbSet<Order> Orders { get; }
     DbSet<Payment> Payments { get; }
