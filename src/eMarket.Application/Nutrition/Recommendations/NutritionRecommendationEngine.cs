@@ -56,8 +56,8 @@ public sealed class NutritionRecommendationEngine(
                 healthProfile.NutritionGoals.Count > 0 &&
                 candidate.AvailableGoalCount == healthProfile.NutritionGoals.Count,
                 candidate.Reasons,
-                candidate.GoalScore,
-                candidate.GoalAssessments))
+                candidate.GoalAssessments,
+                candidate.GoalScore))
             .ToArray();
     }
 
@@ -280,5 +280,5 @@ public sealed record NutritionRecommendation(
     NutritionMeasurementBasis MeasurementBasis,
     bool HasDataForAllGoals,
     IReadOnlyCollection<string> Reasons,
-    decimal? GoalScore = null,
-    IReadOnlyCollection<NutritionGoalAssessment>? GoalAssessments = null);
+    IReadOnlyCollection<NutritionGoalAssessment> GoalAssessments,
+    decimal? GoalScore = null);
