@@ -20,7 +20,21 @@ public sealed class MockPaymentGateway : IPaymentGateway
                 paymentUrl,
                 providerPaymentId,
                 null));
+    
+    public Task<PaymentRefundGatewayResult> RefundPaymentAsync(
+        string providerPaymentId,
+        decimal amount,
+        string conversationId,
+        string ipAddress,
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult(new PaymentRefundGatewayResult(
+            true,
+            false,
+            $"MOCK-REFUND-{Guid.NewGuid():N}",
+            null));
     }
+}
     public Task<PaymentCheckoutResult> GetCheckoutResultAsync(
     string token,
     CancellationToken cancellationToken = default)
