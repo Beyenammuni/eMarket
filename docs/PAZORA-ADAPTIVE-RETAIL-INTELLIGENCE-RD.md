@@ -35,6 +35,29 @@ Mevcut prototip global optimum bulmaz; ürün arama havuzu en fazla 100 adaydır
 
 Bu aşamada sezgisel taban çizgisi için deterministik sıralama ve tekrar üretilebilirlik testleri eklenmektedir.
 
+## 3.1 Ön patent/literatür taraması — kritik sınır
+
+İlk açık kaynak taraması, genel fikir düzeyindeki yenilik iddiasını önemli ölçüde daraltmaktadır:
+
+- [EP3901887A1 — Method for optimizing a shopping cart](https://patents.google.com/patent/EP3901887A1/en): çoklu satıcı sepetini maliyet, stok, teslimat/handling ve satıcı kısıtlarıyla optimize etme; mixed-integer programming örneği.
+- [US20250209518A1 — Multi-Store Price Optimization and Seamless Checkout](https://patents.google.com/patent/US20250209518A1/en): çok mağazalı fiyat optimizasyonu, mağaza tercihleri, diyet kısıtları, bütçe, stok güncellemeleri ve birleşik sepet.
+- [US20260065353A1 — Executing Automated Shopping Tasks](https://patents.google.com/patent/US20260065353A1/en): bütçe ve diyet tercihleri, çoklu alışveriş noktaları, stok/fiyat değişikliklerinde dinamik güncelleme, ikameler ve kullanıcıya açıklama.
+- [WO2026143148A1 — AI-driven integrated grocery optimization](https://patents.google.com/patent/WO2026143148A1/en): çoklu perakendeci verisi, normalize edilmiş ürün havuzu, fiyat/kalite/tercih skoru, beslenme analizi, yemek planlama ve çoklu satıcı satın alma.
+- [US9092811B2 — Guideline-based food purchase management](https://patents.google.com/patent/US9092811B2/en): kişiselleştirilmiş beslenme kılavuzu ve sağlık tercihlerinden alışveriş listesi üretme; dinamik yeniden planlama da açıklanmıştır.
+- Tan & Karabatı (2013), [Retail inventory management with stock-out based dynamic demand substitution](https://doi.org/10.1016/j.ijpe.2012.10.002): stok tükenmesi sonrası dinamik ikameyi ve stok optimizasyonunu inceler.
+
+Bu kaynaklar patentlerin geçerli, yürürlükte veya Pazora'yı ihlal ettiği anlamına gelmez; yalnızca istem ve açıklama kapsamlarının uzman tarafından incelenmesi gereken yakın teknik alanlar bulunduğunu gösterir. Bu tarama hukuki patentlenebilirlik veya freedom-to-operate görüşü değildir.
+
+**Sonuç:** "çok satıcılı sepet + bütçe + diyet/alerjen + gerçek zamanlı stok/fiyat + AI önerisi" birleşimini tek başına yenilik olarak sunmak savunulamaz. Bu özelliklerin çoğu önceki patent ve yayınlarda zaten açıklanmıştır.
+
+Pazora'nın araştırma odağı bu nedenle daha dar ve ölçülebilir olmalıdır:
+1. Her önerinin kaynak/veri sürümü, doğrulama durumu ve belirsizliğini taşıyan bir karar kanıtı (decision provenance).
+2. Bilinmeyen veya güncelliği geçmiş stok/alerjen/besin verisini güvenli biçimde "uygun değil / doğrulama gerekli" durumuna ayıran güvenilirlik modeli.
+3. Yeni fiyat/stok olayı geldiğinde yalnızca etkilenen karar alt kümesini çözen, eski planı mümkün olduğunca koruyan ve değişiklik maliyetini raporlayan incremental replanning.
+4. Bu yaklaşımın aynı veri kümelerinde statik optimizer ve tam yeniden hesaplama ile karşılaştırmalı, tekrarlanabilir performans kanıtı.
+
+Bu dört nokta da şu anda **araştırma hipotezidir**; özgün oldukları ancak daha kapsamlı patent sınıflandırması, istem karşılaştırması ve akademik literatür taramasından sonra değerlendirilebilir.
+
 ## 4. Araştırma modeli
 
 ### 4.1 Karar değişkenleri
