@@ -27,6 +27,7 @@ public interface IBusinessDbContext
     DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries { get; }
 
     DbSet<Order> Orders { get; }
+    DbSet<Payment> Payments { get; }
     DbSet<BusinessActivityLog> BusinessActivityLogs { get; }
 
     Task<int> SaveChangesAsync(
