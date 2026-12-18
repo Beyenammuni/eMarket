@@ -20,11 +20,13 @@ public sealed class Payment : AggregateRoot<PaymentId>
         Money amount,
         PaymentMethod method,
         decimal platformCommissionRate,
-        Guid? subscriptionId = null)
+        Guid? subscriptionId = null,
+        Guid? purchaseOrderId = null)
     {
         Id = id;
         OrderId = orderId;
         SubscriptionId = subscriptionId;
+        PurchaseOrderId = purchaseOrderId;
         Amount = amount;
         Method = method;
 
@@ -43,6 +45,8 @@ public sealed class Payment : AggregateRoot<PaymentId>
     public Guid? OrderId { get; private set; }
 
     public Guid? SubscriptionId { get; private set; }
+
+    public Guid? PurchaseOrderId { get; private set; }
 
     public Money Amount { get; private set; } = default!;
 
@@ -90,7 +94,8 @@ public sealed class Payment : AggregateRoot<PaymentId>
         PaymentMethod method,
         decimal platformCommissionRate)
     {
-        if (orderId.HasValue == subscriptionId.HasValue)
+        if ((orderId.HasValue ? 1 : 0) + (subscriptionId.HasValue ? 1 : 0) +
+            (purchaseOrderId.HasValue ? 1 : 0) != 1)
         {
             return Result<Payment>.Failure(
                 PaymentErrors.InvalidPaymentReference);
@@ -116,7 +121,8 @@ public sealed class Payment : AggregateRoot<PaymentId>
             amount,
             method,
             platformCommissionRate,
-            subscriptionId);
+            subscriptionId,
+            purchaseOrderId);
 
         payment.AddDomainEvent(
             new PaymentCreatedDomainEvent(
@@ -139,6 +145,25 @@ public sealed class Payment : AggregateRoot<PaymentId>
             amount,
             method,
             platformCommissionRate);
+    }
+
+
+    public static Result<Payment> CreateForPurchaseOrder(
+        Guid purchaseOrderId,
+        Money amount,
+        PaymentMethod method,
+        decimal platformCommissionRate)
+    {
+        if (purchaseOrderId == Guid.Empty)
+            return Result<Payment>.Failure(PaymentErrors.InvalidPaymentReference);
+
+        return Create(
+            null,
+            null,
+            amount,
+            method,
+            platformCommissionRate,
+            purchaseOrderId);
     }
 
     public Result MarkAsSucceeded(
@@ -170,7 +195,8 @@ public sealed class Payment : AggregateRoot<PaymentId>
             new PaymentSucceededDomainEvent(
                 Id,
                 OrderId,
-                SubscriptionId));
+                SubscriptionId,
+                PurchaseOrderId));
 
         return Result.Success();
     }
