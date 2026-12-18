@@ -16,6 +16,7 @@ public interface IBusinessDbContext
     DbSet<BusinessMemberPermission> BusinessMemberPermissions { get; }
     DbSet<BranchInventory> BranchInventories { get; }
     DbSet<InventoryLot> InventoryLots { get; }
+    DbSet<OrderLotAllocation> OrderLotAllocations { get; }
     DbSet<Product> Products { get; }
     DbSet<ProducerSupplyOffer> ProducerSupplyOffers { get; }
     DbSet<Order> Orders { get; }
