@@ -72,6 +72,19 @@ public sealed class SellerPlanSubscription
         PaymentToken = null;
         Status = "Active";
     }
+    public void MarkAsRefunded(DateTime refundedAtUtc)
+    {
+        if (refundedAtUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Timestamp must be UTC.", nameof(refundedAtUtc));
+        if (Status == "Refunded")
+            return;
+        if (Status != "Active")
+            throw new InvalidOperationException("Only an active seller plan subscription can be refunded.");
+
+        Status = "Refunded";
+        ExpiresAt = refundedAtUtc;
+    }
+
     public void MarkAsFailed()
     {
         if (Status == "Active")
