@@ -25,6 +25,7 @@ public sealed class PaymentRefundConfiguration : IEntityTypeConfiguration<Paymen
         builder.Property(x => x.IdempotencyKey).HasMaxLength(120).IsRequired();
         builder.Property(x => x.Status).HasConversion<int>().IsRequired();
         builder.Property(x => x.ProviderReference).HasMaxLength(200);
+        builder.Property(x => x.ProviderTransactionId).HasMaxLength(100);
         builder.Property(x => x.ErrorCode).HasMaxLength(100);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.CompletedAtUtc);
