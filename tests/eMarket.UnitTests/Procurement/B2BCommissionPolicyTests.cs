@@ -10,9 +10,9 @@ public sealed class B2BCommissionPolicyTests
     [InlineData(0)]
     [InlineData(2.5)]
     [InlineData(100)]
-    public void Create_AcceptsValidCommissionRates(decimal rate)
+    public void Create_AcceptsValidCommissionRates(double rate)
     {
-        var policy = B2BCommissionPolicy.Create(rate, Guid.NewGuid(), Now);
+        var policy = B2BCommissionPolicy.Create((decimal)rate, Guid.NewGuid(), Now);
 
         Assert.Equal(rate, policy.Rate);
         Assert.True(policy.IsActive);
