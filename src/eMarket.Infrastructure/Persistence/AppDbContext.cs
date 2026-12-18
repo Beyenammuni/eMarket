@@ -53,6 +53,8 @@ public sealed class AppDbContext : DbContext
     public DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders => Set<SupplierPurchaseOrder>();
     public DbSet<B2BCommissionPolicy> B2BCommissionPolicies => Set<B2BCommissionPolicy>();
     public DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries => Set<PlatformRevenueLedgerEntry>();
+    public DbSet<IyzicoSettlementBatch> IyzicoSettlementBatches => Set<IyzicoSettlementBatch>();
+    public DbSet<IyzicoSettlementLine> IyzicoSettlementLines => Set<IyzicoSettlementLine>();
 
     public DbSet<BranchInventory> BranchInventories
     => Set<BranchInventory>();
