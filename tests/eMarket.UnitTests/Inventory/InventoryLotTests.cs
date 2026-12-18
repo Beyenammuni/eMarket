@@ -61,6 +61,7 @@ public sealed class InventoryLotTests
         Assert.Throws<InvalidOperationException>(() => lot.Reserve(3, now.AddMinutes(2)));
 
         lot.FulfillReservation(2, now.AddMinutes(3));
+        lot.ReleaseReservation(1, now.AddMinutes(4));
         Assert.Equal(3, lot.QuantityRemaining);
         Assert.Equal(0, lot.ReservedQuantity);
         Assert.Equal(3, lot.AvailableQuantity);
