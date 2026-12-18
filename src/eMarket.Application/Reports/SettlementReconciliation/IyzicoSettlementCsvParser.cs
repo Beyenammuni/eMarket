@@ -258,11 +258,6 @@ public static class IyzicoSettlementCsvParser
         if (string.IsNullOrWhiteSpace(value))
             return null;
         var trimmed = value.Trim();
-        if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out var parsed))
-            return parsed.UtcDateTime;
-
         var formats = new[]
         {
             "yyyyMMddHHmmss",
@@ -278,6 +273,11 @@ public static class IyzicoSettlementCsvParser
                 DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var exact))
             return DateTime.SpecifyKind(exact, DateTimeKind.Utc);
+
+        if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out var parsed))
+            return parsed.UtcDateTime;
 
         if (long.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var unix))
         {
