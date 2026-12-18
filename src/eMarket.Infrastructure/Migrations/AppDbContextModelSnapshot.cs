@@ -1446,6 +1446,14 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Payments", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Payments.Payment", b =>
+                {
+                    b.HasOne("eMarket.Domain.Procurement.SupplierPurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("eMarket.Domain.Promotions.Entities.Promotion", b =>
                 {
                     b.Property<Guid>("Id")
