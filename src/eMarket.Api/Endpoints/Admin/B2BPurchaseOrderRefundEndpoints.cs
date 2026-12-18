@@ -61,7 +61,7 @@ public static class B2BPurchaseOrderRefundEndpoints
                 }
 
                 var activeRefunds = await db.PaymentRefunds
-                    .Where(x => x.PaymentId == payment.Id.Value &&
+                    .Where(x => x.PaymentId == payment.Id &&
                         (x.Status == PaymentRefundStatus.Pending || x.Status == PaymentRefundStatus.Succeeded))
                     .ToListAsync(token);
 
