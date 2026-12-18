@@ -571,6 +571,15 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
 
             if (string.Equals(response.Status, "success", StringComparison.OrdinalIgnoreCase))
             {
+                if (!decimal.TryParse(response.Price, NumberStyles.Number,
+                        CultureInfo.InvariantCulture, out var refundedAmount) ||
+                    decimal.Round(refundedAmount, 2, MidpointRounding.AwayFromZero) !=
+                    decimal.Round(amount, 2, MidpointRounding.AwayFromZero))
+                {
+                    return new PaymentRefundGatewayResult(false, true, null,
+                        "iyzico confirmed a refund but returned an unexpected amount. Reconcile before retrying.");
+                }
+
                 var reference = response.HostReference ?? response.AuthCode ?? conversationId;
                 return new PaymentRefundGatewayResult(true, false, reference, null);
             }
