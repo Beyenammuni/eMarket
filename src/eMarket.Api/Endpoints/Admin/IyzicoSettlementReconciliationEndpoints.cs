@@ -237,9 +237,13 @@ public static class IyzicoSettlementReconciliationEndpoints
         CancellationToken ct)
     {
         var type = row.TransactionType.Trim().ToUpperInvariant();
-        if (type is "AUTH" or "PREAUTH")
+        if (type is "AUTH" or "PREAUTH" or "CANCEL" or "CANCELLATION" or "CHARGE" or "DISPUTE")
             return new("ReviewRequired", null, null, null, null,
-                "Authorization-only transactions are not treated as settled payments.");
+                "Authorization, cancellation, charge and dispute rows require a separate financial workflow.");
+
+        if (type is not ("POSTAUTH" or "PAYMENT" or "REFUND" or "REFUND_PAYMENT"))
+            return new("ReviewRequired", null, null, null, null,
+                "The iyzico transaction type is not supported by the current reconciliation rules.");
 
         if (type is "REFUND" or "REFUND_PAYMENT")
         {
