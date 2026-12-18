@@ -104,7 +104,7 @@ public static class IyzicoSettlementCsvParser
             rows.Add(new IyzicoSettlementCsvRow(
                 i + 1,
                 ParseDate(Get(record, headers, "transactionDate")),
-                transactionType,
+                transactionType.Trim().ToUpperInvariant(),
                 Get(record, headers, "transactionStatus"),
                 paymentTransactionId,
                 Get(record, headers, "paymentId", "paymentGid"),
