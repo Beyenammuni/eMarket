@@ -1,7 +1,12 @@
+using eMarket.Application.Sales.Orders.Services;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Common;
+using eMarket.Domain.Identity;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Sales.Orders;
+using eMarket.Domain.Sales.Orders.ValueObjects;
 using eMarket.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +19,7 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
     private const string PreviousMigration = "20261218181500_AddProducerSupplyOffers";
 
     [Fact]
-    public async Task SqlServer_MigratesRollsBackAndPersistsExactLotConsumptionAndRestoration()
+    public async Task SqlServer_MigratesAndRunsFefoOrderCancellationRestorationLifecycle()
     {
         var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
@@ -67,55 +72,103 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("OrderLotAllocations", schemaObjects);
 
-            // This test isolates the persisted lot/order-allocation lifecycle.
-            // Foreign keys are disabled only in this disposable database because
-            // full Business/Branch/Product/Order aggregate fixtures are tested separately.
+            // The test database is disposable. Disable only FK checks for the
+            // deliberately synthetic Business/Branch/Product/User identifiers;
+            // order, order-item, lot and allocation records are still persisted
+            // through the real EF Core model and SQL Server provider.
             await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE [dbo].[Orders] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[InventoryLots] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[OrderLotAllocations] NOCHECK CONSTRAINT ALL;");
 
             var now = DateTime.UtcNow;
-            var lot = InventoryLot.Receive(
-                BranchId.Create(Guid.NewGuid()),
-                ProductId.Create(Guid.NewGuid()),
-                null,
-                $"IT-{Guid.NewGuid():N}",
-                now,
-                DateOnly.FromDateTime(now).AddDays(20),
-                10,
-                "Integration test cold storage");
-            lot.VerifyStorage("Verified by SQL Server integration test", now.AddSeconds(1));
+            var today = DateOnly.FromDateTime(now);
+            var branchId = BranchId.New();
+            var productId = ProductId.New();
 
-            db.InventoryLots.Add(lot);
+            var earlyLot = InventoryLot.Receive(
+                branchId, productId, null, $"EARLY-{Guid.NewGuid():N}",
+                now, today.AddDays(3), 3, "Refrigerated");
+            var laterLot = InventoryLot.Receive(
+                branchId, productId, null, $"LATE-{Guid.NewGuid():N}",
+                now, today.AddDays(12), 7, "Refrigerated");
+            earlyLot.VerifyStorage("Checked at receipt", now.AddSeconds(1));
+            laterLot.VerifyStorage("Checked at receipt", now.AddSeconds(1));
+
+            var address = DeliveryAddress.Create(
+                "Integration Test Customer", "+905000000000",
+                "Test address", "Batman", "Merkez", "72000",
+                "Test", "Test Street", "1", "1", null, null);
+            Assert.True(address.IsSuccess);
+
+            var orderResult = Order.Create(
+                UserId.New(), BusinessId.New(), branchId, address.Value!, 0m);
+            Assert.True(orderResult.IsSuccess);
+            var order = orderResult.Value!;
+
+            var unitPrice = Money.Create(10m, Currency.TRY);
+            Assert.True(order.AddItem(
+                productId, "Integration Test Product",
+                unitPrice, Money.Zero(Currency.TRY), unitPrice, 4).IsSuccess);
+
+            var branchInventory = BranchInventory.Create(branchId, productId, null, 10);
+            db.Orders.Add(order);
+            db.BranchInventories.Add(branchInventory);
+            db.InventoryLots.AddRange(earlyLot, laterLot);
             await db.SaveChangesAsync();
 
-            var orderId = OrderId.New();
-            var allocation = OrderLotAllocation.Create(orderId, lot, 4, now.AddSeconds(2));
-            lot.ConsumeForOrder(4, DateOnly.FromDateTime(now), now.AddSeconds(2));
-            db.OrderLotAllocations.Add(allocation);
+            // Run the same FEFO allocator used by normal and subscription orders.
+            var requirements = new[]
+            {
+                new InventoryStockRequirement(productId, null, 4)
+            };
+            var allocated = InventoryLotOrderAllocator.Allocate(
+                order, branchId, requirements,
+                new[] { branchInventory }, new[] { earlyLot, laterLot },
+                db, today, now.AddSeconds(2));
+            Assert.True(allocated);
+
+            // The order handlers decrement the aggregate branch quantity after
+            // the lot allocator has consumed the tracked lot quantities.
+            branchInventory.DecreaseStock(4);
             await db.SaveChangesAsync();
 
             db.ChangeTracker.Clear();
-            var persistedLot = await db.InventoryLots.SingleAsync(x => x.Id == lot.Id);
-            var persistedAllocation = await db.OrderLotAllocations.SingleAsync(x =>
-                x.OrderId == orderId && x.LotId == lot.Id);
+            var persistedEarly = await db.InventoryLots.SingleAsync(x => x.Id == earlyLot.Id);
+            var persistedLater = await db.InventoryLots.SingleAsync(x => x.Id == laterLot.Id);
+            var allocations = await db.OrderLotAllocations
+                .Where(x => x.OrderId == order.Id)
+                .OrderBy(x => x.LotId)
+                .ToListAsync();
 
-            Assert.Equal(6, persistedLot.QuantityRemaining);
-            Assert.Equal(4, persistedAllocation.Quantity);
-            Assert.Null(persistedAllocation.RestoredAtUtc);
+            Assert.Equal(0, persistedEarly.QuantityRemaining);
+            Assert.Equal(6, persistedLater.QuantityRemaining);
+            Assert.Equal(2, allocations.Count);
+            Assert.Equal(4, allocations.Sum(x => x.Quantity));
 
-            var restoredAt = now.AddSeconds(3);
-            persistedLot.RestoreConsumedQuantity(persistedAllocation.Quantity, restoredAt);
-            persistedAllocation.MarkRestored(restoredAt);
-            await db.SaveChangesAsync();
+            var persistedOrder = await db.Orders.SingleAsync(x => x.Id == order.Id);
+            var releaseService = new OrderStockReleaseService(db, new UnitOfWork(db));
+            var releaseResult = await releaseService.ReleaseAsync(persistedOrder);
+
+            Assert.True(releaseResult.IsSuccess);
 
             db.ChangeTracker.Clear();
-            var restoredLot = await db.InventoryLots.SingleAsync(x => x.Id == lot.Id);
-            var restoredAllocation = await db.OrderLotAllocations.SingleAsync(x =>
-                x.OrderId == orderId && x.LotId == lot.Id);
+            var restoredOrder = await db.Orders.SingleAsync(x => x.Id == order.Id);
+            var restoredInventory = await db.BranchInventories.SingleAsync(x =>
+                x.BranchId == branchId && x.ProductId == productId);
+            var restoredEarly = await db.InventoryLots.SingleAsync(x => x.Id == earlyLot.Id);
+            var restoredLater = await db.InventoryLots.SingleAsync(x => x.Id == laterLot.Id);
+            var restoredAllocations = await db.OrderLotAllocations
+                .Where(x => x.OrderId == order.Id)
+                .ToListAsync();
 
-            Assert.Equal(10, restoredLot.QuantityRemaining);
-            Assert.Equal(restoredAt, restoredAllocation.RestoredAtUtc);
+            Assert.Equal(OrderStatus.Cancelled, restoredOrder.Status);
+            Assert.True(restoredOrder.StockReleased);
+            Assert.Equal(10, restoredInventory.Quantity);
+            Assert.Equal(3, restoredEarly.QuantityRemaining);
+            Assert.Equal(7, restoredLater.QuantityRemaining);
+            Assert.All(restoredAllocations, x => Assert.NotNull(x.RestoredAtUtc));
         }
         finally
         {
