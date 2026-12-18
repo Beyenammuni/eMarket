@@ -1409,6 +1409,9 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid?>("OrderId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("PurchaseOrderId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("PlatformCommissionRate")
                         .HasPrecision(5, 2)
                         .HasColumnType("decimal(5,2)");
@@ -1437,6 +1440,8 @@ namespace eMarket.Infrastructure.Migrations
                         .HasFilter("[OrderId] IS NOT NULL");
 
                     b.HasIndex("SubscriptionId");
+
+                    b.HasIndex("PurchaseOrderId");
 
                     b.ToTable("Payments", (string)null);
                 });
