@@ -220,3 +220,21 @@ The ledger domain supports a separate compensating reversal entry linked to its 
 - **Automatic recurring Pro billing:** the current flow is a verified period-based checkout, not automatic card-on-file recurring billing.
 
 This slice establishes a single reliable revenue record for the two currently live income paths. It deliberately does not manufacture B2B income, refund completion, provider fees or settlement data.
+
+
+## 12. B2B iyzico checkout
+
+Branch `feature/pazora-b2b-iyzico-checkout` adds the first provider-verified B2B payment path:
+
+1. Buyer can request checkout only for a fully received, unpaid supplier purchase order.
+2. The supplier must have an active iyzico sub-merchant account (`IyzicoSubMerchantStatus = SUCCESS`).
+3. Checkout uses the supplier's sub-merchant key and the commission-rate snapshot already stored on the purchase order.
+4. The basket contains the single received product line. The buyer's verified account identity and business billing/contact details are used to initialize iyzico checkout.
+5. The callback re-retrieves the checkout from iyzico and verifies payment ID, conversation ID, purchase-order basket ID, amount, paid amount and currency.
+6. In one serializable SQL transaction, the payment is marked successful, the purchase order is marked paid, and B2B commission is posted to the revenue ledger using the purchase order's received amount and commission snapshot.
+
+Routes:
+- `POST /api/b2b/purchase-orders/{purchaseOrderId}/checkout`
+- `POST /api/payments/b2b-purchase-orders/checkout-callback` (provider callback)
+
+This path is **pay-after-full-receipt** to match the existing purchase-order domain rule. A pending/successful payment attempt blocks a second checkout; failed attempts can be retried. It does not yet implement refunds, chargebacks, provider settlement reconciliation, or supplier payout reports. A successful iyzico checkout is provider-confirmed payment, but settlement-to-bank remains a separate reconciliation state.
