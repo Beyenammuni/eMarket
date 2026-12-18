@@ -50,11 +50,8 @@ public static class IyzicoSettlementCsvParser
         if (headerIndex < 0)
             throw new FormatException("The file does not contain the required iyzico settlement transaction headers.");
 
-        var headers = records[headerIndex]
-            .Select((value, index) => (Name: value.Trim().TrimStart('\uFEFF'), Index: index))
-            .Where(x => !string.IsNullOrWhiteSpace(x.Name))
-            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => x.First().Index, StringComparer.OrdinalIgnoreCase);
+        var headers = BuildHeaders(records[headerIndex]);
+        Dictionary<string, int>? summaryHeaders = null;
 
         var rows = new List<IyzicoSettlementCsvRow>();
         IyzicoSettlementCsvSummary? summary = null;
@@ -64,6 +61,34 @@ public static class IyzicoSettlementCsvParser
             var record = records[i];
             if (record.All(string.IsNullOrWhiteSpace))
                 continue;
+
+            if (record.Any(cell => IsHeader(cell, "totalMerchantPayoutAmount")) &&
+                record.Any(cell => IsHeader(cell, "bankReferenceCode")))
+            {
+                summaryHeaders = BuildHeaders(record);
+                continue;
+            }
+
+            if (summaryHeaders is not null)
+            {
+                var summaryCurrency = Get(record, summaryHeaders,
+                    "settlementCurrency", "transactionCurrency", "currency");
+                if (!string.IsNullOrWhiteSpace(summaryCurrency))
+                {
+                    if (summaryCurrency.Trim().Length != 3)
+                        throw new FormatException("The settlement summary contains an invalid currency.");
+                    summary = new IyzicoSettlementCsvSummary(
+                        summaryCurrency,
+                        ParseDecimal(Get(record, summaryHeaders, "netAmount", "AmountSettlementTotal")),
+                        ParseDecimal(Get(record, summaryHeaders, "totalMerchantPayoutAmount", "MerchantPayoutTotal")),
+                        Get(record, summaryHeaders, "settlementReferenceCode"),
+                        Get(record, summaryHeaders, "bankReferenceCode"),
+                        Get(record, summaryHeaders, "bankName"),
+                        ParseDate(Get(record, summaryHeaders, "settlementResolveDate", "settlementDate")));
+                    summaryHeaders = null;
+                    continue;
+                }
+            }
 
             var paymentTransactionId = Get(record, headers, "paymentTxId", "paymentTransactionId");
             var conversationId = Get(record, headers, "conversationId");
@@ -78,6 +103,8 @@ public static class IyzicoSettlementCsvParser
                 var summaryCurrency = Get(record, headers, "settlementCurrency", "transactionCurrency", "currency");
                 if (string.IsNullOrWhiteSpace(summaryCurrency))
                     continue;
+                if (summaryCurrency.Trim().Length != 3)
+                    throw new FormatException("The settlement summary contains an invalid currency.");
 
                 summary = new IyzicoSettlementCsvSummary(
                     summaryCurrency,
@@ -114,7 +141,7 @@ public static class IyzicoSettlementCsvParser
                 ParseDecimal(Get(record, headers, "price")),
                 ParseDecimal(Get(record, headers, "paidPrice")),
                 ParseDecimal(Get(record, headers, "iyziCommissionFee")),
-                ParseDecimal(Get(record, headers, "settlementAmount", "settlementPriceTRY")),
+                ParseDecimal(Get(record, headers, "settlementAmount", "settlementPriceTRY", "merchantPayoutAmount")),
                 ParseDecimal(Get(record, headers, "subMerchantPayout", "subMerchantPayoutAmount")),
                 Get(record, headers, "settlementReferenceCode"),
                 ParseDate(Get(record, headers, "settlementResolveDate", "settlementDate"))));
@@ -181,6 +208,12 @@ public static class IyzicoSettlementCsvParser
 
         return records;
     }
+
+    private static Dictionary<string, int> BuildHeaders(IReadOnlyList<string> record) =>
+        record.Select((value, index) => (Name: value.Trim().TrimStart('\uFEFF'), Index: index))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Name))
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.First().Index, StringComparer.OrdinalIgnoreCase);
 
     private static bool IsHeader(string value, params string[] names) =>
         names.Any(name => string.Equals(
