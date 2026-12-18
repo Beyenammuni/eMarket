@@ -107,10 +107,11 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             Assert.True(orderResult.IsSuccess);
             var order = orderResult.Value!;
 
+            var originalUnitPrice = Money.Create(10m, Currency.TRY);
             var unitPrice = Money.Create(10m, Currency.TRY);
             Assert.True(order.AddItem(
                 productId, "Integration Test Product",
-                unitPrice, Money.Zero(Currency.TRY), unitPrice, 4).IsSuccess);
+                originalUnitPrice, Money.Zero(Currency.TRY), unitPrice, 4).IsSuccess);
 
             var branchInventory = BranchInventory.Create(branchId, productId, null, 10);
             db.Orders.Add(order);
