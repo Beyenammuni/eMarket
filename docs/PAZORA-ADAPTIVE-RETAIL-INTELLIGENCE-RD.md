@@ -192,3 +192,30 @@ Kurallar:
 ### Prototip testleri
 
 Yeni testler şu durumları kapsar: yüksek stok kapsamı, son dönemde satışsız kalan stok, normal stok seviyeleri, satış geçmişi olmayan yeni ürünler ve geçersiz stok sinyalleri. Pilot öncesinde gerçek veriyle eşikler doğrulanmalı ve fazla stok sınıflandırmasının yanlış pozitif/negatif oranları raporlanmalıdır.
+
+
+## 6.2 Seller workspace and API contract
+
+The first surplus-review workflow is exposed through the authenticated seller endpoint:
+
+`GET /api/seller/inventory/surplus-opportunities?branchId={optionalGuid}`
+
+- The endpoint uses the authenticated user's active business context and checks `Permissions.Business.View`; clients cannot supply another business ID.
+- If a branch is supplied, the repository verifies that it belongs to the same business and is active.
+- Branch stock is aggregated across variant inventory rows using available quantity (physical quantity minus reservations); it is not taken from an arbitrary first row.
+- The endpoint returns calculation time, method, scope, review opportunities, and explicit flags `isExpiryAware=false` and `isMeasuredWasteReduction=false`.
+- The seller UI presents each candidate with stock, observed-sales-based 14-day demand estimate, excess estimate, confidence label, and a reminder to verify expiry/storage/branch stock.
+- The seller must make the decision and create any campaign manually through the existing campaign workflow.
+
+### API limitations and safeguards
+
+- This is not an expiry-date, batch, temperature, or food-safety tracking system. Do not sell or donate food based solely on this signal.
+- The current business-wide stock field is used when no branch is selected. For branch scope, available quantities from all product variants are aggregated at product level.
+- The demand baseline is a simple trailing 30-day average; seasonality, day-of-week effects, weather, local events, and promotional lift are not modeled.
+- Products without any sales in either comparison period are not classified as surplus because there is insufficient demand evidence.
+- Low/Moderate are rule-based evidence labels, not statistically calibrated probabilities.
+- No customer-facing surplus offer, household matching, automatic discount, inventory mutation, or waste-reduction metric is implemented in this increment.
+
+### Next validation gate
+
+Before a consumer-facing surplus offer is enabled, implement auditable batch-level inventory with expiry dates and quantity reconciliation, collect local household demand/consent signals, and run a controlled pilot. Evaluate sell-through before expiry, markdown recovery, unsold quantity, household savings, false-positive surplus flags, and food-safety incidents. Do not claim avoided waste until measured against a documented baseline.
