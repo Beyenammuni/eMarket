@@ -32,11 +32,13 @@ public sealed class Payment : AggregateRoot<PaymentId>
 
         PlatformCommissionRate = platformCommissionRate;
 
-        PlatformCommissionAmount =
-            amount.Multiply(platformCommissionRate / 100m);
+        PlatformCommissionAmount = Money.Create(
+            decimal.Round(amount.Amount * platformCommissionRate / 100m, 2, MidpointRounding.AwayFromZero),
+            amount.Currency);
 
-        SellerAmount =
-            amount.Subtract(PlatformCommissionAmount);
+        SellerAmount = Money.Create(
+            decimal.Round(amount.Amount - PlatformCommissionAmount.Amount, 2, MidpointRounding.AwayFromZero),
+            amount.Currency);
 
         Status = PaymentStatus.Pending;
         CreatedAt = DateTime.UtcNow;
