@@ -59,7 +59,7 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                         Opportunities = opportunities
                     });
                 }
-                catch (InvalidOperationException)
+                catch (MerchantBranchScopeException)
                 {
                     return Results.BadRequest(new
                     {
