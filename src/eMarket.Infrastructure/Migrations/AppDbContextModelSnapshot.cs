@@ -1390,7 +1390,10 @@ namespace eMarket.Infrastructure.Migrations
 
             modelBuilder.Entity("eMarket.Domain.Payments.Payment", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<eMarket.Domain.Payments.PaymentId>("Id")
+                        .HasConversion(
+                            id => id.Value,
+                            value => eMarket.Domain.Payments.PaymentId.Create(value))
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("CheckoutExpiresAt")
