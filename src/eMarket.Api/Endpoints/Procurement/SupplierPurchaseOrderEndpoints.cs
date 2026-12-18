@@ -272,7 +272,13 @@ public static class SupplierPurchaseOrderEndpoints
                         x.BranchId == order.DestinationBranchId && x.LotCode == request.LotCode.Trim(), token);
                     if (duplicateLot) throw new InvalidOperationException("This lot code already exists in the destination branch.");
 
-                    order.RecordReceipt(request.Quantity, DateTime.UtcNow);
+                    var nowUtc = DateTime.UtcNow;
+                    var offer = await db.ProducerSupplyOffers.FirstOrDefaultAsync(x =>
+                        x.Id == order.SupplyOfferId, token);
+                    if (offer is null)
+                        throw new InvalidOperationException("The supplier offer linked to this order no longer exists.");
+                    offer.FulfillUnits(request.Quantity, nowUtc);
+                    order.RecordReceipt(request.Quantity, nowUtc);
                     var inventory = await db.BranchInventories.FirstOrDefaultAsync(x =>
                         x.BranchId == order.DestinationBranchId && x.ProductId == order.ProductId && x.VariantId == null, token);
                     if (inventory is null)
