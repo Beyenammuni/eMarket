@@ -66,9 +66,27 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             var modelDifferences = db.GetService<IMigrationsModelDiffer>().GetDifferences(
                 snapshot.GetRelationalModel(),
                 designTimeModel.GetRelationalModel());
+            var operationDetails = modelDifferences.Select(operation =>
+            {
+                var propertyNames = new[] { "Name", "Table", "Schema", "PrincipalTable", "ColumnType", "IsNullable", "IsUnique", "Columns" };
+                var values = propertyNames.Select(name =>
+                {
+                    var property = operation.GetType().GetProperty(name);
+                    var value = property?.GetValue(operation);
+                    return value switch
+                    {
+                        string text => $"{name}={text}",
+                        bool flag => $"{name}={flag}",
+                        IEnumerable<string> items => $"{name}={string.Join("|", items)}",
+                        _ => null
+                    };
+                }).Where(value => value is not null);
+                return $"{operation.GetType().Name}({string.Join(", ", values)})";
+            }).ToArray();
+
             Assert.True(
                 modelDifferences.Count == 0,
-                $"AppDbContext has pending migration operations: {string.Join(", ", modelDifferences.Select(x => x.GetType().Name))}");
+                $"AppDbContext has pending migration operations: {string.Join("; ", operationDetails)}");
 
             // Apply every migration from the repository, not EnsureCreated.
             await db.Database.MigrateAsync();
