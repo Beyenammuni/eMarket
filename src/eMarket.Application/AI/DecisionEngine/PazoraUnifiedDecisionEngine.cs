@@ -46,6 +46,8 @@ public sealed class PazoraUnifiedDecisionEngine
 
         if (request.InventoryLots.Any(x => x.SafetyStatus == InventorySafetyStatus.Unknown))
             warnings.Add("Some inventory lots have unknown safety status and were excluded.");
+        if (request.InventoryLots.Any(x => x.SafetyStatus == InventorySafetyStatus.Unsafe))
+            warnings.Add("Lots marked unsafe were excluded.");
         if (request.InventoryLots.Any(x => !x.StorageConditionsVerified))
             warnings.Add("Lots with unverified required storage conditions were excluded.");
         if (request.InventoryLots.Any(x => x.ExpiryDate.HasValue && x.ExpiryDate.Value < request.AsOfDate))
@@ -85,7 +87,7 @@ public sealed class PazoraUnifiedDecisionEngine
             .Where(x => x.AvailableUnits > 0).OrderBy(x => x.ExpiryDate).ThenBy(x => x.ProductId).ToArray();
 
         var forecasts = BuildForecasts(request);
-        var procurement = BuildProcurement(request, eligibleLots, forecasts, currency, warnings);
+        var procurement = BuildProcurement(request, eligibleLots, remainingByLot, forecasts, currency, warnings);
         var basketTotal = decimal.Round(basket.Sum(x => x.LineTotal), 2);
 
         return new UnifiedDecisionResult(request.Household.Budget, basketTotal,
@@ -116,13 +118,13 @@ public sealed class PazoraUnifiedDecisionEngine
     }
 
     private static IReadOnlyList<ProcurementNeedResult> BuildProcurement(UnifiedDecisionRequest request, IReadOnlyList<InventoryLotSnapshot> eligibleLots,
-        IReadOnlyList<DemandForecastResult> forecasts, string currency, ICollection<string> warnings)
+        IReadOnlyDictionary<Guid, int> remainingByLot, IReadOnlyList<DemandForecastResult> forecasts, string currency, ICollection<string> warnings)
     {
         var output = new List<ProcurementNeedResult>();
         var procurementBudget = request.ProcurementBudget ?? decimal.MaxValue;
         foreach (var forecast in forecasts)
         {
-            var stock = eligibleLots.Where(x => x.ProductId == forecast.ProductId && x.BranchId == forecast.BranchId).Sum(x => x.AvailableUnits);
+            var stock = eligibleLots.Where(x => x.ProductId == forecast.ProductId && x.BranchId == forecast.BranchId).Sum(x => remainingByLot[x.LotId]);
             var target = (int)decimal.Ceiling(forecast.EstimatedUnits);
             var shortage = Math.Max(0, target - stock);
             var remaining = shortage;
