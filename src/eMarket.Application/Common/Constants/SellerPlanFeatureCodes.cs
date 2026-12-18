@@ -39,6 +39,11 @@ public static class SellerPlanFeatureCodes
     {
         public const string Management = "Subscriptions.Management";
     }
+    public static class Procurement
+    {
+        public const string AdvancedAnalytics = "Procurement.AdvancedAnalytics";
+    }
+
     public static class Products
     {
         public const string AdvancedManagement = "Products.AdvancedManagement";
