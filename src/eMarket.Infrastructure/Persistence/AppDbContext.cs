@@ -48,6 +48,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<ProducerSupplyOffer> ProducerSupplyOffers => Set<ProducerSupplyOffer>();
     public DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders => Set<SupplierPurchaseOrder>();
+    public DbSet<B2BCommissionPolicy> B2BCommissionPolicies => Set<B2BCommissionPolicy>();
     public DbSet<BranchInventory> BranchInventories
     => Set<BranchInventory>();
     public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
