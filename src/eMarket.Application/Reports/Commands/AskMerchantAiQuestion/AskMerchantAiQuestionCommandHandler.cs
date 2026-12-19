@@ -13,6 +13,7 @@ internal sealed class AskMerchantAiQuestionCommandHandler(
     ICurrentUser currentUser,
     IBusinessAuthorization businessAuthorization,
     ISellerPlanFeatureService featureService,
+    IMerchantAiUsageQuota usageQuota,
     MerchantAiAssistant assistant)
     : IRequestHandler<AskMerchantAiQuestionCommand, Result<MerchantAiChatResponse>>
 {
@@ -69,6 +70,24 @@ internal sealed class AskMerchantAiQuestionCommandHandler(
         {
             return Result<MerchantAiChatResponse>.Failure(
                 new Error("Merchant.Report.Period.Invalid", "The reporting period is invalid."));
+        }
+
+        if (currentUser.UserId is null)
+        {
+            return Result<MerchantAiChatResponse>.Failure(
+                new Error("Merchant.AI.AuthenticationRequired", "A valid user identity is required."));
+        }
+
+        var quotaGranted = await usageQuota.TryAcquireAsync(
+            currentUser.UserId.Value.Value,
+            limit: 30,
+            window: TimeSpan.FromHours(1),
+            cancellationToken);
+
+        if (!quotaGranted)
+        {
+            return Result<MerchantAiChatResponse>.Failure(
+                new Error("Merchant.AI.UsageLimitExceeded", "The merchant AI limit is 30 requests per user per hour."));
         }
 
         try
