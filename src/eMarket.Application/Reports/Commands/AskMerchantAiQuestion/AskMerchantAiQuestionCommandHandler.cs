@@ -2,6 +2,7 @@ using eMarket.Application.AI.Merchant;
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Businesses;
 using eMarket.SharedKernel.Results;
 using MediatR;
@@ -82,10 +83,20 @@ internal sealed class AskMerchantAiQuestionCommandHandler(
 
             return Result<MerchantAiChatResponse>.Success(answer);
         }
+        catch (MerchantBranchScopeException ex)
+        {
+            return Result<MerchantAiChatResponse>.Failure(
+                new Error("Merchant.AI.InvalidBranch", ex.Message));
+        }
         catch (ArgumentException ex)
         {
             return Result<MerchantAiChatResponse>.Failure(
                 new Error("Merchant.AI.InvalidRequest", ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<MerchantAiChatResponse>.Failure(
+                new Error("Merchant.AI.AnalyticsUnavailable", ex.Message));
         }
     }
 }
