@@ -2,6 +2,7 @@ using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
 using eMarket.Application.Businesses.Branches.Commands.ActivateBranch;
 using eMarket.Application.Common.Authorization;
+using eMarket.Application.Common.Constants;
 using MediatR;
 
 namespace eMarket.Api.Endpoints.Businesses.Commands;
@@ -35,6 +36,7 @@ public static class ActivateBranchEndpoint
             .WithName("ActivateBranch")
             .WithTags("Branches")
             .RequireBusinessPermission(Permissions.Branches.Manage);
+            .RequireSellerPlanFeature(SellerPlanFeatureCodes.Branches.Management);
 
         return app;
     }
