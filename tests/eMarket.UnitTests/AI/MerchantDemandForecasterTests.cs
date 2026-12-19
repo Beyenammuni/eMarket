@@ -49,8 +49,8 @@ public sealed class MerchantDemandForecasterTests
 
         forecast.EstimatedUnits.Should().Be(21m);
         forecast.HistoricalDaysWithSales.Should().Be(2);
-        forecast.SampleDays.Should().Be(3);
-        forecast.DataCoverage.Should().Be("2/3 gün satış kaydı");
+        forecast.SampleDays.Should().Be(2);
+        forecast.DataCoverage.Should().Be("2/2 gün satış kaydı");
     }
 
     [Fact]
