@@ -71,6 +71,12 @@ public static class ApiResults
         if (string.IsNullOrWhiteSpace(code))
             return StatusCodes.Status400BadRequest;
 
+        if (string.Equals(
+            code,
+            "SellerPlan.ProFeatureRequired",
+            StringComparison.OrdinalIgnoreCase))
+            return StatusCodes.Status402PaymentRequired;
+
         if (code.Contains("NotFound", StringComparison.OrdinalIgnoreCase) ||
             code.EndsWith(".NotFound", StringComparison.OrdinalIgnoreCase))
             return StatusCodes.Status404NotFound;
@@ -103,6 +109,7 @@ public static class ApiResults
     {
         StatusCodes.Status400BadRequest => "Bad Request",
         StatusCodes.Status401Unauthorized => "Unauthorized",
+        StatusCodes.Status402PaymentRequired => "Payment Required",
         StatusCodes.Status403Forbidden => "Forbidden",
         StatusCodes.Status404NotFound => "Not Found",
         StatusCodes.Status409Conflict => "Conflict",
