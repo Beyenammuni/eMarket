@@ -1,4 +1,5 @@
 using eMarket.Api.Common;
+using eMarket.Api.Common.Authorization;
 using eMarket.Application.Catalog.Products.Queries.GetAdvancedInventory;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Constants;
