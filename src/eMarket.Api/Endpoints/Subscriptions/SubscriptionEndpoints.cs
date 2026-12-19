@@ -1,5 +1,6 @@
 using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
+using eMarket.Application.Common.Constants;
 using eMarket.Application.Subscriptions.Commands.CancelSubscription;
 using eMarket.Application.Subscriptions.Commands.CreateSubscription;
 using eMarket.Application.Subscriptions.Commands.GenerateSubscriptionOrder;
@@ -28,7 +29,8 @@ public static class SubscriptionEndpoints
     "/business/{businessId:guid}",
     GetBusinessSubscriptions)
     .RequireBusinessPermission(
-        Permissions.Subscriptions.View);
+        Permissions.Subscriptions.View)
+    .RequireSellerPlanFeature(SellerPlanFeatureCodes.Subscriptions.Management);
         return app;
     }
     static async Task<IResult> Create(CreateSubscriptionCommand command, ISender sender, CancellationToken ct) => ToResult(await sender.Send(command, ct));

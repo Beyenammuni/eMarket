@@ -9,8 +9,12 @@ public interface ISubscriptionPaymentGateway
 
 
     Task<SubscriptionCheckoutResult> GetCheckoutResultAsync(
-    string token,
-    CancellationToken cancellationToken = default);
+        string token,
+        CancellationToken cancellationToken = default);
+
+    Task<SubscriptionGatewayOperationResult> CancelAsync(
+        string subscriptionReferenceCode,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record SubscriptionPaymentGatewayRequest(
@@ -56,3 +60,5 @@ public sealed record SubscriptionCheckoutResult(
     string? CustomerReferenceCode,
     string? SubscriptionStatus,
     string? Error);
+
+public sealed record SubscriptionGatewayOperationResult(bool IsSuccess, string? Error);

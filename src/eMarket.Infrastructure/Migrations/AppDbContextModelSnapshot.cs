@@ -3070,6 +3070,16 @@ namespace eMarket.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
+            modelBuilder.Entity("eMarket.Domain.AI.MerchantAiUsageEvent", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("UserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("UserId", "CreatedAtUtc");
+                    b.ToTable("MerchantAiUsageEvents");
+                });
+
 #pragma warning restore 612, 618
         }
     }

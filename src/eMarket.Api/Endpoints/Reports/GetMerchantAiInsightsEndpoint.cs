@@ -13,13 +13,14 @@ public static class GetMerchantAiInsightsEndpoint
                 "/api/seller/ai/insights",
                 async (
                     Guid? branchId,
+                    Guid? businessId,
                     DateTime? fromUtc,
                     DateTime? toUtc,
                     ISender sender,
                     CancellationToken cancellationToken) =>
                 {
                     var result = await sender.Send(
-                        new GetMerchantAiInsightsQuery(branchId, fromUtc, toUtc),
+                        new GetMerchantAiInsightsQuery(branchId, fromUtc, toUtc, businessId),
                         cancellationToken);
 
                     return result.IsFailure

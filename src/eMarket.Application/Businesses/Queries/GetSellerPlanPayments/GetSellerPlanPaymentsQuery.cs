@@ -2,7 +2,7 @@ using MediatR;
 
 namespace eMarket.Application.Businesses.Queries.GetSellerPlanPayments;
 
-public sealed record GetSellerPlanPaymentsQuery
+public sealed record GetSellerPlanPaymentsQuery(Guid? BusinessId = null)
     : IRequest<IReadOnlyList<SellerPlanPaymentDto>>;
 
 public sealed record SellerPlanPaymentDto(

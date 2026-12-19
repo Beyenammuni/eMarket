@@ -93,36 +93,46 @@ internal sealed class CompleteSubscriptionCheckoutCommandHandler
         }
 
         var referenceResult =
-     subscription.SetIyzicoSubscriptionReference(
-         checkoutResult.SubscriptionReferenceCode);
-
-        if (referenceResult.IsFailure)
-        {
-            return referenceResult;
-        }
-
-        var paymentResult =
-            payment.MarkAsSucceeded(
-                "iyzico",
+            subscription.SetIyzicoSubscriptionReference(
                 checkoutResult.SubscriptionReferenceCode);
 
+        if (referenceResult.IsFailure)
+            return referenceResult;
+
+        var paymentResult = payment.MarkAsSucceeded(
+            "iyzico",
+            checkoutResult.SubscriptionReferenceCode);
+
         if (paymentResult.IsFailure)
-        {
             return paymentResult;
-        }
 
-        var activationResult =
-            subscription.Activate();
-
-        if (activationResult.IsFailure)
+        // A customer may cancel while the hosted checkout is still open.
+        // If the provider activates the recurring subscription before the
+        // callback arrives, immediately cancel it remotely and keep the
+        // local subscription cancelled instead of reactivating it.
+        if (subscription.Status == SubscriptionStatus.Cancelled)
         {
-            return activationResult;
+            var cancellationResult = await _paymentGateway.CancelAsync(
+                checkoutResult.SubscriptionReferenceCode,
+                cancellationToken);
+
+            if (!cancellationResult.IsSuccess)
+            {
+                return Result.Failure(new Error(
+                    "Subscription.ProviderCancellationFailed",
+                    cancellationResult.Error ??
+                    "The cancelled checkout could not be stopped at the payment provider."));
+            }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Success();
         }
 
+        var activationResult = subscription.Activate();
+        if (activationResult.IsFailure)
+            return activationResult;
 
-        await _unitOfWork.SaveChangesAsync(
-            cancellationToken);
-
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 }

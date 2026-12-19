@@ -7,5 +7,6 @@ namespace eMarket.Application.Reports.Queries.GetMerchantAiInsights;
 public sealed record GetMerchantAiInsightsQuery(
     Guid? BranchId,
     DateTime? FromUtc,
-    DateTime? ToUtc)
+    DateTime? ToUtc,
+    Guid? BusinessId = null)
     : IRequest<Result<MerchantAiInsights>>;

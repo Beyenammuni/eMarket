@@ -351,6 +351,77 @@ internal sealed class IyzicoSubscriptionGateway
                 ex.Message);
         }
     }
+    public Task<SubscriptionGatewayOperationResult> CancelAsync(
+        string subscriptionReferenceCode,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(subscriptionReferenceCode))
+        {
+            return Task.FromResult(new SubscriptionGatewayOperationResult(
+                false,
+                "The iyzico subscription reference is missing."));
+        }
+
+        var options = new Iyzipay.Options
+        {
+            ApiKey = _options.ApiKey,
+            SecretKey = _options.SecretKey,
+            BaseUrl = _options.BaseUrl
+        };
+
+        try
+        {
+            var retrieveRequest = new RetrieveSubscriptionRequest
+            {
+                SubscriptionReferenceCode = subscriptionReferenceCode
+            };
+            var retrieveResponse = Subscription.Retrieve(retrieveRequest, options);
+
+            if (!string.Equals(
+                    retrieveResponse.Status,
+                    Status.SUCCESS.ToString(),
+                    StringComparison.OrdinalIgnoreCase) ||
+                retrieveResponse.Data is null ||
+                !string.Equals(
+                    retrieveResponse.Data.ReferenceCode,
+                    subscriptionReferenceCode,
+                    StringComparison.Ordinal))
+            {
+                return Task.FromResult(new SubscriptionGatewayOperationResult(
+                    false,
+                    retrieveResponse.ErrorMessage ?? "The iyzico subscription could not be verified."));
+            }
+
+            if (string.Equals(
+                    retrieveResponse.Data.SubscriptionStatus,
+                    "CANCELED",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new SubscriptionGatewayOperationResult(true, null));
+            }
+
+            var request = new CancelSubscriptionRequest
+            {
+                ConversationId = Guid.NewGuid().ToString(),
+                SubscriptionReferenceCode = subscriptionReferenceCode
+            };
+
+            var response = Subscription.Cancel(request, options);
+            var succeeded = string.Equals(
+                response.Status,
+                Status.SUCCESS.ToString(),
+                StringComparison.OrdinalIgnoreCase);
+
+            return Task.FromResult(new SubscriptionGatewayOperationResult(
+                succeeded,
+                succeeded ? null : response.ErrorMessage ?? "iyzico subscription cancellation failed."));
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(new SubscriptionGatewayOperationResult(false, ex.Message));
+        }
+    }
+
     private static string NormalizeTurkishPhone(string phone)
     {
         var value = phone.Trim()
