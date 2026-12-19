@@ -58,6 +58,7 @@ public static class GetAdvancedInventoryEndpoint
 
                 return Results.Ok(result.Value);
             })
+            .RequireAuthorization()
             .WithName("GetAdvancedInventory")
             .WithTags("Seller Inventory");
 
