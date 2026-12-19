@@ -35,7 +35,7 @@ public static class ActivateBranchEndpoint
             })
             .WithName("ActivateBranch")
             .WithTags("Branches")
-            .RequireBusinessPermission(Permissions.Branches.Manage);
+            .RequireBusinessPermission(Permissions.Branches.Manage)
             .RequireSellerPlanFeature(SellerPlanFeatureCodes.Branches.Management);
 
         return app;
