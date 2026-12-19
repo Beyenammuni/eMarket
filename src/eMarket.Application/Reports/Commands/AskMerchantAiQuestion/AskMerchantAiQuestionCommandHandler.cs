@@ -79,7 +79,7 @@ internal sealed class AskMerchantAiQuestionCommandHandler(
         }
 
         var quotaGranted = await usageQuota.TryAcquireAsync(
-            currentUser.UserId.Value.Value,
+            currentUser.UserId.Value,
             limit: 30,
             window: TimeSpan.FromHours(1),
             cancellationToken);
