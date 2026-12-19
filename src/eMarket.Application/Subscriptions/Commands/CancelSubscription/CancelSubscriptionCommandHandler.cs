@@ -35,6 +35,14 @@ internal sealed class CancelSubscriptionCommandHandler(
         if (subscription.Status == SubscriptionStatus.Cancelled)
             return Result.Failure(SubscriptionErrors.AlreadyCancelled);
 
+        if (subscription.Status == SubscriptionStatus.Active &&
+            string.IsNullOrWhiteSpace(subscription.IyzicoSubscriptionReferenceCode))
+        {
+            return Result.Failure(new Error(
+                "Subscription.ProviderReferenceMissing",
+                "The active recurring subscription has no verified iyzico reference. Cancellation was not marked locally."));
+        }
+
         // Cancel the provider-side recurring charge before changing local state.
         // If the provider rejects the request, keep the local subscription active
         // so the customer is not shown a cancellation that did not take effect.
