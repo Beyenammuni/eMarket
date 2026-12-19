@@ -97,27 +97,6 @@ public sealed class MerchantAiAssistant(
             toUtc);
     }
 
-    private static void ValidateSalesFacts(
-        MerchantSalesSummary summary,
-        IReadOnlyList<MerchantDailySales> dailySales,
-        IReadOnlyList<MerchantTopProduct> topProducts)
-    {
-        var dailyUnits = dailySales.Sum(day => day.UnitsSold);
-        var dailyRevenue = dailySales.Sum(day => day.Revenue);
-        var dailyOrders = dailySales.Sum(day => day.OrdersCount);
-        var topProductUnits = topProducts.Sum(product => product.QuantitySold);
-
-        if (dailyUnits != summary.TotalUnitsSold ||
-            dailyRevenue != summary.TotalRevenue ||
-            dailyOrders != summary.PaidOrdersCount ||
-            topProductUnits > summary.TotalUnitsSold)
-        {
-            throw new MerchantAnalyticsDataException(
-                "Sales summary, daily sales, and top-product aggregates do not reconcile. " +
-                "Verify the selected business, branch, period, order statuses, and order items.");
-        }
-    }
-
     private async Task<MerchantAiFacts> LoadFactsAsync(
         Guid businessId,
         Guid? branchId,
@@ -136,7 +115,7 @@ public sealed class MerchantAiAssistant(
         var signals = await analyticsRepository.GetProductSignalsAsync(
             businessId, branchId, toUtc, cancellationToken);
 
-        ValidateSalesFacts(summary, dailySales, topProducts);
+        MerchantSalesFactsValidator.Validate(summary, dailySales, topProducts);
 
         var operational = MerchantOperationalInsightsBuilder.Build(signals, branchId);
 
@@ -193,7 +172,7 @@ public static class MerchantDemandForecaster
         var averageDailyUnits = (decimal)sampledUnits.Average();
 
         return new MerchantDemandForecast(
-            Method: "7-day moving average of daily units sold",
+            Method: "Son 7 takvim günündeki günlük satılan birim ortalaması",
             ForecastWindowStartUtc: toUtc,
             ForecastWindowEndUtc: toUtc.Add(ForecastWindow),
             EstimatedUnits: Math.Round(averageDailyUnits * (decimal)ForecastWindow.TotalDays, 1),
@@ -272,5 +251,30 @@ public static class MerchantOperationalInsightsBuilder
             slow,
             trends,
             false);
+    }
+}
+
+
+public static class MerchantSalesFactsValidator
+{
+    public static void Validate(
+        MerchantSalesSummary summary,
+        IReadOnlyList<MerchantDailySales> dailySales,
+        IReadOnlyList<MerchantTopProduct> topProducts)
+    {
+        var dailyUnits = dailySales.Sum(day => day.UnitsSold);
+        var dailyRevenue = dailySales.Sum(day => day.Revenue);
+        var dailyOrders = dailySales.Sum(day => day.OrdersCount);
+        var topProductUnits = topProducts.Sum(product => product.QuantitySold);
+
+        if (dailyUnits != summary.TotalUnitsSold ||
+            dailyRevenue != summary.TotalRevenue ||
+            dailyOrders != summary.PaidOrdersCount ||
+            topProductUnits > summary.TotalUnitsSold)
+        {
+            throw new MerchantAnalyticsDataException(
+                "Sales summary, daily sales, and top-product aggregates do not reconcile. " +
+                "Verify the selected business, branch, period, order statuses, and order items.");
+        }
     }
 }
