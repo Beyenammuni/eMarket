@@ -1,5 +1,6 @@
 using eMarket.Application.AI.Merchant;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Authorization;
 using eMarket.Domain.Businesses;
 using eMarket.SharedKernel.Results;
@@ -10,6 +11,7 @@ namespace eMarket.Application.Reports.Queries.GetMerchantAiInsights;
 internal sealed class GetMerchantAiInsightsHandler(
     ICurrentUser currentUser,
     IBusinessAuthorization businessAuthorization,
+    ISellerPlanFeatureService featureService,
     MerchantAiAssistant assistant)
     : IRequestHandler<GetMerchantAiInsightsQuery, Result<MerchantAiInsights>>
 {
@@ -17,14 +19,16 @@ internal sealed class GetMerchantAiInsightsHandler(
         GetMerchantAiInsightsQuery request,
         CancellationToken cancellationToken)
     {
-        if (currentUser.BusinessId is null || !currentUser.IsAuthenticated)
+        var businessId = request.BusinessId ?? currentUser.BusinessId?.Value;
+        if (businessId is null || businessId == Guid.Empty || !currentUser.IsAuthenticated)
         {
             return Result<MerchantAiInsights>.Failure(
                 new Error("Merchant.Context.Required", "A seller business context is required."));
         }
 
+        var businessKey = BusinessId.Create(businessId.Value);
         var hasPermission = await businessAuthorization.HasPermissionAsync(
-            currentUser.BusinessId,
+            businessKey,
             Permissions.Business.View,
             cancellationToken);
 
@@ -32,6 +36,16 @@ internal sealed class GetMerchantAiInsightsHandler(
         {
             return Result<MerchantAiInsights>.Failure(
                 new Error("Merchant.Access.Forbidden", "The user cannot view this business's analytics."));
+        }
+
+        var hasProFeature = await featureService.HasFeatureAsync(
+            businessId.Value,
+            SellerPlanFeatureCodes.AI.MerchantAssistant,
+            cancellationToken);
+        if (!hasProFeature)
+        {
+            return Result<MerchantAiInsights>.Failure(
+                new Error("Merchant.AI.ProFeatureRequired", "The merchant AI assistant requires an active PRO subscription."));
         }
 
         var now = DateTime.UtcNow;
@@ -51,7 +65,7 @@ internal sealed class GetMerchantAiInsightsHandler(
         MerchantAiInsights result;
         try
         {
-            result = await assistant.CreateInsightsAsync(currentUser.BusinessId.Value, request.BranchId, fromUtc, toUtc, cancellationToken);
+            result = await assistant.CreateInsightsAsync(businessId.Value, request.BranchId, fromUtc, toUtc, cancellationToken);
         }
         catch (InvalidOperationException ex)
         {
