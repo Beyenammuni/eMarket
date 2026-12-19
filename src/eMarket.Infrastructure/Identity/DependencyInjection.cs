@@ -136,6 +136,7 @@ public static class DependencyInjection
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IMerchantAnalyticsRepository, MerchantAnalyticsRepository>();
         services.AddScoped<MerchantAiAssistant>();
+        services.AddScoped<IMerchantAiUsageQuota, SqlMerchantAiUsageQuota>();
         services.AddScoped<IPromotionPricingService, PromotionPricingService>();
         services.AddScoped<
     ISellerPlanPaymentGateway,
