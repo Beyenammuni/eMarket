@@ -30,7 +30,7 @@ public static class GetBusinessBranchesEndpoint
             })
             .WithName("GetBusinessBranches")
             .WithTags("Branches")
-            .RequireBusinessPermission(Permissions.Branches.View);
+            .RequireBusinessPermission(Permissions.Branches.View)
             .RequireSellerPlanFeature(SellerPlanFeatureCodes.Branches.Management);
 
         return app;
