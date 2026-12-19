@@ -29,6 +29,7 @@ public static class BusinessEndpoints
         // Queries
         app.MapGetBusinessBranchesEndpoint();
         app.MapGetCurrentSellerPlanSubscriptionEndpoint();
+        app.MapGetSellerPlanSubscriptionHistoryEndpoint();
         app.MapGetBusinessActivityLogs();
         app.MapGetSellerPlanFeaturesEndpoint();
         app.MapGetAvailableBusinessMembers();
