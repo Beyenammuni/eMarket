@@ -69,6 +69,11 @@ public sealed class GetSellerPlanFeaturesQueryHandler(
             SellerPlanFeatureCodes.Subscriptions.Management,
             cancellationToken);
 
+        var aiMerchantAssistant = await featureService.HasFeatureAsync(
+            businessId,
+            SellerPlanFeatureCodes.AI.MerchantAssistant,
+            cancellationToken);
+
         return new SellerPlanFeaturesDto(
             Dashboard: new DashboardFeaturesDto(
                 dashboardAdvancedAnalytics,
@@ -82,6 +87,7 @@ public sealed class GetSellerPlanFeaturesQueryHandler(
             Products: new ProductsFeaturesDto(productsAdvancedManagement),
             Staff: new StaffFeaturesDto(staffAdvancedManagement),
             Branches: new BranchesFeaturesDto(branchesManagement),
-            Subscriptions: new SubscriptionsFeaturesDto(subscriptionsManagement));
+            Subscriptions: new SubscriptionsFeaturesDto(subscriptionsManagement),
+            Ai: new AiFeaturesDto(aiMerchantAssistant));
     }
 }
