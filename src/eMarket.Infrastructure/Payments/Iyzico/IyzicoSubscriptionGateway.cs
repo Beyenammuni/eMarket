@@ -351,6 +351,48 @@ internal sealed class IyzicoSubscriptionGateway
                 ex.Message);
         }
     }
+    public Task<SubscriptionGatewayOperationResult> CancelAsync(
+        string subscriptionReferenceCode,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(subscriptionReferenceCode))
+        {
+            return Task.FromResult(new SubscriptionGatewayOperationResult(
+                false,
+                "The iyzico subscription reference is missing."));
+        }
+
+        var options = new Iyzipay.Options
+        {
+            ApiKey = _options.ApiKey,
+            SecretKey = _options.SecretKey,
+            BaseUrl = _options.BaseUrl
+        };
+
+        try
+        {
+            var request = new CancelSubscriptionRequest
+            {
+                ConversationId = Guid.NewGuid().ToString(),
+                SubscriptionReferenceCode = subscriptionReferenceCode
+            };
+
+            var response = Subscription.Cancel(request, options);
+            var succeeded = string.Equals(
+                response.Status,
+                Status.SUCCESS.ToString(),
+                StringComparison.OrdinalIgnoreCase);
+
+            return Task.FromResult(new SubscriptionGatewayOperationResult(
+                succeeded,
+                succeeded ? null : response.ErrorMessage ?? "iyzico subscription cancellation failed."));
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult(new SubscriptionGatewayOperationResult(false, ex.Message));
+        }
+    }
+
     private static string NormalizeTurkishPhone(string phone)
     {
         var value = phone.Trim()
