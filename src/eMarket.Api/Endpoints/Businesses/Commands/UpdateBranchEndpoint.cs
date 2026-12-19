@@ -36,7 +36,7 @@ public static class UpdateBranchEndpoint
             })
             .WithName("UpdateBranch")
             .WithTags("Branches")
-            .RequireBusinessPermission(Permissions.Branches.Manage);
+            .RequireBusinessPermission(Permissions.Branches.Manage)
             .RequireSellerPlanFeature(SellerPlanFeatureCodes.Branches.Management);
 
         return app;
