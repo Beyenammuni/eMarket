@@ -107,6 +107,16 @@ internal sealed class AskMerchantAiQuestionCommandHandler(
             return Result<MerchantAiChatResponse>.Failure(
                 new Error("Merchant.AI.InvalidBranch", ex.Message));
         }
+        catch (MerchantCurrencyAggregationException ex)
+        {
+            return Result<MerchantAiChatResponse>.Failure(
+                new Error("Merchant.Report.CurrencyMismatch", ex.Message));
+        }
+        catch (MerchantAnalyticsDataException ex)
+        {
+            return Result<MerchantAiChatResponse>.Failure(
+                new Error("Merchant.Report.DataInconsistent", ex.Message));
+        }
         catch (ArgumentException ex)
         {
             return Result<MerchantAiChatResponse>.Failure(
