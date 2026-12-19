@@ -214,6 +214,7 @@ app.MapIyzicoSettlementReconciliationEndpoints();
 app.MapGetSellerDashboardEndpoint();
 app.MapGetAdvancedSalesReportEndpoint();
 app.MapGetMerchantAiInsightsEndpoint();
+app.MapAskMerchantAiQuestionEndpoint();
 app.MapGetMerchantSurplusOpportunitiesEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
 app.MapInventoryLotEndpoints();
