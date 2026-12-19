@@ -1,5 +1,6 @@
 using eMarket.Application.Common.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using eMarket.Domain.Businesses;
 using MediatR;
 
 namespace eMarket.Application.Businesses.Queries.GetSellerPlanPayments;
@@ -21,8 +22,16 @@ public sealed class GetSellerPlanPaymentsQueryHandler
         GetSellerPlanPaymentsQuery request,
         CancellationToken cancellationToken)
     {
+        var payments = _dbContext.SellerPlanPayments.AsNoTracking();
+
+        if (request.BusinessId is Guid businessId)
+        {
+            var businessKey = BusinessId.Create(businessId);
+            payments = payments.Where(payment => payment.BusinessId == businessKey);
+        }
+
         return await (
-            from payment in _dbContext.SellerPlanPayments.AsNoTracking()
+            from payment in payments
             join business in _dbContext.Businesses.AsNoTracking()
                 on payment.BusinessId equals business.Id
             join plan in _dbContext.SellerPlans.AsNoTracking()
