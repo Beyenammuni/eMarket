@@ -28,7 +28,6 @@ public static class GetMerchantAiInsightsEndpoint
                         : Results.Ok(result.Value);
                 })
             .RequireAuthorization()
-            .RequireRateLimiting("merchant-ai")
             .WithName("GetMerchantAiInsights")
             .WithTags("Seller AI");
 
