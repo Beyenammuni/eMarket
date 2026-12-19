@@ -34,6 +34,14 @@ public sealed class MerchantBranchScopeException(string message) : Exception(mes
 {
 }
 
+public sealed class MerchantCurrencyAggregationException(string message) : Exception(message)
+{
+}
+
+public sealed class MerchantAnalyticsDataException(string message) : Exception(message)
+{
+}
+
 public sealed record MerchantSalesSummary(
     int PaidOrdersCount,
     int TotalUnitsSold,

@@ -2,8 +2,8 @@
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Catalog.Products;
-using Microsoft.EntityFrameworkCore;
 using eMarket.Domain.Businesses;
+using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Infrastructure.Persistence.Repositories;
 
@@ -18,7 +18,6 @@ public sealed class MerchantAnalyticsRepository(
         OrderStatus.Delivered
     ];
 
-
     public async Task<MerchantSalesSummary> GetSalesSummaryAsync(
         Guid businessId,
         Guid? branchId,
@@ -31,33 +30,22 @@ public sealed class MerchantAnalyticsRepository(
         var orders = GetSalesOrders(
             businessId, branchId, fromUtc, toUtc);
 
-        var salesItems = orders.SelectMany(order => order.Items);
+        var currency = await GetSingleCurrencyAsync(
+            orders, cancellationToken);
 
-        var currencies = await salesItems
-            .Select(item => (int)item.UnitPrice.Currency)
-            .Distinct()
-            .Take(2)
-            .ToListAsync(cancellationToken);
+        var items = orders.SelectMany(order => order.Items);
 
-        if (currencies.Count > 1)
-        {
-            throw new InvalidOperationException(
-                "The report contains multiple currencies. " +
-                "Sales must not be aggregated across different currencies.");
-        }
+        var totalUnitsSold = await items.SumAsync(
+            item => (int?)item.Quantity,
+            cancellationToken) ?? 0;
 
-        var totalUnitsSold = await salesItems
-            .SumAsync(item => (int?)item.Quantity, cancellationToken) ?? 0;
+        var totalRevenue = await items.SumAsync(
+            item => (decimal?)(item.UnitPrice.Amount * item.Quantity),
+            cancellationToken) ?? 0m;
 
-        var totalRevenue = await salesItems
-            .SumAsync(
-                item => (decimal?)(item.UnitPrice.Amount * item.Quantity),
-                cancellationToken) ?? 0m;
-
-        var totalDiscount = await salesItems
-            .SumAsync(
-                item => (decimal?)(item.DiscountAmount.Amount * item.Quantity),
-                cancellationToken) ?? 0m;
+        var totalDiscount = await items.SumAsync(
+            item => (decimal?)(item.DiscountAmount.Amount * item.Quantity),
+            cancellationToken) ?? 0m;
 
         var ordersCount = await orders.CountAsync(cancellationToken);
 
@@ -66,9 +54,8 @@ public sealed class MerchantAnalyticsRepository(
             TotalUnitsSold: totalUnitsSold,
             TotalRevenue: totalRevenue,
             TotalDiscount: totalDiscount,
-            Currency: currencies.Count == 1 ? currencies[0] : 0);
+            Currency: currency ?? 0);
     }
-
 
     public async Task<IReadOnlyList<MerchantDailySales>> GetDailySalesAsync(
         Guid businessId,
@@ -82,37 +69,25 @@ public sealed class MerchantAnalyticsRepository(
         var orders = GetSalesOrders(
             businessId, branchId, fromUtc, toUtc);
 
-        var salesItems = orders.SelectMany(
-            order => order.Items,
-            (order, item) => new
-            {
-                order.CreatedAt,
-                Item = item
-            });
+        await GetSingleCurrencyAsync(orders, cancellationToken);
 
-        var currencies = await salesItems
-            .Select(x => (int)x.Item.UnitPrice.Currency)
-            .Distinct()
-            .Take(2)
-            .ToListAsync(cancellationToken);
-
-        if (currencies.Count > 1)
-        {
-            throw new InvalidOperationException(
-                "The report contains multiple currencies. " +
-                "Sales must not be aggregated across different currencies.");
-        }
-
-        var dailySales = await salesItems
-            .GroupBy(x => x.CreatedAt.Date)
+        var dailySales = await orders
+            .SelectMany(
+                order => order.Items,
+                (order, item) => new
+                {
+                    order.CreatedAt,
+                    item.Quantity,
+                    Revenue = item.UnitPrice.Amount * item.Quantity
+                })
+            .GroupBy(item => item.CreatedAt.Date)
             .Select(group => new
             {
                 Date = group.Key,
-                UnitsSold = group.Sum(x => x.Item.Quantity),
-                Revenue = group.Sum(
-                    x => x.Item.UnitPrice.Amount * x.Item.Quantity)
+                UnitsSold = group.Sum(item => item.Quantity),
+                Revenue = group.Sum(item => item.Revenue)
             })
-            .OrderBy(x => x.Date)
+            .OrderBy(item => item.Date)
             .ToListAsync(cancellationToken);
 
         var dailyOrders = await orders
@@ -123,8 +98,8 @@ public sealed class MerchantAnalyticsRepository(
                 Count = group.Count()
             })
             .ToDictionaryAsync(
-                x => x.Date,
-                x => x.Count,
+                item => item.Date,
+                item => item.Count,
                 cancellationToken);
 
         return dailySales
@@ -135,7 +110,6 @@ public sealed class MerchantAnalyticsRepository(
                 day.Revenue))
             .ToList();
     }
-
 
     public async Task<IReadOnlyList<MerchantTopProduct>> GetTopProductsAsync(
         Guid businessId,
@@ -148,29 +122,15 @@ public sealed class MerchantAnalyticsRepository(
         ValidatePeriod(fromUtc, toUtc);
 
         if (take is < 1 or > 100)
-        {
             throw new ArgumentOutOfRangeException(nameof(take));
-        }
 
         var orders = GetSalesOrders(
             businessId, branchId, fromUtc, toUtc);
 
-        var salesItems = orders.SelectMany(order => order.Items);
+        await GetSingleCurrencyAsync(orders, cancellationToken);
 
-        var currencies = await salesItems
-            .Select(item => (int)item.UnitPrice.Currency)
-            .Distinct()
-            .Take(2)
-            .ToListAsync(cancellationToken);
-
-        if (currencies.Count > 1)
-        {
-            throw new InvalidOperationException(
-                "The report contains multiple currencies. " +
-                "Sales must not be aggregated across different currencies.");
-        }
-
-        var results = await salesItems
+        var results = await orders
+            .SelectMany(order => order.Items)
             .GroupBy(item => new
             {
                 item.ProductId,
@@ -199,13 +159,14 @@ public sealed class MerchantAnalyticsRepository(
     }
 
     public async Task<IReadOnlyList<MerchantProductSignal>> GetProductSignalsAsync(
-      Guid businessId,
-      Guid? branchId,
-      DateTime asOfUtc,
-      CancellationToken cancellationToken = default)
+        Guid businessId,
+        Guid? branchId,
+        DateTime asOfUtc,
+        CancellationToken cancellationToken = default)
     {
         if (businessId == Guid.Empty || asOfUtc.Kind != DateTimeKind.Utc)
-            throw new ArgumentException("Business and UTC timestamp are required.");
+            throw new ArgumentException(
+                "Business and UTC timestamp are required.");
 
         var typedBusinessId = BusinessId.Create(businessId);
 
@@ -266,49 +227,48 @@ public sealed class MerchantAnalyticsRepository(
                 branchId,
                 start,
                 asOfUtc)
-            .SelectMany(o => o.Items.Select(i => new
+            .SelectMany(order => order.Items.Select(item => new
             {
-                i.ProductId,
-                i.Quantity,
-                o.CreatedAt
+                item.ProductId,
+                item.Quantity,
+                order.CreatedAt
             }))
             .ToListAsync(cancellationToken);
 
         var thirtyDaysAgo = asOfUtc.AddDays(-30);
 
-        return products.Select(p =>
+        return products.Select(product =>
         {
             var recent = sales
                 .Where(x =>
-                    x.ProductId == p.Id &&
+                    x.ProductId == product.Id &&
                     x.CreatedAt >= thirtyDaysAgo)
                 .Sum(x => x.Quantity);
 
             var previous = sales
                 .Where(x =>
-                    x.ProductId == p.Id &&
+                    x.ProductId == product.Id &&
                     x.CreatedAt < thirtyDaysAgo)
                 .Sum(x => x.Quantity);
 
             var stock = typedBranchId is not null
-                ? inventoryByProduct.GetValueOrDefault(p.Id.Value)
-                : p.StockQuantity;
+                ? inventoryByProduct.GetValueOrDefault(product.Id.Value)
+                : product.StockQuantity;
 
             return new MerchantProductSignal(
-                p.Id.Value,
-                p.Name.Value,
+                product.Id.Value,
+                product.Name.Value,
                 stock,
                 recent,
                 previous);
         }).ToList();
     }
 
-
     private IQueryable<Order> GetSalesOrders(
-     Guid businessId,
-     Guid? branchId,
-     DateTime fromUtc,
-     DateTime toUtc)
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc)
     {
         var typedBusinessId = BusinessId.Create(businessId);
 
@@ -331,34 +291,20 @@ public sealed class MerchantAnalyticsRepository(
         return query;
     }
 
-    private static IQueryable<SalesItemRow> GetSalesItems(
-        IQueryable<Order> orders)
-    {
-        return orders
-            .SelectMany(order => order.Items.Select(item =>
-                new SalesItemRow(
-                    order.CreatedAt,
-                    item.ProductId.Value,
-                    item.ProductName,
-                    item.Quantity,
-                    item.UnitPrice.Amount * item.Quantity,
-                    item.DiscountAmount.Amount * item.Quantity,
-                    (int)item.UnitPrice.Currency)));
-    }
-
     private static async Task<int?> GetSingleCurrencyAsync(
-        IQueryable<SalesItemRow> items,
+        IQueryable<Order> orders,
         CancellationToken cancellationToken)
     {
-        var currencies = await items
-            .Select(item => item.Currency)
+        var currencies = await orders
+            .SelectMany(order => order.Items)
+            .Select(item => (int)item.UnitPrice.Currency)
             .Distinct()
             .Take(2)
             .ToListAsync(cancellationToken);
 
         if (currencies.Count > 1)
         {
-            throw new InvalidOperationException(
+            throw new MerchantCurrencyAggregationException(
                 "The report contains multiple currencies. " +
                 "Sales must not be aggregated across different currencies.");
         }
@@ -383,13 +329,4 @@ public sealed class MerchantAnalyticsRepository(
                 "Dates must be UTC.");
         }
     }
-
-    private sealed record SalesItemRow(
-        DateTime CreatedAt,
-        Guid ProductId,
-        string ProductName,
-        int Quantity,
-        decimal Revenue,
-        decimal Discount,
-        int Currency);
 }
