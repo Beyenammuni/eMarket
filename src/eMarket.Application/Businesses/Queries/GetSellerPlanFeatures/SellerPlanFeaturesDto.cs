@@ -8,7 +8,8 @@ public sealed record SellerPlanFeaturesDto(
     ProductsFeaturesDto Products,
     StaffFeaturesDto Staff,
     BranchesFeaturesDto Branches,
-    SubscriptionsFeaturesDto Subscriptions);
+    SubscriptionsFeaturesDto Subscriptions,
+    AiFeaturesDto Ai);
 
 public sealed record DashboardFeaturesDto(
     bool AdvancedAnalytics,
@@ -30,3 +31,5 @@ public sealed record StaffFeaturesDto(bool AdvancedManagement);
 public sealed record BranchesFeaturesDto(bool Management);
 
 public sealed record SubscriptionsFeaturesDto(bool Management);
+
+public sealed record AiFeaturesDto(bool MerchantAssistant);

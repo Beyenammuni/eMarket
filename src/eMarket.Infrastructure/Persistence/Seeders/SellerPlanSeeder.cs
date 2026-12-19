@@ -21,7 +21,8 @@ public sealed class SellerPlanSeeder(IBusinessDbContext context)
         SellerPlanFeatureCodes.Staff.AdvancedManagement,
         SellerPlanFeatureCodes.Branches.Management,
         SellerPlanFeatureCodes.Subscriptions.Management,
-        SellerPlanFeatureCodes.Procurement.AdvancedAnalytics
+        SellerPlanFeatureCodes.Procurement.AdvancedAnalytics,
+        SellerPlanFeatureCodes.AI.MerchantAssistant
     ];
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
