@@ -410,11 +410,18 @@ public static class SupplierPurchaseOrderEndpoints
                 }).OrderByDescending(x => x.ReceivedSpend).Take(10).ToListAsync(ct);
 
             var supplierIds = supplierSpend.Select(x => x.SupplierBusinessId).Distinct().ToList();
-            var supplierNames = await db.Businesses.AsNoTracking()
-                .Where(x => supplierIds.Contains(x.Id.Value))
-                .Select(x => new { Id = x.Id.Value, Name = x.Name.Value })
-                .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+            var supplierNames = new Dictionary<Guid, string>();
 
+            foreach (var supplierId in supplierIds)
+            {
+                var supplier = await db.Businesses
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(
+                        x => x.Id == BusinessId.Create(supplierId), ct);
+
+                if (supplier is not null)
+                    supplierNames[supplierId] = supplier.Name.Value;
+            }
             var topSuppliers = supplierSpend.Select(x => new
             {
                 x.SupplierBusinessId,

@@ -170,9 +170,12 @@ public static class InventoryLotEndpoints
                 return Results.Forbid();
 
             var branches = db.Branches.AsNoTracking().Where(x =>
-                x.BusinessId == scopedBusinessId && x.IsActive);
+            x.BusinessId == scopedBusinessId && x.IsActive);
             if (branchId.HasValue)
-                branches = branches.Where(x => x.Id.Value == branchId.Value);
+            {
+                var scopedBranchId = BranchId.Create(branchId.Value);
+                branches = branches.Where(x => x.Id == scopedBranchId);
+            }
             var allowedBranchIds = await branches.Select(x => x.Id).ToListAsync(ct);
             if (branchId.HasValue && allowedBranchIds.Count == 0)
                 return Results.BadRequest(new { Error = "The selected branch is not active or does not belong to this business." });

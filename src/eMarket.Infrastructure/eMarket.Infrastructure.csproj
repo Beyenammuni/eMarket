@@ -1,34 +1,35 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-  <ItemGroup>
-    <PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
-    <PackageReference Include="Iyzipay" Version="2.1.80" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.2" />
+	<ItemGroup>
+		<PackageReference Include="AWSSDK.S3" Version="4.1.2.1" />
+		<PackageReference Include="Iyzipay" Version="2.1.80" />
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.2" />
 		<PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="10.0.16" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.2" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.2" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.2">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
+		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.2" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.2" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.2">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+
 		<PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
 		<PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" Version="10.0.16" />
 		<PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
-    <PackageReference Include="Resend" Version="0.24.0" />
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
-  </ItemGroup>
+		<PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
+		<PackageReference Include="Resend" Version="0.24.0" />
+		<PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\eMarket.Application\eMarket.Application.csproj" />
-    <ProjectReference Include="..\eMarket.Domain\eMarket.Domain.csproj" />
-    <ProjectReference Include="..\eMarket.SharedKernel\eMarket.SharedKernel.csproj" />
-  </ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\eMarket.Application\eMarket.Application.csproj" />
+		<ProjectReference Include="..\eMarket.Domain\eMarket.Domain.csproj" />
+		<ProjectReference Include="..\eMarket.SharedKernel\eMarket.SharedKernel.csproj" />
+	</ItemGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
 
 </Project>

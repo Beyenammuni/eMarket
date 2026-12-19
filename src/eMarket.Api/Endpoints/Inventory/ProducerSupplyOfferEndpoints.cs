@@ -84,13 +84,28 @@ public static class ProducerSupplyOfferEndpoints
             if (!await authorization.HasPermissionAsync(scopedBusinessId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
 
-            var offers = await db.ProducerSupplyOffers.AsNoTracking()
-                .Where(x => x.ProducerBusinessId == scopedBusinessId)
+            var offerEntities = await db.ProducerSupplyOffers
+       .AsNoTracking()
+       .Where(x => x.ProducerBusinessId == scopedBusinessId)
+       .ToListAsync(ct);
+
+            var offers = offerEntities
                 .OrderBy(x => x.ProductId.Value)
-                .Select(x => new { x.Id, ProductId = x.ProductId.Value, x.AvailableUnits,
-                    x.UnitPrice, x.Currency, x.LeadTimeDays, x.IsLocal, x.IsVerified,
-                    x.VerifiedAtUtc, x.CreatedAtUtc, x.UpdatedAtUtc })
-                .ToListAsync(ct);
+                .Select(x => new
+                {
+                    x.Id,
+                    ProductId = x.ProductId.Value,
+                    x.AvailableUnits,
+                    x.UnitPrice,
+                    x.Currency,
+                    x.LeadTimeDays,
+                    x.IsLocal,
+                    x.IsVerified,
+                    x.VerifiedAtUtc,
+                    x.CreatedAtUtc,
+                    x.UpdatedAtUtc
+                })
+                .ToList();
             return Results.Ok(new { BusinessId = businessId, Offers = offers });
         })
         .RequireAuthorization()

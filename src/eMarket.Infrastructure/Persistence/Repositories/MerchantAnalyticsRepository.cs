@@ -3,6 +3,7 @@ using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Catalog.Products;
 using Microsoft.EntityFrameworkCore;
+using eMarket.Domain.Businesses;
 
 namespace eMarket.Infrastructure.Persistence.Repositories;
 
@@ -141,67 +142,135 @@ public sealed class MerchantAnalyticsRepository(
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<MerchantProductSignal>> GetProductSignalsAsync(Guid businessId, Guid? branchId, DateTime asOfUtc, CancellationToken cancellationToken = default)
+
+    public async Task<IReadOnlyList<MerchantProductSignal>> GetProductSignalsAsync(
+      Guid businessId,
+      Guid? branchId,
+      DateTime asOfUtc,
+      CancellationToken cancellationToken = default)
     {
-        if (businessId == Guid.Empty || asOfUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Business and UTC timestamp are required.");
-        if (branchId.HasValue && !await context.Branches.AnyAsync(x => x.Id.Value == branchId.Value && x.BusinessId.Value == businessId && x.IsActive, cancellationToken))
-            throw new MerchantBranchScopeException("Branch does not belong to the requested business or is inactive.");
-        var products = await context.Products.AsNoTracking().Where(x => !x.IsDeleted && x.Status == ProductStatus.Active && x.BusinessId.Value == businessId)
-            .Select(x => new { x.Id, Name = x.Name.Value, x.StockQuantity }).ToListAsync(cancellationToken);
-        var inventoryByProduct = new Dictionary<Guid, int>();
-        if (branchId.HasValue)
+        if (businessId == Guid.Empty || asOfUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Business and UTC timestamp are required.");
+
+        var typedBusinessId = BusinessId.Create(businessId);
+
+        BranchId? typedBranchId = branchId.HasValue
+            ? BranchId.Create(branchId.Value)
+            : null;
+
+        if (typedBranchId is not null &&
+            !await context.Branches.AnyAsync(
+                x => x.Id == typedBranchId &&
+                     x.BusinessId == typedBusinessId &&
+                     x.IsActive,
+                cancellationToken))
         {
-            var rows = await context.BranchInventories.AsNoTracking()
-                .Where(x => x.BranchId.Value == branchId.Value)
+            throw new MerchantBranchScopeException(
+                "Branch does not belong to the requested business or is inactive.");
+        }
+
+        var products = await context.Products
+            .AsNoTracking()
+            .Where(x =>
+                !x.IsDeleted &&
+                x.Status == ProductStatus.Active &&
+                x.BusinessId == typedBusinessId)
+            .Select(x => new
+            {
+                x.Id,
+                x.Name,
+                x.StockQuantity
+            })
+            .ToListAsync(cancellationToken);
+
+        var inventoryByProduct = new Dictionary<Guid, int>();
+
+        if (typedBranchId is not null)
+        {
+            var rows = await context.BranchInventories
+                .AsNoTracking()
+                .Where(x => x.BranchId == typedBranchId)
                 .Select(x => new
                 {
-                    ProductId = x.ProductId.Value,
+                    x.ProductId,
                     AvailableQuantity = x.Quantity - x.ReservedQuantity
                 })
                 .ToListAsync(cancellationToken);
 
-            // A product may have multiple variant inventory rows in one branch.
-            // Aggregate sellable (unreserved) quantities instead of taking an arbitrary row.
             inventoryByProduct = rows
-                .GroupBy(x => x.ProductId)
+                .GroupBy(x => x.ProductId.Value)
                 .ToDictionary(
                     group => group.Key,
                     group => group.Sum(x => x.AvailableQuantity));
         }
+
         var start = asOfUtc.AddDays(-60);
-        var sales = await GetSalesOrders(businessId, branchId, start, asOfUtc)
-            .SelectMany(o => o.Items.Select(i => new { i.ProductId, i.Quantity, o.CreatedAt }))
+
+        var sales = await GetSalesOrders(
+                businessId,
+                branchId,
+                start,
+                asOfUtc)
+            .SelectMany(o => o.Items.Select(i => new
+            {
+                i.ProductId,
+                i.Quantity,
+                o.CreatedAt
+            }))
             .ToListAsync(cancellationToken);
+
+        var thirtyDaysAgo = asOfUtc.AddDays(-30);
+
         return products.Select(p =>
         {
-            var recent = sales.Where(x => x.ProductId == p.Id && x.CreatedAt >= asOfUtc.AddDays(-30)).Sum(x => x.Quantity);
-            var previous = sales.Where(x => x.ProductId == p.Id && x.CreatedAt < asOfUtc.AddDays(-30)).Sum(x => x.Quantity);
-            var stock = branchId.HasValue
+            var recent = sales
+                .Where(x =>
+                    x.ProductId == p.Id &&
+                    x.CreatedAt >= thirtyDaysAgo)
+                .Sum(x => x.Quantity);
+
+            var previous = sales
+                .Where(x =>
+                    x.ProductId == p.Id &&
+                    x.CreatedAt < thirtyDaysAgo)
+                .Sum(x => x.Quantity);
+
+            var stock = typedBranchId is not null
                 ? inventoryByProduct.GetValueOrDefault(p.Id.Value)
                 : p.StockQuantity;
-            return new MerchantProductSignal(p.Id.Value, p.Name, stock, recent, previous);
+
+            return new MerchantProductSignal(
+                p.Id.Value,
+                p.Name.Value,
+                stock,
+                recent,
+                previous);
         }).ToList();
     }
 
+
     private IQueryable<Order> GetSalesOrders(
-        Guid businessId,
-        Guid? branchId,
-        DateTime fromUtc,
-        DateTime toUtc)
+     Guid businessId,
+     Guid? branchId,
+     DateTime fromUtc,
+     DateTime toUtc)
     {
+        var typedBusinessId = BusinessId.Create(businessId);
+
         var query = context.Orders
             .AsNoTracking()
             .Where(order =>
-                order.BusinessId.Value == businessId &&
+                order.BusinessId == typedBusinessId &&
                 SalesStatuses.Contains(order.Status) &&
                 order.CreatedAt >= fromUtc &&
                 order.CreatedAt < toUtc);
 
         if (branchId.HasValue)
         {
+            var typedBranchId = BranchId.Create(branchId.Value);
+
             query = query.Where(order =>
-                order.BranchId != null &&
-                order.BranchId.Value == branchId.Value);
+                order.BranchId == typedBranchId);
         }
 
         return query;
