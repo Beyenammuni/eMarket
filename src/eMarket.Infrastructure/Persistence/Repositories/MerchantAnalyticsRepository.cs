@@ -27,31 +27,25 @@ public sealed class MerchantAnalyticsRepository(
     {
         ValidatePeriod(fromUtc, toUtc);
 
-        var orders = GetSalesOrders(
-            businessId, branchId, fromUtc, toUtc);
+        var orders = GetSalesOrders(businessId, branchId, fromUtc, toUtc);
+        var items = orders.SelectMany(order => order.Items);
 
-        var items = GetSalesItems(orders);
-
-        var currency = await GetSingleCurrencyAsync(
-            items, cancellationToken);
-
-        var summary = await items
-            .GroupBy(_ => 1)
-            .Select(group => new
-            {
-                TotalUnitsSold = group.Sum(x => x.Quantity),
-                TotalRevenue = group.Sum(x => x.Revenue),
-                TotalDiscount = group.Sum(x => x.Discount)
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-
+        var currency = await GetSingleCurrencyAsync(orders, cancellationToken);
+        var totalUnitsSold = await items.SumAsync(
+            item => (int?)item.Quantity, cancellationToken) ?? 0;
+        var totalRevenue = await items.SumAsync(
+            item => (decimal?)(item.UnitPrice.Amount * item.Quantity),
+            cancellationToken) ?? 0m;
+        var totalDiscount = await items.SumAsync(
+            item => (decimal?)(item.DiscountAmount.Amount * item.Quantity),
+            cancellationToken) ?? 0m;
         var ordersCount = await orders.CountAsync(cancellationToken);
 
         return new MerchantSalesSummary(
             PaidOrdersCount: ordersCount,
-            TotalUnitsSold: summary?.TotalUnitsSold ?? 0,
-            TotalRevenue: summary?.TotalRevenue ?? 0m,
-            TotalDiscount: summary?.TotalDiscount ?? 0m,
+            TotalUnitsSold: totalUnitsSold,
+            TotalRevenue: totalRevenue,
+            TotalDiscount: totalDiscount,
             Currency: currency ?? 0);
     }
 
@@ -64,22 +58,26 @@ public sealed class MerchantAnalyticsRepository(
     {
         ValidatePeriod(fromUtc, toUtc);
 
-        var orders = GetSalesOrders(
-            businessId, branchId, fromUtc, toUtc);
+        var orders = GetSalesOrders(businessId, branchId, fromUtc, toUtc);
+        await GetSingleCurrencyAsync(orders, cancellationToken);
 
-        var items = GetSalesItems(orders);
-
-        await GetSingleCurrencyAsync(items, cancellationToken);
-
-        var dailySales = await items
-            .GroupBy(x => x.CreatedAt.Date)
+        var dailySales = await orders
+            .SelectMany(
+                order => order.Items,
+                (order, item) => new
+                {
+                    order.CreatedAt,
+                    item.Quantity,
+                    Revenue = item.UnitPrice.Amount * item.Quantity
+                })
+            .GroupBy(item => item.CreatedAt.Date)
             .Select(group => new
             {
                 Date = group.Key,
-                UnitsSold = group.Sum(x => x.Quantity),
-                Revenue = group.Sum(x => x.Revenue)
+                UnitsSold = group.Sum(item => item.Quantity),
+                Revenue = group.Sum(item => item.Revenue)
             })
-            .OrderBy(x => x.Date)
+            .OrderBy(item => item.Date)
             .ToListAsync(cancellationToken);
 
         var dailyOrders = await orders
@@ -90,8 +88,8 @@ public sealed class MerchantAnalyticsRepository(
                 Count = group.Count()
             })
             .ToDictionaryAsync(
-                x => x.Date,
-                x => x.Count,
+                item => item.Date,
+                item => item.Count,
                 cancellationToken);
 
         return dailySales
@@ -114,32 +112,33 @@ public sealed class MerchantAnalyticsRepository(
         ValidatePeriod(fromUtc, toUtc);
 
         if (take is < 1 or > 100)
-        {
             throw new ArgumentOutOfRangeException(nameof(take));
-        }
 
-        var orders = GetSalesOrders(
-            businessId, branchId, fromUtc, toUtc);
+        var orders = GetSalesOrders(businessId, branchId, fromUtc, toUtc);
+        await GetSingleCurrencyAsync(orders, cancellationToken);
 
-        var items = GetSalesItems(orders);
-
-        await GetSingleCurrencyAsync(items, cancellationToken);
-
-        return await items
-            .GroupBy(item => new
+        var results = await orders
+            .SelectMany(order => order.Items)
+            .GroupBy(item => new { item.ProductId, item.ProductName })
+            .Select(group => new
             {
-                item.ProductId,
-                item.ProductName
+                ProductId = group.Key.ProductId,
+                ProductName = group.Key.ProductName,
+                QuantitySold = group.Sum(item => item.Quantity),
+                Revenue = group.Sum(item => item.UnitPrice.Amount * item.Quantity)
             })
-            .Select(group => new MerchantTopProduct(
-                group.Key.ProductId,
-                group.Key.ProductName,
-                group.Sum(x => x.Quantity),
-                group.Sum(x => x.Revenue)))
-            .OrderByDescending(x => x.QuantitySold)
-            .ThenByDescending(x => x.Revenue)
+            .OrderByDescending(item => item.QuantitySold)
+            .ThenByDescending(item => item.Revenue)
             .Take(take)
             .ToListAsync(cancellationToken);
+
+        return results
+            .Select(item => new MerchantTopProduct(
+                item.ProductId.Value,
+                item.ProductName,
+                item.QuantitySold,
+                item.Revenue))
+            .ToList();
     }
 
 
@@ -276,34 +275,20 @@ public sealed class MerchantAnalyticsRepository(
         return query;
     }
 
-    private static IQueryable<SalesItemRow> GetSalesItems(
-        IQueryable<Order> orders)
-    {
-        return orders
-            .SelectMany(order => order.Items.Select(item =>
-                new SalesItemRow(
-                    order.CreatedAt,
-                    item.ProductId.Value,
-                    item.ProductName,
-                    item.Quantity,
-                    item.UnitPrice.Amount * item.Quantity,
-                    item.DiscountAmount.Amount * item.Quantity,
-                    (int)item.UnitPrice.Currency)));
-    }
-
     private static async Task<int?> GetSingleCurrencyAsync(
-        IQueryable<SalesItemRow> items,
+        IQueryable<Order> orders,
         CancellationToken cancellationToken)
     {
-        var currencies = await items
-            .Select(item => item.Currency)
+        var currencies = await orders
+            .SelectMany(order => order.Items)
+            .Select(item => (int)item.UnitPrice.Currency)
             .Distinct()
             .Take(2)
             .ToListAsync(cancellationToken);
 
         if (currencies.Count > 1)
         {
-            throw new InvalidOperationException(
+            throw new MerchantCurrencyAggregationException(
                 "The report contains multiple currencies. " +
                 "Sales must not be aggregated across different currencies.");
         }
@@ -329,12 +314,4 @@ public sealed class MerchantAnalyticsRepository(
         }
     }
 
-    private sealed record SalesItemRow(
-        DateTime CreatedAt,
-        Guid ProductId,
-        string ProductName,
-        int Quantity,
-        decimal Revenue,
-        decimal Discount,
-        int Currency);
 }

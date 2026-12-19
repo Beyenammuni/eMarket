@@ -2,6 +2,7 @@ using eMarket.Application.AI.Merchant;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Authorization;
+using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Businesses;
 using eMarket.SharedKernel.Results;
 using MediatR;
@@ -86,9 +87,20 @@ internal sealed class GetMerchantAiInsightsHandler(
         {
             result = await assistant.CreateInsightsAsync(businessId.Value, request.BranchId, fromUtc, toUtc, cancellationToken);
         }
-        catch (InvalidOperationException ex)
+        catch (MerchantBranchScopeException ex)
         {
-            return Result<MerchantAiInsights>.Failure(new Error("Merchant.Report.InvalidScope", ex.Message));
+            return Result<MerchantAiInsights>.Failure(
+                new Error("Merchant.Report.InvalidScope", ex.Message));
+        }
+        catch (MerchantCurrencyAggregationException ex)
+        {
+            return Result<MerchantAiInsights>.Failure(
+                new Error("Merchant.Report.CurrencyMismatch", ex.Message));
+        }
+        catch (MerchantAnalyticsDataException ex)
+        {
+            return Result<MerchantAiInsights>.Failure(
+                new Error("Merchant.Report.DataInconsistent", ex.Message));
         }
 
         return Result<MerchantAiInsights>.Success(result);
