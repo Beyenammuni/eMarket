@@ -371,6 +371,35 @@ internal sealed class IyzicoSubscriptionGateway
 
         try
         {
+            var retrieveRequest = new RetrieveSubscriptionRequest
+            {
+                SubscriptionReferenceCode = subscriptionReferenceCode
+            };
+            var retrieveResponse = Subscription.Retrieve(retrieveRequest, options);
+
+            if (!string.Equals(
+                    retrieveResponse.Status,
+                    Status.SUCCESS.ToString(),
+                    StringComparison.OrdinalIgnoreCase) ||
+                retrieveResponse.Data is null ||
+                !string.Equals(
+                    retrieveResponse.Data.ReferenceCode,
+                    subscriptionReferenceCode,
+                    StringComparison.Ordinal))
+            {
+                return Task.FromResult(new SubscriptionGatewayOperationResult(
+                    false,
+                    retrieveResponse.ErrorMessage ?? "The iyzico subscription could not be verified."));
+            }
+
+            if (string.Equals(
+                    retrieveResponse.Data.SubscriptionStatus,
+                    "CANCELED",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult(new SubscriptionGatewayOperationResult(true, null));
+            }
+
             var request = new CancelSubscriptionRequest
             {
                 ConversationId = Guid.NewGuid().ToString(),
