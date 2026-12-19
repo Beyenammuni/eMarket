@@ -18,6 +18,7 @@ public sealed class MerchantAnalyticsRepository(
         OrderStatus.Delivered
     ];
 
+
     public async Task<MerchantSalesSummary> GetSalesSummaryAsync(
         Guid businessId,
         Guid? branchId,
@@ -30,30 +31,44 @@ public sealed class MerchantAnalyticsRepository(
         var orders = GetSalesOrders(
             businessId, branchId, fromUtc, toUtc);
 
-        var items = GetSalesItems(orders);
+        var salesItems = orders.SelectMany(order => order.Items);
 
-        var currency = await GetSingleCurrencyAsync(
-            items, cancellationToken);
+        var currencies = await salesItems
+            .Select(item => (int)item.UnitPrice.Currency)
+            .Distinct()
+            .Take(2)
+            .ToListAsync(cancellationToken);
 
-        var summary = await items
-            .GroupBy(_ => 1)
-            .Select(group => new
-            {
-                TotalUnitsSold = group.Sum(x => x.Quantity),
-                TotalRevenue = group.Sum(x => x.Revenue),
-                TotalDiscount = group.Sum(x => x.Discount)
-            })
-            .SingleOrDefaultAsync(cancellationToken);
+        if (currencies.Count > 1)
+        {
+            throw new InvalidOperationException(
+                "The report contains multiple currencies. " +
+                "Sales must not be aggregated across different currencies.");
+        }
+
+        var totalUnitsSold = await salesItems
+            .SumAsync(item => (int?)item.Quantity, cancellationToken) ?? 0;
+
+        var totalRevenue = await salesItems
+            .SumAsync(
+                item => (decimal?)(item.UnitPrice.Amount * item.Quantity),
+                cancellationToken) ?? 0m;
+
+        var totalDiscount = await salesItems
+            .SumAsync(
+                item => (decimal?)(item.DiscountAmount.Amount * item.Quantity),
+                cancellationToken) ?? 0m;
 
         var ordersCount = await orders.CountAsync(cancellationToken);
 
         return new MerchantSalesSummary(
             PaidOrdersCount: ordersCount,
-            TotalUnitsSold: summary?.TotalUnitsSold ?? 0,
-            TotalRevenue: summary?.TotalRevenue ?? 0m,
-            TotalDiscount: summary?.TotalDiscount ?? 0m,
-            Currency: currency ?? 0);
+            TotalUnitsSold: totalUnitsSold,
+            TotalRevenue: totalRevenue,
+            TotalDiscount: totalDiscount,
+            Currency: currencies.Count == 1 ? currencies[0] : 0);
     }
+
 
     public async Task<IReadOnlyList<MerchantDailySales>> GetDailySalesAsync(
         Guid businessId,
@@ -67,17 +82,35 @@ public sealed class MerchantAnalyticsRepository(
         var orders = GetSalesOrders(
             businessId, branchId, fromUtc, toUtc);
 
-        var items = GetSalesItems(orders);
+        var salesItems = orders.SelectMany(
+            order => order.Items,
+            (order, item) => new
+            {
+                order.CreatedAt,
+                Item = item
+            });
 
-        await GetSingleCurrencyAsync(items, cancellationToken);
+        var currencies = await salesItems
+            .Select(x => (int)x.Item.UnitPrice.Currency)
+            .Distinct()
+            .Take(2)
+            .ToListAsync(cancellationToken);
 
-        var dailySales = await items
+        if (currencies.Count > 1)
+        {
+            throw new InvalidOperationException(
+                "The report contains multiple currencies. " +
+                "Sales must not be aggregated across different currencies.");
+        }
+
+        var dailySales = await salesItems
             .GroupBy(x => x.CreatedAt.Date)
             .Select(group => new
             {
                 Date = group.Key,
-                UnitsSold = group.Sum(x => x.Quantity),
-                Revenue = group.Sum(x => x.Revenue)
+                UnitsSold = group.Sum(x => x.Item.Quantity),
+                Revenue = group.Sum(
+                    x => x.Item.UnitPrice.Amount * x.Item.Quantity)
             })
             .OrderBy(x => x.Date)
             .ToListAsync(cancellationToken);
@@ -103,6 +136,7 @@ public sealed class MerchantAnalyticsRepository(
             .ToList();
     }
 
+
     public async Task<IReadOnlyList<MerchantTopProduct>> GetTopProductsAsync(
         Guid businessId,
         Guid? branchId,
@@ -121,27 +155,48 @@ public sealed class MerchantAnalyticsRepository(
         var orders = GetSalesOrders(
             businessId, branchId, fromUtc, toUtc);
 
-        var items = GetSalesItems(orders);
+        var salesItems = orders.SelectMany(order => order.Items);
 
-        await GetSingleCurrencyAsync(items, cancellationToken);
+        var currencies = await salesItems
+            .Select(item => (int)item.UnitPrice.Currency)
+            .Distinct()
+            .Take(2)
+            .ToListAsync(cancellationToken);
 
-        return await items
+        if (currencies.Count > 1)
+        {
+            throw new InvalidOperationException(
+                "The report contains multiple currencies. " +
+                "Sales must not be aggregated across different currencies.");
+        }
+
+        var results = await salesItems
             .GroupBy(item => new
             {
                 item.ProductId,
                 item.ProductName
             })
-            .Select(group => new MerchantTopProduct(
-                group.Key.ProductId,
-                group.Key.ProductName,
-                group.Sum(x => x.Quantity),
-                group.Sum(x => x.Revenue)))
-            .OrderByDescending(x => x.QuantitySold)
-            .ThenByDescending(x => x.Revenue)
+            .Select(group => new
+            {
+                ProductId = group.Key.ProductId,
+                ProductName = group.Key.ProductName,
+                QuantitySold = group.Sum(item => item.Quantity),
+                Revenue = group.Sum(
+                    item => item.UnitPrice.Amount * item.Quantity)
+            })
+            .OrderByDescending(item => item.QuantitySold)
+            .ThenByDescending(item => item.Revenue)
             .Take(take)
             .ToListAsync(cancellationToken);
-    }
 
+        return results
+            .Select(item => new MerchantTopProduct(
+                item.ProductId.Value,
+                item.ProductName,
+                item.QuantitySold,
+                item.Revenue))
+            .ToList();
+    }
 
     public async Task<IReadOnlyList<MerchantProductSignal>> GetProductSignalsAsync(
       Guid businessId,
