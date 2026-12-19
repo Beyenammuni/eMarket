@@ -1,6 +1,7 @@
 using eMarket.Api.Common;
 using eMarket.Application.Catalog.Products.Queries.GetAdvancedInventory;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Common.Constants;
 using eMarket.Domain.Businesses;
 using eMarket.SharedKernel.Constants;
 using MediatR;
@@ -59,6 +60,7 @@ public static class GetAdvancedInventoryEndpoint
                 return Results.Ok(result.Value);
             })
             .RequireAuthorization()
+            .RequireSellerPlanFeature(SellerPlanFeatureCodes.Inventory.AdvancedManagement)
             .WithName("GetAdvancedInventory")
             .WithTags("Seller Inventory");
 
