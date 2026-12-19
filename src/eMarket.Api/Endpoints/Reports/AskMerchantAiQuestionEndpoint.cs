@@ -30,6 +30,7 @@ public static class AskMerchantAiQuestionEndpoint
                     : Results.Ok(result.Value);
             })
             .RequireAuthorization()
+            .RequireRateLimiting("merchant-ai")
             .RequireRateLimiting("auth")
             .WithName("AskMerchantAiQuestion")
             .WithTags("Seller AI");
