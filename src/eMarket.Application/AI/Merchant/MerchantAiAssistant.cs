@@ -110,7 +110,7 @@ public sealed class MerchantAiAssistant(
         if (dailyUnits != summary.TotalUnitsSold ||
             dailyRevenue != summary.TotalRevenue ||
             dailyOrders != summary.PaidOrdersCount ||
-            topProductUnits != summary.TotalUnitsSold)
+            topProductUnits > summary.TotalUnitsSold)
         {
             throw new MerchantAnalyticsDataException(
                 "Sales summary, daily sales, and top-product aggregates do not reconcile. " +
