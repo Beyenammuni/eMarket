@@ -2,6 +2,7 @@ using eMarket.Application.AI.Merchant;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Authorization;
+using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Businesses;
 using eMarket.SharedKernel.Results;
 using MediatR;
