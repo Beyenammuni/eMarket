@@ -44,6 +44,11 @@ public static class SellerPlanFeatureCodes
         public const string AdvancedAnalytics = "Procurement.AdvancedAnalytics";
     }
 
+    public static class AI
+    {
+        public const string MerchantAssistant = "AI.MerchantAssistant";
+    }
+
     public static class Products
     {
         public const string AdvancedManagement = "Products.AdvancedManagement";
