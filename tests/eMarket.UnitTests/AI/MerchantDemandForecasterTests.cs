@@ -25,7 +25,8 @@ public sealed class MerchantDemandForecasterTests
 
         forecast.EstimatedUnits.Should().Be(7m);
         forecast.HistoricalDaysWithSales.Should().Be(3);
-        forecast.DataCoverage.Should().Be("Limited sales history");
+        forecast.DataCoverage.Should().Be("3/7 gün satış kaydı");
+        forecast.SampleDays.Should().Be(7);
         forecast.AccuracyMeasured.Should().BeFalse();
         forecast.ForecastWindowEndUtc.Should().Be(toUtc.AddDays(7));
     }
@@ -48,6 +49,29 @@ public sealed class MerchantDemandForecasterTests
 
         forecast.EstimatedUnits.Should().Be(21m);
         forecast.HistoricalDaysWithSales.Should().Be(2);
+        forecast.SampleDays.Should().Be(3);
+        forecast.DataCoverage.Should().Be("2/3 gün satış kaydı");
+    }
+
+    [Fact]
+    public void OperationalInsights_Should_Expose_All_Active_Products_In_InventoryFacts()
+    {
+        var signals = new[]
+        {
+            new MerchantProductSignal(Guid.NewGuid(), "Tomato", 12, 0, 9),
+            new MerchantProductSignal(Guid.NewGuid(), "Milk", 0, 5, 3),
+            new MerchantProductSignal(Guid.NewGuid(), "Bread", 25, 10, 8)
+        };
+
+        var result = MerchantOperationalInsightsBuilder.Build(signals, null);
+
+        result.InventoryProducts.Should().HaveCount(3);
+        result.InventoryProducts.Should().Contain(x =>
+            x.ProductName == "Tomato" && x.AvailableUnits == 12);
+        result.InventoryProducts.Should().Contain(x =>
+            x.ProductName == "Milk" && x.AvailableUnits == 0);
+        result.InventoryProducts.Should().Contain(x =>
+            x.ProductName == "Bread" && x.AvailableUnits == 25);
     }
 
     [Fact]
