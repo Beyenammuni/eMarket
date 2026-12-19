@@ -23,6 +23,11 @@ public sealed class SqlMerchantAiUsageQuota(AppDbContext db)
         var now = DateTime.UtcNow;
         var cutoff = now.Subtract(window);
 
+        // Keep only one day of per-user request events to bound storage growth.
+        await db.Set<MerchantAiUsageEvent>()
+            .Where(x => x.UserId == userId && x.CreatedAtUtc <= now.AddDays(-1))
+            .ExecuteDeleteAsync(cancellationToken);
+
         // Serializable range locking makes this quota shared across all API instances
         // using the same SQL Server database; the composite index supports the range lock.
         await using var transaction = await db.Database.BeginTransactionAsync(
