@@ -154,11 +154,18 @@ public static class B2CPaymentRefundEndpoints
                         x.SourceId == payment.Id.Value &&
                         x.BusinessId == refundOrder.BusinessId.Value &&
                         x.Kind == PlatformRevenueEntryKind.Recognition, token);
-                var businessCommissionRate = await db.Businesses
+                var businessCommissionRateValue = await db.Businesses
                     .Where(x => x.Id == refundOrder.BusinessId)
-                    .Select(x => x.PlatformCommissionRate)
+                    .Select(x => (decimal?)x.PlatformCommissionRate)
                     .FirstOrDefaultAsync(token);
 
+                if (!businessCommissionRateValue.HasValue)
+                {
+                    reservationError = "The store associated with this refund could not be found.";
+                    return;
+                }
+
+                var businessCommissionRate = businessCommissionRateValue.Value;
                 if (originalRevenue is null && businessCommissionRate > 0m)
                 {
                     reservationError = "The original B2C revenue recognition entry is missing; reconcile the ledger before issuing a refund.";
