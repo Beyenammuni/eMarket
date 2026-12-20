@@ -285,9 +285,13 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
             var itemTotal =
                 item.Price * item.Quantity;
 
+            var merchant = item.Merchant ?? request.Merchant;
+            var itemSellerShareRate =
+                1m - merchant.PlatformCommissionRate / 100m;
+
             var sellerPrice =
                 Math.Round(
-                    itemTotal * sellerShareRate,
+                    itemTotal * itemSellerShareRate,
                     2,
                     MidpointRounding.AwayFromZero);
 
@@ -305,7 +309,7 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
                         CultureInfo.InvariantCulture),
 
                     SubMerchantKey =
-                        request.Merchant.SubMerchantKey,
+                        merchant.SubMerchantKey,
 
                     SubMerchantPrice =
                         sellerPrice.ToString(
