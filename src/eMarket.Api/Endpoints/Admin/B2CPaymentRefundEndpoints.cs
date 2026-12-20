@@ -154,16 +154,23 @@ public static class B2CPaymentRefundEndpoints
                         x.SourceId == payment.Id.Value &&
                         x.BusinessId == refundOrder.BusinessId.Value &&
                         x.Kind == PlatformRevenueEntryKind.Recognition, token);
-                if (originalRevenue is null)
+                var businessCommissionRate = await db.Businesses
+                    .Where(x => x.Id == refundOrder.BusinessId)
+                    .Select(x => x.PlatformCommissionRate)
+                    .FirstOrDefaultAsync(token);
+
+                if (originalRevenue is null && businessCommissionRate > 0m)
                 {
                     reservationError = "The original B2C revenue recognition entry is missing; reconcile the ledger before issuing a refund.";
                     return;
                 }
 
-                var priorReversals = await db.PlatformRevenueLedgerEntries
-                    .Where(x => x.OriginalEntryId == originalRevenue.Id &&
-                        x.Kind == PlatformRevenueEntryKind.Reversal)
-                    .ToListAsync(token);
+                var priorReversals = originalRevenue is null
+                    ? new List<PlatformRevenueLedgerEntry>()
+                    : await db.PlatformRevenueLedgerEntries
+                        .Where(x => x.OriginalEntryId == originalRevenue.Id &&
+                            x.Kind == PlatformRevenueEntryKind.Reversal)
+                        .ToListAsync(token);
 
                 var reversedCommission = priorReversals.Sum(x => x.PlatformRevenueAmount);
                 var pendingCommission = activeRefunds
@@ -174,12 +181,12 @@ public static class B2CPaymentRefundEndpoints
                     .Sum(x => x.PlatformCommissionReversalAmount);
                 var remainingCommission = Math.Max(
                     0m,
-                    originalRevenue.PlatformRevenueAmount -
+                    (originalRevenue?.PlatformRevenueAmount ?? 0m) -
                     reversedCommission -
                     pendingCommission);
-                var orderCommissionRate = originalRevenue.Amount <= 0m
-                    ? 0m
-                    : originalRevenue.PlatformRevenueAmount / originalRevenue.Amount * 100m;
+                var orderCommissionRate = originalRevenue is null || originalRevenue.GrossTransactionAmount <= 0m
+                    ? businessCommissionRate
+                    : originalRevenue.PlatformRevenueAmount / originalRevenue.GrossTransactionAmount * 100m;
                 var commissionReversal = Math.Min(
                     remainingCommission,
                     decimal.Round(
