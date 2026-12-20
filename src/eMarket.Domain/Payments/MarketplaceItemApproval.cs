@@ -29,6 +29,10 @@ public sealed class MarketplaceItemApproval
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
+    public DateTime? ReconciledAtUtc { get; private set; }
+    public Guid? ReconciledByUserId { get; private set; }
+    public string? ReconciliationReference { get; private set; }
+    public string? ReconciliationNote { get; private set; }
 
     public static MarketplaceItemApproval CreatePending(
         Guid paymentId,
@@ -96,6 +100,37 @@ public sealed class MarketplaceItemApproval
         Status = MarketplaceItemApprovalStatus.Unknown;
         UpdatedAtUtc = nowUtc;
         LastError = NormalizeError(error);
+    }
+
+    public void ResolveUnknownFromProviderEvidence(
+        bool providerConfirmedApproved,
+        string providerReference,
+        string note,
+        Guid administratorUserId,
+        DateTime nowUtc)
+    {
+        if (Status != MarketplaceItemApprovalStatus.Unknown)
+            throw new InvalidOperationException("Only an unknown approval can be reconciled.");
+        if (string.IsNullOrWhiteSpace(providerReference))
+            throw new ArgumentException("Provider evidence reference is required.", nameof(providerReference));
+        if (string.IsNullOrWhiteSpace(note))
+            throw new ArgumentException("A reconciliation note is required.", nameof(note));
+        if (administratorUserId == Guid.Empty)
+            throw new ArgumentException("Administrator user ID is required.", nameof(administratorUserId));
+        EnsureUtc(nowUtc);
+
+        Status = providerConfirmedApproved
+            ? MarketplaceItemApprovalStatus.Succeeded
+            : MarketplaceItemApprovalStatus.Failed;
+        UpdatedAtUtc = nowUtc;
+        CompletedAtUtc = nowUtc;
+        ReconciledAtUtc = nowUtc;
+        ReconciledByUserId = administratorUserId;
+        ReconciliationReference = providerReference.Trim()[..Math.Min(providerReference.Trim().Length, 200)];
+        ReconciliationNote = note.Trim()[..Math.Min(note.Trim().Length, 1000)];
+        LastError = providerConfirmedApproved
+            ? null
+            : "Provider evidence confirmed that the item was not approved. Automatic retry remains disabled.";
     }
 
     private void EnsureProcessing()
