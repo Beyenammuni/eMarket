@@ -13,6 +13,10 @@ public interface IOrderRepository
         OrderId id,
         CancellationToken cancellationToken = default);
 
+    Task<List<Order>> GetByCheckoutIdWithItemsAsync(
+        Guid checkoutId,
+        CancellationToken cancellationToken = default);
+
     Task<List<Order>> GetByUserIdAsync(
         UserId userId,
         CancellationToken cancellationToken = default);
