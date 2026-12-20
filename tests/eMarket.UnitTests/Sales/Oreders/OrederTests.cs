@@ -72,6 +72,37 @@ public class OrderTests
     }
 
     [Fact]
+    public void Create_Should_Preserve_Shared_CheckoutId()
+    {
+        var checkoutId = Guid.NewGuid();
+        var addressResult = DeliveryAddress.Create(
+            "John Doe",
+            "123-456-7890",
+            "123 Main St",
+            "New York",
+            "Manhattan",
+            "10001",
+            "Downtown",
+            "Main St",
+            "B1",
+            "Apt 2",
+            40.7128m,
+            -74.0060m);
+
+        var result = Order.Create(
+            UserId.New(),
+            BusinessId.New(),
+            BranchId.New(),
+            addressResult.Value!,
+            12.50m,
+            checkoutId);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.CheckoutId.Should().Be(checkoutId);
+        result.Value.ShippingFee.Should().Be(12.50m);
+    }
+
+    [Fact]
     public void Create_Should_Raise_OrderCreatedDomainEvent()
     {
         var order = CreateOrder();
