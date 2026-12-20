@@ -58,6 +58,15 @@ internal sealed class IyzicoSubMerchantService
 
         var merchant = business.MerchantDetails;
 
+        if (!TryNormalizeTurkishPhone(merchant.PhoneNumber, out var gsmNumber))
+        {
+            return new SubMerchantProvisioningResult(
+                false,
+                null,
+                null,
+                "Merchant phone number must be a valid Turkish mobile number.");
+        }
+
         var options = new Iyzipay.Options
         {
             ApiKey = _options.ApiKey,
@@ -79,7 +88,7 @@ internal sealed class IyzicoSubMerchantService
             ContactName = GetContactName(merchant.LegalName),
             ContactSurname = GetContactSurname(merchant.LegalName),
             Email = merchant.Email,
-            GsmNumber = merchant.PhoneNumber,
+            GsmNumber = gsmNumber,
             Name = merchant.LegalName,
             Iban = merchant.Iban,
 
@@ -166,6 +175,30 @@ internal sealed class IyzicoSubMerchantService
         }
     }
 
+    private static bool TryNormalizeTurkishPhone(
+        string? phone,
+        out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(phone))
+            return false;
+
+        var digits = new string(phone.Where(char.IsDigit).ToArray());
+
+        if (digits.StartsWith("0090", StringComparison.Ordinal))
+            digits = digits[4..];
+        else if (digits.StartsWith("90", StringComparison.Ordinal))
+            digits = digits[2..];
+        else if (digits.StartsWith("0", StringComparison.Ordinal))
+            digits = digits[1..];
+
+        if (digits.Length != 10 || digits[0] != '5')
+            return false;
+
+        normalized = $"+90{digits}";
+        return true;
+    }
+
     private static string MapMerchantType(
         MerchantType merchantType)
     {
@@ -233,6 +266,13 @@ internal sealed class IyzicoSubMerchantService
 
         var merchant = business.MerchantDetails;
 
+        if (!TryNormalizeTurkishPhone(merchant.PhoneNumber, out var gsmNumber))
+        {
+            return new SubMerchantProvisioningResult(
+                false, null, null,
+                "Merchant phone number must be a valid Turkish mobile number.");
+        }
+
         if (merchant.MerchantType != MerchantType.Personal)
         {
             return new SubMerchantProvisioningResult(
@@ -270,7 +310,7 @@ internal sealed class IyzicoSubMerchantService
             ContactName = GetContactName(merchant.LegalName),
             ContactSurname = GetContactSurname(merchant.LegalName),
             Email = merchant.Email,
-            GsmNumber = merchant.PhoneNumber,
+            GsmNumber = gsmNumber,
             Name = merchant.LegalName,
             Iban = merchant.Iban,
             IdentityNumber =
