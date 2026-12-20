@@ -211,6 +211,7 @@ app.MapOrderEndpoints();
 app.MapPaymentEndpoints();
 app.MapPlatformRevenueEndpoints();
 app.MapIyzicoSettlementReconciliationEndpoints();
+app.MapMarketplaceApprovalReconciliationEndpoints();
 app.MapGetSellerDashboardEndpoint();
 app.MapGetAdvancedSalesReportEndpoint();
 app.MapGetMerchantAiInsightsEndpoint();
