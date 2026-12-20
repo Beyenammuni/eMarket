@@ -35,26 +35,27 @@ public static class MarketplaceApprovalReconciliationEndpoints
                 .Select(grouping => new { Status = grouping.Key, Count = grouping.Count() })
                 .ToListAsync(ct);
 
-            var rows = await query
+            var approvals = await query
                 .OrderBy(x => x.CreatedAtUtc)
                 .Take(Math.Clamp(take ?? 100, 1, 500))
-                .Select(x => new MarketplaceApprovalListItem(
-                    x.Id,
-                    x.PaymentId.Value,
-                    x.ItemId,
-                    x.PaymentTransactionId,
-                    x.ConversationId,
-                    x.Status,
-                    x.AttemptCount,
-                    x.LastError,
-                    x.CreatedAtUtc,
-                    x.UpdatedAtUtc,
-                    x.CompletedAtUtc,
-                    x.ReconciledAtUtc,
-                    x.ReconciledByUserId,
-                    x.ReconciliationReference,
-                    x.ReconciliationNote))
                 .ToListAsync(ct);
+
+            var rows = approvals.Select(x => new MarketplaceApprovalListItem(
+                x.Id,
+                x.PaymentId.Value,
+                x.ItemId,
+                x.PaymentTransactionId,
+                x.ConversationId,
+                x.Status,
+                x.AttemptCount,
+                x.LastError,
+                x.CreatedAtUtc,
+                x.UpdatedAtUtc,
+                x.CompletedAtUtc,
+                x.ReconciledAtUtc,
+                x.ReconciledByUserId,
+                x.ReconciliationReference,
+                x.ReconciliationNote)).ToList();
 
             return Results.Ok(new
             {
