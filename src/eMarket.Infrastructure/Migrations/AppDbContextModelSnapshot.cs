@@ -340,10 +340,6 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
                     b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
-                    b.Property<DateTime?>("ReconciledAtUtc").HasColumnType("datetime2");
-                    b.Property<Guid?>("ReconciledByUserId").HasColumnType("uniqueidentifier");
-                    b.Property<string>("ReconciliationReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
-                    b.Property<string>("ReconciliationNote").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
                     b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
                     b.Property<string>("ErrorCode").HasMaxLength(100).HasColumnType("nvarchar(100)");
@@ -3077,6 +3073,10 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<int>("Status").HasColumnType("int");
                     b.Property<int>("AttemptCount").HasColumnType("int");
                     b.Property<string>("LastError").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime?>("ReconciledAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid?>("ReconciledByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("ReconciliationReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<string>("ReconciliationNote").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
                     b.Property<DateTime>("UpdatedAtUtc").IsConcurrencyToken().HasColumnType("datetime2");
                     b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
