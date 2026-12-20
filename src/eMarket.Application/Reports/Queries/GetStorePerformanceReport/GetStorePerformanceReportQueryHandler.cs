@@ -1,8 +1,8 @@
-
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -28,10 +28,12 @@ public sealed class GetStorePerformanceReportQueryHandler
         CancellationToken cancellationToken)
     {
         if (request.BusinessId == Guid.Empty || request.FromUtc >= request.ToUtc)
+        {
             return Result<StorePerformanceReportResponse>.Failure(
-    new Error(
-        "Reports.InvalidDateRange",
-        "The business ID or date range is invalid."));
+                new Error(
+                    "Reports.InvalidDateRange",
+                    "The business ID or date range is invalid."));
+        }
 
         var hasFeature = await _featureService.HasFeatureAsync(
             request.BusinessId,
@@ -39,76 +41,93 @@ public sealed class GetStorePerformanceReportQueryHandler
             cancellationToken);
 
         if (!hasFeature)
+        {
             return Result<StorePerformanceReportResponse>.Failure(
-     new Error(
-         "Reports.ProFeatureRequired",
-         "This feature requires a PRO subscription."));
-        var businessOrderIds = await _dbContext.Orders
+                new Error(
+                    "Reports.ProFeatureRequired",
+                    "This feature requires a PRO subscription."));
+        }
+
+        var businessOrders = await _dbContext.Orders
             .AsNoTracking()
-            .Where(order =>
-                order.BusinessId == BusinessId.Create(request.BusinessId))
-            .Select(order => order.Id.Value)
+            .Include(order => order.Items)
+            .Where(order => order.BusinessId == BusinessId.Create(request.BusinessId))
             .ToListAsync(cancellationToken);
 
-        if (businessOrderIds.Count == 0)
+        if (businessOrders.Count == 0)
         {
             return Result<StorePerformanceReportResponse>.Success(
                 new StorePerformanceReportResponse(0m, 0m, 0m, 0m, 0, 0));
         }
+
+        var checkoutIds = businessOrders
+            .Select(order => order.CheckoutId ?? order.Id.Value)
+            .Distinct()
+            .ToList();
+
+        var checkoutOrderReferences = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(order => checkoutIds.Contains(order.CheckoutId ?? order.Id.Value))
+            .Select(order => new
+            {
+                OrderId = order.Id.Value,
+                CheckoutId = order.CheckoutId ?? order.Id.Value
+            })
+            .ToListAsync(cancellationToken);
+
+        var primaryOrderIdsByCheckout = checkoutOrderReferences
+            .GroupBy(order => order.CheckoutId)
+            .ToDictionary(group => group.Key, group => group.Min(order => order.OrderId));
+
+        var primaryOrderIds = primaryOrderIdsByCheckout.Values.Distinct().ToList();
 
         var payments = await _dbContext.Payments
             .AsNoTracking()
             .Where(payment =>
                 payment.Status == PaymentStatus.Succeeded &&
                 payment.OrderId.HasValue &&
-                businessOrderIds.Contains(payment.OrderId.Value) &&
+                primaryOrderIds.Contains(payment.OrderId.Value) &&
                 (payment.UpdatedAt ?? payment.CreatedAt) >= request.FromUtc &&
                 (payment.UpdatedAt ?? payment.CreatedAt) < request.ToUtc)
             .Select(payment => new
             {
                 OrderId = payment.OrderId!.Value,
-                TotalSales = payment.Amount.Amount,
-                Commission = payment.PlatformCommissionAmount.Amount,
-                SellerNet = payment.SellerAmount.Amount
+                Amount = payment.Amount.Amount,
+                Commission = payment.PlatformCommissionAmount.Amount
             })
             .ToListAsync(cancellationToken);
 
-        var paidOrdersCount = payments
-            .Select(payment => payment.OrderId)
-            .Distinct()
-            .Count();
+        var paymentsByPrimaryOrder = payments.ToDictionary(payment => payment.OrderId);
+        var paidOrders = new List<(Order Order, Guid PaymentOrderId, decimal Commission)>();
 
-        var totalSales = payments.Sum(payment => payment.TotalSales);
-
-        var paidOrderIds = payments
-       .Select(payment => payment.OrderId)
-       .Distinct()
-       .ToList();
-        var totalProductsSold = 0;
-
-        if (paidOrderIds.Count > 0)
+        foreach (var order in businessOrders)
         {
-            var businessOrders = await _dbContext.Orders
-                .AsNoTracking()
-                .Where(order =>
-                    order.BusinessId == BusinessId.Create(request.BusinessId))
-                .Select(order => new
-                {
-                    OrderId = order.Id.Value,
-                    Items = order.Items
-                })
-                .ToListAsync(cancellationToken);
+            var checkoutId = order.CheckoutId ?? order.Id.Value;
+            if (!primaryOrderIdsByCheckout.TryGetValue(checkoutId, out var primaryOrderId) ||
+                !paymentsByPrimaryOrder.TryGetValue(primaryOrderId, out var payment))
+            {
+                continue;
+            }
 
-            totalProductsSold = businessOrders
-                .Where(order => paidOrderIds.Contains(order.OrderId))
-                .SelectMany(order => order.Items)
-                .Sum(item => item.Quantity);
+            var commission = payment.Amount <= 0
+                ? 0m
+                : decimal.Round(
+                    payment.Commission * order.TotalAmount / payment.Amount,
+                    2,
+                    MidpointRounding.AwayFromZero);
+
+            paidOrders.Add((order, primaryOrderId, commission));
         }
+
+        var totalSales = paidOrders.Sum(x => x.Order.TotalAmount);
+        var totalCommission = paidOrders.Sum(x => x.Commission);
+        var paidOrdersCount = paidOrders.Select(x => x.Order.Id.Value).Distinct().Count();
+        var totalProductsSold = paidOrders.Sum(x => x.Order.Items.Sum(item => item.Quantity));
 
         var response = new StorePerformanceReportResponse(
             totalSales,
-            payments.Sum(payment => payment.Commission),
-            payments.Sum(payment => payment.SellerNet),
+            totalCommission,
+            totalSales - totalCommission,
             paidOrdersCount == 0 ? 0m : totalSales / paidOrdersCount,
             paidOrdersCount,
             totalProductsSold);
