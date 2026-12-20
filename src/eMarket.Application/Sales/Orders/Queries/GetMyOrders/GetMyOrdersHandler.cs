@@ -32,8 +32,9 @@ internal sealed class GetMyOrdersHandler
             .Select(group =>
             {
                 var checkoutOrders = group
-                    .OrderBy(order => order.CreatedAt)
+                    .OrderBy(order => order.Id.Value)
                     .ToList();
+                var createdAt = checkoutOrders.Min(order => order.CreatedAt);
 
                 var status = checkoutOrders.Any(x => x.Status.ToString() == "PendingPayment")
                     ? "PendingPayment"
@@ -52,7 +53,7 @@ internal sealed class GetMyOrdersHandler
                 return new GetMyOrdersResponse(
                     checkoutOrders[0].Id.Value,
                     status,
-                    checkoutOrders[0].CreatedAt,
+                    createdAt,
                     checkoutOrders.Sum(x => x.TotalAmount),
                     checkoutOrders.Sum(x => x.Items.Sum(item => item.Quantity)),
                     group.Key,
