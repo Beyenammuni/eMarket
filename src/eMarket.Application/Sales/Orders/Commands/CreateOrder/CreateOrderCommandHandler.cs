@@ -385,7 +385,9 @@ internal sealed class CreateOrderCommandHandler
                 new Error("Order.CheckoutIncomplete", "Not all store orders were created."));
         }
 
-        var primaryOrder = createdOrders[0];
+        var primaryOrder = createdOrders
+            .OrderBy(order => order.Id.Value)
+            .First();
         var subOrders = createdOrders
             .Select(order => new CreateOrderSubOrderResponse(
                 order.Id.Value,
