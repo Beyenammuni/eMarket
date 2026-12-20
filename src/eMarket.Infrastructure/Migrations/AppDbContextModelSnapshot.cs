@@ -150,6 +150,9 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CheckoutId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1650,6 +1653,8 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("BranchId");
 
                     b.HasIndex("BusinessId");
+
+                    b.HasIndex("CheckoutId");
 
                     b.HasIndex("Status");
 
