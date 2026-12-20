@@ -52,7 +52,7 @@ public sealed class OrderRepository : IOrderRepository
         return await _context.Orders
             .Include(x => x.Items)
             .Where(x => x.CheckoutId == checkoutId)
-            .OrderBy(x => x.CreatedAt)
+            .OrderBy(x => x.Id)
             .ToListAsync(cancellationToken);
     }
 
