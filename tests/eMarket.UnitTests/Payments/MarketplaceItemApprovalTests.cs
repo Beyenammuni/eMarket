@@ -73,6 +73,44 @@ public sealed class MarketplaceItemApprovalTests
     }
 
     [Fact]
+    public void ResolveUnknownFromProviderEvidence_RecordsAuditedTerminalOutcome()
+    {
+        var approval = Create();
+        approval.TryStart(Now.AddSeconds(1));
+        approval.MarkUnknown("Provider timeout.", Now.AddSeconds(2));
+
+        approval.ResolveUnknownFromProviderEvidence(
+            providerConfirmedApproved: true,
+            providerReference: "iyzico-dashboard-case-123",
+            note: "Verified as approved in iyzico Marketplace transaction details.",
+            administratorUserId: Guid.NewGuid(),
+            nowUtc: Now.AddMinutes(1));
+
+        Assert.Equal(MarketplaceItemApprovalStatus.Succeeded, approval.Status);
+        Assert.Equal("iyzico-dashboard-case-123", approval.ReconciliationReference);
+        Assert.NotNull(approval.ReconciledByUserId);
+        Assert.Equal(Now.AddMinutes(1), approval.ReconciledAtUtc);
+        Assert.False(approval.TryStart(Now.AddMinutes(2)));
+    }
+
+    [Fact]
+    public void ResolveUnknownFromProviderEvidence_RejectsNonUnknownAndMissingEvidence()
+    {
+        var pending = Create();
+        Assert.Throws<InvalidOperationException>(() =>
+            pending.ResolveUnknownFromProviderEvidence(
+                true, "provider-ref", "verified", Guid.NewGuid(), Now.AddMinutes(1)));
+
+        var unknown = Create();
+        unknown.TryStart(Now.AddSeconds(1));
+        unknown.MarkUnknown("Timeout.", Now.AddSeconds(2));
+
+        Assert.Throws<ArgumentException>(() =>
+            unknown.ResolveUnknownFromProviderEvidence(
+                true, " ", "verified", Guid.NewGuid(), Now.AddMinutes(1)));
+    }
+
+    [Fact]
     public void CreatePending_RejectsMissingProviderTransactionId()
     {
         Assert.Throws<ArgumentException>(() =>
