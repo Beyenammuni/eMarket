@@ -6,7 +6,6 @@ using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Procurement;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Revenue;
-using eMarket.Domain.Payments;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.Common.Interfaces;
