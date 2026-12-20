@@ -78,22 +78,13 @@ public sealed class IyzicoMarketplaceApprovalWorker : BackgroundService
             var record = await db.MarketplaceItemApprovals
                 .SingleAsync(x => x.Id == id, cancellationToken);
 
+            MarketplaceApprovalResult result;
             try
             {
-                var result = await gateway.ApproveItemAsync(
+                result = await gateway.ApproveItemAsync(
                     record.PaymentTransactionId,
                     record.ConversationId,
                     cancellationToken);
-
-                var now = DateTime.UtcNow;
-                if (result.IsSuccess)
-                    record.MarkSucceeded(now);
-                else if (result.IsUnknown)
-                    record.MarkUnknown(result.Error, now);
-                else
-                    record.MarkFailed(result.Error, now);
-
-                await db.SaveChangesAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -108,7 +99,20 @@ public sealed class IyzicoMarketplaceApprovalWorker : BackgroundService
                     record.Id);
                 record.MarkUnknown("WorkerException: provider outcome requires reconciliation.", DateTime.UtcNow);
                 await db.SaveChangesAsync(cancellationToken);
+                continue;
             }
+
+            var completedAt = DateTime.UtcNow;
+            if (result.IsSuccess)
+                record.MarkSucceeded(completedAt);
+            else if (result.IsUnknown)
+                record.MarkUnknown(result.Error, completedAt);
+            else
+                record.MarkFailed(result.Error, completedAt);
+
+            // If persistence fails after the provider call, the database remains
+            // Processing and therefore cannot trigger an unsafe automatic replay.
+            await db.SaveChangesAsync(cancellationToken);
         }
     }
 }
