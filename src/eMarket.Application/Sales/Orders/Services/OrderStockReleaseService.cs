@@ -132,7 +132,7 @@ public sealed class OrderStockReleaseService
     private sealed class StockReleaseException : Exception
     {
         public StockReleaseException(Error error)
-            : base(error.Message)
+            : base(error.Description)
         {
             Error = error;
         }
