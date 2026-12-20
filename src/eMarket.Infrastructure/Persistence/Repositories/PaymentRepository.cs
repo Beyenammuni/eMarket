@@ -38,10 +38,33 @@ public sealed class PaymentRepository
         Guid orderId,
         CancellationToken cancellationToken = default)
     {
+        var order = await _context.Orders
+            .AsNoTracking()
+            .Where(x => x.Id.Value == orderId)
+            .Select(x => new { x.Id, x.CheckoutId })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (order is null)
+            return null;
+
+        if (!order.CheckoutId.HasValue)
+        {
+            return await _context.Payments
+                .FirstOrDefaultAsync(x => x.OrderId == orderId, cancellationToken);
+        }
+
+        var primaryOrderId = await _context.Orders
+            .AsNoTracking()
+            .Where(x => x.CheckoutId == order.CheckoutId)
+            .OrderBy(x => x.Id)
+            .Select(x => x.Id.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (primaryOrderId == Guid.Empty)
+            return null;
+
         return await _context.Payments
-            .FirstOrDefaultAsync(
-                x => x.OrderId == orderId,
-                cancellationToken);
+            .FirstOrDefaultAsync(x => x.OrderId == primaryOrderId, cancellationToken);
     }
 
     public async Task<Payment?> GetBySubscriptionIdAsync(
