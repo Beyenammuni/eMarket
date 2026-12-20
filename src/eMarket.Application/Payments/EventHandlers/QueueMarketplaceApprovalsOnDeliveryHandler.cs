@@ -6,7 +6,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
-namespace eMarket.Application.Payments.EventHandlers;
+namespace eMarket.Application.Sales.Payments.EventHandlers;
 
 /// <summary>
 /// Queues one durable approval record per paid iyzico basket item only after
