@@ -27,6 +27,7 @@ public sealed class MarketplaceItemApprovalConfiguration
         builder.Property(x => x.AttemptCount).IsRequired();
         builder.Property(x => x.LastError).HasMaxLength(500);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
+        builder.Property(x => x.UpdatedAtUtc).IsRequired().IsConcurrencyToken();
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
 
         builder.HasOne<Payment>()
@@ -38,5 +39,9 @@ public sealed class MarketplaceItemApprovalConfiguration
         builder.HasIndex(x => x.PaymentTransactionId).IsUnique();
         builder.HasIndex(x => new { x.Status, x.CreatedAtUtc });
         builder.Property(x => x.CompletedAtUtc);
+        builder.Property(x => x.ReconciledAtUtc);
+        builder.Property(x => x.ReconciledByUserId);
+        builder.Property(x => x.ReconciliationReference).HasMaxLength(200);
+        builder.Property(x => x.ReconciliationNote).HasMaxLength(1000);
     }
 }
