@@ -34,6 +34,6 @@ public sealed class MarketplaceItemApprovalConfiguration
         // The provider transaction ID is the cross-request idempotency boundary.
         builder.HasIndex(x => x.PaymentTransactionId).IsUnique();
         builder.HasIndex(x => new { x.Status, x.CreatedAtUtc });
-        builder.Ignore(x => x.CompletedAtUtc == null);
+        builder.Property(x => x.CompletedAtUtc);
     }
 }
