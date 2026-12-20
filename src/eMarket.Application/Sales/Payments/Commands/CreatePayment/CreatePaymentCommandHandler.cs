@@ -143,17 +143,37 @@ internal sealed class CreatePaymentCommandHandler
         if (totalAmount <= 0)
             return Result<CreatePaymentResponse>.Failure(PaymentErrors.InvalidAmount);
 
-        // Payment keeps a single effective commission rate for legacy reporting.
-        // The exact commission is also calculated per store below and sent to
-        // iyzico on each basket item using that store's own sub-merchant key.
-        var totalCommission = orders.Sum(order =>
-            order.TotalAmount *
-            businesses[order.BusinessId.Value].PlatformCommissionRate / 100m);
+        // Match iyzico's per-basket-item rounding exactly. Marketplace
+        // SubMerchantPrice is rounded for every product line and shipping line,
+        // so the aggregate platform commission must be the sum of those same
+        // line-level differences (not a rounded percentage of each whole order).
+        var totalCommission = 0m;
+        foreach (var order in orders)
+        {
+            var commissionRate = businesses[order.BusinessId.Value].PlatformCommissionRate;
+            foreach (var item in order.Items)
+            {
+                var itemGross = item.UnitPrice.Amount * item.Quantity;
+                var sellerPrice = decimal.Round(
+                    itemGross * (1m - commissionRate / 100m),
+                    2,
+                    MidpointRounding.AwayFromZero);
+                totalCommission += itemGross - sellerPrice;
+            }
 
-        var effectiveCommissionRate = decimal.Round(
-            totalCommission / totalAmount * 100m,
-            2,
-            MidpointRounding.AwayFromZero);
+            if (order.ShippingFee > 0m)
+            {
+                var sellerShipping = decimal.Round(
+                    order.ShippingFee * (1m - commissionRate / 100m),
+                    2,
+                    MidpointRounding.AwayFromZero);
+                totalCommission += order.ShippingFee - sellerShipping;
+            }
+        }
+
+        // Keep the aggregate Payment commission compatible with the existing
+        // Payment model while preserving the exact cents iyzico allocates.
+        var effectiveCommissionRate = totalCommission / totalAmount * 100m;
 
         var paymentResult = Payment.Create(
             primaryOrder.Id.Value,
