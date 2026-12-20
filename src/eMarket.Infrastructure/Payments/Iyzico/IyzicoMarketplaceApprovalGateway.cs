@@ -79,50 +79,65 @@ internal sealed class IyzicoMarketplaceApprovalGateway
 
         try
         {
-            var response = approve
-                ? await Approval.Create(request, options)
-                : await Disapproval.Create(request, options);
+            string? responseStatus;
+            string? responseTransactionId;
+            string? responseError;
 
-            if (response is null)
+            if (approve)
+            {
+                var response = await Approval.Create(request, options);
+                responseStatus = response?.Status;
+                responseTransactionId = response?.PaymentTransactionId;
+                responseError = response?.ErrorMessage;
+            }
+            else
+            {
+                var response = await Disapproval.Create(request, options);
+                responseStatus = response?.Status;
+                responseTransactionId = response?.PaymentTransactionId;
+                responseError = response?.ErrorMessage;
+            }
+
+            if (string.IsNullOrWhiteSpace(responseStatus))
             {
                 return new MarketplaceApprovalResult(
                     false,
                     true,
-                    null,
+                    responseTransactionId,
                     "iyzico returned an empty item approval response. Reconcile before retrying.");
             }
 
             if (!string.Equals(
-                    response.Status,
+                    responseStatus,
                     Status.SUCCESS.ToString(),
                     StringComparison.OrdinalIgnoreCase))
             {
                 return new MarketplaceApprovalResult(
                     false,
                     false,
-                    response.PaymentTransactionId,
-                    response.ErrorMessage ??
+                    responseTransactionId,
+                    responseError ??
                         (approve
                             ? "iyzico did not confirm item approval."
                             : "iyzico did not confirm item disapproval."));
             }
 
             if (!string.Equals(
-                    response.PaymentTransactionId,
+                    responseTransactionId,
                     paymentTransactionId,
                     StringComparison.Ordinal))
             {
                 return new MarketplaceApprovalResult(
                     false,
                     true,
-                    response.PaymentTransactionId,
+                    responseTransactionId,
                     "iyzico returned a different payment transaction ID. Reconcile before retrying.");
             }
 
             return new MarketplaceApprovalResult(
                 true,
                 false,
-                response.PaymentTransactionId,
+                responseTransactionId,
                 null);
         }
         catch (Exception ex)
