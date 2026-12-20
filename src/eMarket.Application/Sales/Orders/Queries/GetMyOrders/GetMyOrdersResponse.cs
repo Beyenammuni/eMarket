@@ -5,4 +5,6 @@ public sealed record GetMyOrdersResponse(
     string Status,
     DateTime CreatedAt,
     decimal TotalAmount,
-    int TotalItems);
+    int TotalItems,
+    Guid CheckoutId,
+    int StoreCount);
