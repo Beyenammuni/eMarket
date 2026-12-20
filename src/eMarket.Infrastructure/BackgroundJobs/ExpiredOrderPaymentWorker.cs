@@ -146,7 +146,7 @@ public sealed class ExpiredOrderPaymentWorker : BackgroundService
     ||
     !string.Equals(
         checkout.BasketId,
-        order.Id.Value.ToString(),
+        (order.CheckoutId ?? order.Id.Value).ToString(),
         StringComparison.OrdinalIgnoreCase)
 )
                 {

@@ -66,6 +66,7 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
             Currency = request.Currency,
 
             BasketId = (
+                request.CheckoutId ??
                 request.OrderId ??
                 request.SubscriptionId ??
                 request.PurchaseOrderId ??
@@ -269,12 +270,6 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
     private static List<BasketItem> CreateBasketItems(
         PaymentGatewayRequest request)
     {
-        var commissionRate =
-            request.Merchant.PlatformCommissionRate;
-
-        var sellerShareRate =
-            1m - commissionRate / 100m;
-
         var sourceItems = request.Items.ToList();
 
         var items = new List<BasketItem>(
@@ -285,9 +280,13 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
             var itemTotal =
                 item.Price * item.Quantity;
 
+            var merchant = item.Merchant ?? request.Merchant;
+            var itemSellerShareRate =
+                1m - merchant.PlatformCommissionRate / 100m;
+
             var sellerPrice =
                 Math.Round(
-                    itemTotal * sellerShareRate,
+                    itemTotal * itemSellerShareRate,
                     2,
                     MidpointRounding.AwayFromZero);
 
@@ -305,7 +304,7 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
                         CultureInfo.InvariantCulture),
 
                     SubMerchantKey =
-                        request.Merchant.SubMerchantKey,
+                        merchant.SubMerchantKey,
 
                     SubMerchantPrice =
                         sellerPrice.ToString(

@@ -29,30 +29,39 @@ internal sealed class GetOrderPaymentStatusQueryHandler
         CancellationToken cancellationToken)
     {
         if (_currentUser.UserId is null)
-            return Result<OrderPaymentStatusResponse>.Failure(
-          PaymentErrors.NotFound);
-
+            return Result<OrderPaymentStatusResponse>.Failure(PaymentErrors.NotFound);
 
         var order = await _orderRepository.GetByIdAsync(
             OrderId.Create(request.OrderId),
             cancellationToken);
 
         if (order is null || order.UserId != _currentUser.UserId)
-            return Result<OrderPaymentStatusResponse>.Failure(
-      PaymentErrors.NotFound);
+            return Result<OrderPaymentStatusResponse>.Failure(PaymentErrors.NotFound);
 
+        var checkoutOrders = order.CheckoutId.HasValue
+            ? await _orderRepository.GetByCheckoutIdWithItemsAsync(
+                order.CheckoutId.Value,
+                cancellationToken)
+            : new List<Order> { order };
 
+        if (checkoutOrders.Count == 0 ||
+            checkoutOrders.Any(x => x.UserId != _currentUser.UserId))
+        {
+            return Result<OrderPaymentStatusResponse>.Failure(PaymentErrors.NotFound);
+        }
+
+        var primaryOrder = checkoutOrders[0];
         var payment = await _paymentRepository.GetByOrderIdAsync(
-            request.OrderId,
+            primaryOrder.Id.Value,
             cancellationToken);
 
         if (payment is null)
-            return Result<OrderPaymentStatusResponse>.Failure(
-      PaymentErrors.NotFound);
+            return Result<OrderPaymentStatusResponse>.Failure(PaymentErrors.NotFound);
 
-        return Result<OrderPaymentStatusResponse>.Success(new OrderPaymentStatusResponse(
-            request.OrderId,
-            payment.Status.ToString(),
-            order.Status.ToString()));
+        return Result<OrderPaymentStatusResponse>.Success(
+            new OrderPaymentStatusResponse(
+                request.OrderId,
+                payment.Status.ToString(),
+                order.Status.ToString()));
     }
 }

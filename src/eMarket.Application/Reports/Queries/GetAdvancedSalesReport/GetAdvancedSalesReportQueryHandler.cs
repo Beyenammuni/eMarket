@@ -1,8 +1,9 @@
-
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Revenue;
+using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Results;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -10,9 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace eMarket.Application.Reports.Queries.GetAdvancedSalesReport;
 
 internal sealed class GetAdvancedSalesReportQueryHandler
-    : IRequestHandler<
-        GetAdvancedSalesReportQuery,
-        Result<AdvancedSalesReportResponse>>
+    : IRequestHandler<GetAdvancedSalesReportQuery, Result<AdvancedSalesReportResponse>>
 {
     private readonly IReportsDbContext _dbContext;
     private readonly ISellerPlanFeatureService _featureService;
@@ -32,17 +31,13 @@ internal sealed class GetAdvancedSalesReportQueryHandler
         if (request.BusinessId == Guid.Empty)
         {
             return Result<AdvancedSalesReportResponse>.Failure(
-                new Error(
-                    "Reports.InvalidBusinessId",
-                    "Business ID is required."));
+                new Error("Reports.InvalidBusinessId", "Business ID is required."));
         }
 
         if (request.FromUtc >= request.ToUtc)
         {
             return Result<AdvancedSalesReportResponse>.Failure(
-                new Error(
-                    "Reports.InvalidDateRange",
-                    "The start date must be earlier than the end date."));
+                new Error("Reports.InvalidDateRange", "The start date must be earlier than the end date."));
         }
 
         var hasFeature = await _featureService.HasFeatureAsync(
@@ -58,15 +53,13 @@ internal sealed class GetAdvancedSalesReportQueryHandler
                     "Advanced sales reports require an active PRO subscription."));
         }
 
-
-        var businessOrderIds = await _dbContext.Orders
+        var businessOrders = await _dbContext.Orders
             .AsNoTracking()
-            .Where(order =>
-                order.BusinessId == BusinessId.Create(request.BusinessId))
-            .Select(order => order.Id.Value)
+            .Include(order => order.Items)
+            .Where(order => order.BusinessId == BusinessId.Create(request.BusinessId))
             .ToListAsync(cancellationToken);
 
-        if (businessOrderIds.Count == 0)
+        if (businessOrders.Count == 0)
         {
             return Result<AdvancedSalesReportResponse>.Success(
                 new AdvancedSalesReportResponse(
@@ -74,44 +67,103 @@ internal sealed class GetAdvancedSalesReportQueryHandler
                     Array.Empty<DailySalesReportItem>()));
         }
 
+        var checkoutIds = businessOrders
+            .Select(order => order.CheckoutId ?? order.Id.Value)
+            .Distinct()
+            .ToList();
+
+        var checkoutOrderReferences = await _dbContext.Orders
+            .AsNoTracking()
+            .Where(order => checkoutIds.Contains(order.CheckoutId ?? order.Id.Value))
+            .Select(order => new
+            {
+                OrderId = order.Id.Value,
+                CheckoutId = order.CheckoutId ?? order.Id.Value
+            })
+            .ToListAsync(cancellationToken);
+
+        var primaryOrderIdsByCheckout = checkoutOrderReferences
+            .GroupBy(order => order.CheckoutId)
+            .ToDictionary(group => group.Key, group => group.Min(order => order.OrderId));
+
+        var primaryOrderIds = primaryOrderIdsByCheckout.Values.Distinct().ToList();
+
         var payments = await _dbContext.Payments
             .AsNoTracking()
             .Where(payment =>
                 payment.Status == PaymentStatus.Succeeded &&
                 payment.OrderId.HasValue &&
-                businessOrderIds.Contains(payment.OrderId.Value) &&
+                primaryOrderIds.Contains(payment.OrderId.Value) &&
                 (payment.UpdatedAt ?? payment.CreatedAt) >= request.FromUtc &&
                 (payment.UpdatedAt ?? payment.CreatedAt) < request.ToUtc)
             .Select(payment => new
             {
+                PaymentId = payment.Id.Value,
                 OrderId = payment.OrderId!.Value,
                 SalesDate = (payment.UpdatedAt ?? payment.CreatedAt).Date,
-                TotalSales = payment.Amount.Amount,
-                Commission = payment.PlatformCommissionAmount.Amount,
-                SellerNet = payment.SellerAmount.Amount
+                Amount = payment.Amount.Amount,
+                Commission = payment.PlatformCommissionAmount.Amount
             })
             .ToListAsync(cancellationToken);
 
-        var sales = payments;
+        var paymentIds = payments.Select(payment => payment.PaymentId).ToList();
+        var storeCommissionByPayment = await _dbContext.PlatformRevenueLedgerEntries
+            .AsNoTracking()
+            .Where(entry =>
+                entry.SourceType == "Payment" &&
+                entry.Kind == PlatformRevenueEntryKind.Recognition &&
+                entry.BusinessId == request.BusinessId &&
+                paymentIds.Contains(entry.SourceId))
+            .ToDictionaryAsync(entry => entry.SourceId, entry => entry.PlatformRevenueAmount, cancellationToken);
 
+        var checkoutOrderCounts = checkoutOrderReferences
+            .GroupBy(order => order.CheckoutId)
+            .ToDictionary(group => group.Key, group => group.Count());
 
-        var dailySales = sales
-            .GroupBy(x => x.SalesDate)
-            .OrderBy(x => x.Key)
+        var paymentsByPrimaryOrder = payments.ToDictionary(payment => payment.OrderId);
+        var paidOrders = new List<(Order Order, DateTime SalesDate, Guid PaymentOrderId, decimal Commission)>();
+
+        foreach (var order in businessOrders)
+        {
+            var checkoutId = order.CheckoutId ?? order.Id.Value;
+            if (!primaryOrderIdsByCheckout.TryGetValue(checkoutId, out var primaryOrderId) ||
+                !paymentsByPrimaryOrder.TryGetValue(primaryOrderId, out var payment))
+            {
+                continue;
+            }
+
+            var commission = storeCommissionByPayment.TryGetValue(
+                payment.PaymentId,
+                out var storeCommission)
+                ? storeCommission
+                : checkoutOrderCounts.GetValueOrDefault(checkoutId) == 1
+                    ? payment.Commission
+                    : 0m;
+
+            paidOrders.Add((order, payment.SalesDate, primaryOrderId, commission));
+        }
+
+        var dailySales = paidOrders
+            .GroupBy(order => order.SalesDate.Date)
+            .OrderBy(group => group.Key)
             .Select(group => new DailySalesReportItem(
                 group.Key,
-                group.Sum(x => x.TotalSales),
+                group.Sum(x => x.Order.TotalAmount),
                 group.Sum(x => x.Commission),
-                group.Sum(x => x.SellerNet),
-                group.Select(x => x.OrderId).Distinct().Count()))
+                group.Sum(x => x.Order.TotalAmount - x.Commission),
+                group.Select(x => x.Order.Id.Value).Distinct().Count()))
             .ToList();
 
+        var totalSales = paidOrders.Sum(x => x.Order.TotalAmount);
+        var totalCommission = paidOrders.Sum(x => x.Commission);
+        var totalSellerNet = totalSales - totalCommission;
+
         var response = new AdvancedSalesReportResponse(
-            sales.Sum(x => x.TotalSales),
-            sales.Sum(x => x.Commission),
-            sales.Sum(x => x.SellerNet),
-            sales.Select(x => x.OrderId).Distinct().Count(),
-            sales.Count,
+            totalSales,
+            totalCommission,
+            totalSellerNet,
+            paidOrders.Select(x => x.Order.Id.Value).Distinct().Count(),
+            paidOrders.Select(x => x.PaymentOrderId).Distinct().Count(),
             dailySales);
 
         return Result<AdvancedSalesReportResponse>.Success(response);

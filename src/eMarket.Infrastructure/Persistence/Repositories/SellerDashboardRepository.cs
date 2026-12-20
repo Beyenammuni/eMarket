@@ -160,21 +160,27 @@ public sealed class SellerDashboardRepository(
 
 
         var successfulPaymentOrderIds = await context.Payments
-     .AsNoTracking()
-     .Where(payment =>
-         payment.Status == PaymentStatus.Succeeded)
-     .Select(payment => payment.OrderId)
-     .ToListAsync(cancellationToken);
+            .AsNoTracking()
+            .Where(payment =>
+                payment.Status == PaymentStatus.Succeeded &&
+                payment.OrderId.HasValue)
+            .Select(payment => payment.OrderId!.Value)
+            .ToListAsync(cancellationToken);
 
-        var successfulPaymentOrderIdSet =
-            successfulPaymentOrderIds.ToHashSet();
+        var successfulCheckoutIds = await context.Orders
+            .AsNoTracking()
+            .Where(order => successfulPaymentOrderIds.Contains(order.Id.Value))
+            .Select(order => order.CheckoutId ?? order.Id.Value)
+            .ToListAsync(cancellationToken);
+
+        var successfulCheckoutIdSet = successfulCheckoutIds.ToHashSet();
 
         var sellerOrdersData = await sellerOrders
             .ToListAsync(cancellationToken);
 
         var successfulSellerOrders = sellerOrdersData
             .Where(order =>
-                successfulPaymentOrderIdSet.Contains(order.Id.Value))
+                successfulCheckoutIdSet.Contains(order.CheckoutId ?? order.Id.Value))
             .ToList();
 
         var sellerProductIdSet =

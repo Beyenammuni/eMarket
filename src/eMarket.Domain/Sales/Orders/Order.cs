@@ -24,7 +24,8 @@ private Order()
         OrderId id,
         UserId userId,
         BusinessId businessId,
-        BranchId branchId)
+        BranchId branchId,
+        Guid? checkoutId)
     {
         Id = id;
         UserId = userId;
@@ -32,6 +33,7 @@ private Order()
         Status = OrderStatus.PendingPayment;
         CreatedAt = DateTime.UtcNow;
         BranchId = branchId;
+        CheckoutId = checkoutId;
     }
 
     public UserId UserId { get; private set; } = default!;
@@ -49,6 +51,9 @@ private Order()
     public bool StockReleased { get; private set; }
     public DeliveryAddress DeliveryAddress { get; private set; } = default!;
     public BranchId? BranchId { get; private set; }
+
+    /// <summary>Shared identifier that groups the store-specific orders created by one customer checkout.</summary>
+    public Guid? CheckoutId { get; private set; }
     public IReadOnlyCollection<OrderItem> Items =>
         _items.AsReadOnly();
 
@@ -60,13 +65,15 @@ private Order()
      BusinessId businessId,
      BranchId branchId,
      DeliveryAddress deliveryAddress,
-     decimal shippingFee)
+     decimal shippingFee,
+     Guid? checkoutId = null)
     {
         var order = new Order(
             OrderId.New(),
             userId,
             businessId,
-            branchId);
+            branchId,
+            checkoutId);
 
         order.DeliveryAddress = deliveryAddress;
         order.ShippingFee = shippingFee;

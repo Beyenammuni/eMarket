@@ -2,6 +2,7 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Sales.Orders.Services;
+using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Sales.Orders;
@@ -12,9 +13,7 @@ using Microsoft.Extensions.Configuration;
 namespace eMarket.Application.Sales.Payments.Commands.CreatePayment;
 
 internal sealed class CreatePaymentCommandHandler
-    : IRequestHandler<
-        CreatePaymentCommand,
-        Result<CreatePaymentResponse>>
+    : IRequestHandler<CreatePaymentCommand, Result<CreatePaymentResponse>>
 {
     private readonly IOrderRepository _orderRepository;
     private readonly IBusinessRepository _businessRepository;
@@ -25,7 +24,8 @@ internal sealed class CreatePaymentCommandHandler
     private readonly IConfiguration _configuration;
     private readonly IUserRepository _userRepository;
     private readonly ICustomerIdentityProtector _identityProtector;
-        private readonly OrderStockReleaseService _stockReleaseService;
+    private readonly OrderStockReleaseService _stockReleaseService;
+
     public CreatePaymentCommandHandler(
         IOrderRepository orderRepository,
         IBusinessRepository businessRepository,
@@ -54,150 +54,145 @@ internal sealed class CreatePaymentCommandHandler
         CreatePaymentCommand request,
         CancellationToken cancellationToken)
     {
-        if (!Uri.TryCreate(
-                request.ReturnUrl,
-                UriKind.Absolute,
-                out var returnUri) ||
+        if (!Uri.TryCreate(request.ReturnUrl, UriKind.Absolute, out var returnUri) ||
             (returnUri.Scheme != Uri.UriSchemeHttps &&
              returnUri.Scheme != Uri.UriSchemeHttp))
         {
             return Result<CreatePaymentResponse>.Failure(
-                new Error(
-                    "Payment.InvalidReturnUrl",
-                    "Return URL must be an absolute HTTP(S) URL."));
+                new Error("Payment.InvalidReturnUrl", "Return URL must be an absolute HTTP(S) URL."));
         }
 
-        var allowedHosts =
-            _configuration
-                .GetSection("Payments:AllowedReturnHosts")
-                .Get<string[]>() ??
-            Array.Empty<string>();
+        var allowedHosts = _configuration
+            .GetSection("Payments:AllowedReturnHosts")
+            .Get<string[]>() ?? Array.Empty<string>();
 
         if (allowedHosts.Length > 0 &&
-            !allowedHosts.Contains(
-                returnUri.Host,
-                StringComparer.OrdinalIgnoreCase))
+            !allowedHosts.Contains(returnUri.Host, StringComparer.OrdinalIgnoreCase))
         {
             return Result<CreatePaymentResponse>.Failure(
-                new Error(
-                    "Payment.InvalidReturnUrl",
-                    "Return URL host is not allowed."));
+                new Error("Payment.InvalidReturnUrl", "Return URL host is not allowed."));
         }
 
-        var order = await _orderRepository.GetByIdAsync(
+        var requestedOrder = await _orderRepository.GetByIdWithItemsAsync(
             OrderId.Create(request.OrderId),
             cancellationToken);
 
-        if (order is null)
+        if (requestedOrder is null || requestedOrder.UserId != _currentUser.UserId)
+            return Result<CreatePaymentResponse>.Failure(OrderErrors.NotFound);
+
+        var orders = requestedOrder.CheckoutId.HasValue
+            ? await _orderRepository.GetByCheckoutIdWithItemsAsync(
+                requestedOrder.CheckoutId.Value,
+                cancellationToken)
+            : new List<Order> { requestedOrder };
+
+        if (orders.Count == 0 ||
+            orders.Any(x => x.UserId != _currentUser.UserId || !x.Items.Any()))
         {
-            return Result<CreatePaymentResponse>.Failure(
-                OrderErrors.NotFound);
+            return Result<CreatePaymentResponse>.Failure(OrderErrors.NotFound);
         }
 
-        if (order.UserId != _currentUser.UserId)
+        if (orders.Any(order => order.Status != OrderStatus.PendingPayment))
+            return Result<CreatePaymentResponse>.Failure(OrderErrors.InvalidStatus);
+
+        // Any child order ID resolves to the same parent checkout. The first
+        // created child is the stable payment reference for existing APIs.
+        var primaryOrder = orders[0];
+
+        var businesses = new Dictionary<Guid, eMarket.Domain.Businesses.Entities.Business>();
+        foreach (var order in orders)
         {
-            return Result<CreatePaymentResponse>.Failure(
-                OrderErrors.NotFound);
-        }
-
-        if (!order.Items.Any())
-        {
-            return Result<CreatePaymentResponse>.Failure(
-                OrderErrors.EmptyOrder);
-        }
-
-        var business = await _businessRepository.GetByIdAsync(
-            order.BusinessId,
-            cancellationToken);
-
-        if (business is null)
-        {
-            return Result<CreatePaymentResponse>.Failure(
-                new Error(
-                    "Payment.BusinessNotFound",
-                    "The business associated with the order was not found."));
-        }
-
-        if (string.IsNullOrWhiteSpace(
-                business.IyzicoSubMerchantKey))
-        {
-            return Result<CreatePaymentResponse>.Failure(
-                new Error(
-                    "Payment.SubMerchantNotConfigured",
-                    "The business is not configured for marketplace payments."));
-        }
-
-        var existingPayment =
-            await _paymentRepository.GetByOrderIdAsync(
-                order.Id.Value,
+            var business = await _businessRepository.GetByIdAsync(
+                order.BusinessId,
                 cancellationToken);
 
-        if (existingPayment is not null)
-        {
-            return Result<CreatePaymentResponse>.Failure(
-                PaymentErrors.AlreadyExists);
+            if (business is null ||
+                business.Status != BusinessStatus.Active ||
+                !business.IsApproved ||
+                string.IsNullOrWhiteSpace(business.IyzicoSubMerchantKey) ||
+                !string.Equals(
+                    business.IyzicoSubMerchantStatus,
+                    "SUCCESS",
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return Result<CreatePaymentResponse>.Failure(
+                    new Error(
+                        "Payment.SubMerchantNotConfigured",
+                        "Every store in this checkout must have an active iyzico sub-merchant account."));
+            }
+
+            businesses[order.BusinessId.Value] = business;
         }
 
-        var currency = order.Items
-            .First()
-            .UnitPrice
-            .Currency;
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-
-        var paymentResult = Payment.Create(
-            order.Id.Value,
-            Money.Create(
-                order.TotalAmount,
-                currency),
-            PaymentMethod.Card,
-            business.PlatformCommissionRate);
-
-        if (paymentResult.IsFailure)
-        {
-            return Result<CreatePaymentResponse>.Failure(
-                paymentResult.Error);
-        }
-
-        var payment = paymentResult.Value;
-
-        var callbackUrl =
-    $"{_configuration["Payments:OrderCallbackUrl"]}" +
-    $"?paymentId={payment.Id.Value}";
-
-        if (payment is null)
-        {
-            return Result<CreatePaymentResponse>.Failure(
-                PaymentErrors.NotFound);
-        }
-
-        await _paymentRepository.AddAsync(
-            payment,
+        var existingPayment = await _paymentRepository.GetByOrderIdAsync(
+            primaryOrder.Id.Value,
             cancellationToken);
 
+        if (existingPayment is not null)
+            return Result<CreatePaymentResponse>.Failure(PaymentErrors.AlreadyExists);
 
-        var fullName = order.DeliveryAddress.FullName.Trim();
+        var currency = primaryOrder.Items.First().UnitPrice.Currency;
+        if (orders.SelectMany(x => x.Items)
+            .Any(x => x.UnitPrice.Currency != currency))
+        {
+            return Result<CreatePaymentResponse>.Failure(
+                new Error("Payment.MixedCurrencies", "A checkout must use one currency."));
+        }
 
-        var nameParts = fullName
-            .Split(
-                ' ',
-                StringSplitOptions.RemoveEmptyEntries);
+        var totalAmount = orders.Sum(x => x.TotalAmount);
+        if (totalAmount <= 0)
+            return Result<CreatePaymentResponse>.Failure(PaymentErrors.InvalidAmount);
 
-        var buyerName = nameParts.Length > 1
-            ? string.Join(
-                ' ',
-                nameParts.Take(nameParts.Length - 1))
-            : nameParts[0];
+        // Match iyzico's per-basket-item rounding exactly. Marketplace
+        // SubMerchantPrice is rounded for every product line and shipping line,
+        // so the aggregate platform commission must be the sum of those same
+        // line-level differences (not a rounded percentage of each whole order).
+        var totalCommission = 0m;
+        foreach (var order in orders)
+        {
+            var commissionRate = businesses[order.BusinessId.Value].PlatformCommissionRate;
+            foreach (var item in order.Items)
+            {
+                var itemGross = item.UnitPrice.Amount * item.Quantity;
+                var sellerPrice = decimal.Round(
+                    itemGross * (1m - commissionRate / 100m),
+                    2,
+                    MidpointRounding.AwayFromZero);
+                totalCommission += itemGross - sellerPrice;
+            }
 
-        var buyerSurname = nameParts.Length > 1
-            ? nameParts[^1]
-            : nameParts[0];
+            if (order.ShippingFee > 0m)
+            {
+                var sellerShipping = decimal.Round(
+                    order.ShippingFee * (1m - commissionRate / 100m),
+                    2,
+                    MidpointRounding.AwayFromZero);
+                totalCommission += order.ShippingFee - sellerShipping;
+            }
+        }
+
+        // Keep the aggregate Payment commission compatible with the existing
+        // Payment model while preserving the exact cents iyzico allocates.
+        var effectiveCommissionRate = totalCommission / totalAmount * 100m;
+
+        var paymentResult = Payment.Create(
+            primaryOrder.Id.Value,
+            Money.Create(totalAmount, currency),
+            PaymentMethod.Card,
+            effectiveCommissionRate);
+
+        if (paymentResult.IsFailure)
+            return Result<CreatePaymentResponse>.Failure(paymentResult.Error);
+
+        var payment = paymentResult.Value!;
+        var callbackUrl =
+            $"{_configuration["Payments:OrderCallbackUrl"]}?paymentId={payment.Id.Value}";
+
         var user = await _userRepository.GetByIdAsync(
-    _currentUser.UserId,
-    cancellationToken);
+            _currentUser.UserId,
+            cancellationToken);
 
-        if (user is null ||
-            string.IsNullOrWhiteSpace(user.EncryptedIdentityNumber))
+        if (user is null || string.IsNullOrWhiteSpace(user.EncryptedIdentityNumber))
         {
             return Result<CreatePaymentResponse>.Failure(
                 new Error(
@@ -206,11 +201,9 @@ internal sealed class CreatePaymentCommandHandler
         }
 
         string identityNumber;
-
         try
         {
-            identityNumber = _identityProtector.Unprotect(
-                user.EncryptedIdentityNumber);
+            identityNumber = _identityProtector.Unprotect(user.EncryptedIdentityNumber);
         }
         catch
         {
@@ -220,77 +213,103 @@ internal sealed class CreatePaymentCommandHandler
                     "Customer identity could not be verified."));
         }
 
-        var buyer = new PaymentBuyer(
-    _currentUser.UserId!.Value,
-    buyerName,
-    buyerSurname,
-    _currentUser.Email ?? string.Empty,
-    order.DeliveryAddress.PhoneNumber,
-    identityNumber
-);
+        var fullName = primaryOrder.DeliveryAddress.FullName.Trim();
+        var nameParts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var buyerName = nameParts.Length > 1
+            ? string.Join(' ', nameParts.Take(nameParts.Length - 1))
+            : nameParts[0];
+        var buyerSurname = nameParts.Length > 1 ? nameParts[^1] : nameParts[0];
 
-        var merchant = new PaymentGatewayMerchant(
-            business.IyzicoSubMerchantKey,
-            business.PlatformCommissionRate);
+        var buyer = new PaymentBuyer(
+            _currentUser.UserId!.Value,
+            buyerName,
+            buyerSurname,
+            _currentUser.Email ?? string.Empty,
+            primaryOrder.DeliveryAddress.PhoneNumber,
+            identityNumber);
+
+        var firstBusiness = businesses[primaryOrder.BusinessId.Value];
+        var defaultMerchant = new PaymentGatewayMerchant(
+            firstBusiness.IyzicoSubMerchantKey!,
+            firstBusiness.PlatformCommissionRate);
 
         var deliveryAddress = new PaymentGatewayAddress(
-            order.DeliveryAddress.FullName,
-            order.DeliveryAddress.PhoneNumber,
-            order.DeliveryAddress.AddressLine,
-            order.DeliveryAddress.City,
-            order.DeliveryAddress.District,
-            order.DeliveryAddress.PostalCode,
-            order.DeliveryAddress.Neighborhood,
-            order.DeliveryAddress.Street,
-            order.DeliveryAddress.BuildingNumber,
-            order.DeliveryAddress.ApartmentNumber,
-            order.DeliveryAddress.Latitude,
-            order.DeliveryAddress.Longitude);
+            primaryOrder.DeliveryAddress.FullName,
+            primaryOrder.DeliveryAddress.PhoneNumber,
+            primaryOrder.DeliveryAddress.AddressLine,
+            primaryOrder.DeliveryAddress.City,
+            primaryOrder.DeliveryAddress.District,
+            primaryOrder.DeliveryAddress.PostalCode,
+            primaryOrder.DeliveryAddress.Neighborhood,
+            primaryOrder.DeliveryAddress.Street,
+            primaryOrder.DeliveryAddress.BuildingNumber,
+            primaryOrder.DeliveryAddress.ApartmentNumber,
+            primaryOrder.DeliveryAddress.Latitude,
+            primaryOrder.DeliveryAddress.Longitude);
 
-        var items = order.Items
-     .Select(item =>
-         new PaymentGatewayItem(
-             item.ProductId.Value,
-             item.ProductName,
-             item.UnitPrice.Amount,
-             item.Quantity))
-     .ToList();
+        var items = new List<PaymentGatewayItem>();
+        foreach (var order in orders)
+        {
+            var business = businesses[order.BusinessId.Value];
+            var merchant = new PaymentGatewayMerchant(
+                business.IyzicoSubMerchantKey!,
+                business.PlatformCommissionRate);
+
+            items.AddRange(order.Items.Select(item =>
+                new PaymentGatewayItem(
+                    item.ProductId.Value,
+                    item.ProductName,
+                    item.UnitPrice.Amount,
+                    item.Quantity,
+                    merchant)));
+
+            // Keep each store's delivery fee in the provider basket and under
+            // that store's sub-merchant allocation, so basket total equals the
+            // amount charged to the customer.
+            if (order.ShippingFee > 0)
+            {
+                items.Add(new PaymentGatewayItem(
+                    order.Id.Value,
+                    $"Delivery - {business.Name.Value}",
+                    order.ShippingFee,
+                    1,
+                    merchant));
+            }
+        }
+
+        await _paymentRepository.AddAsync(payment, cancellationToken);
 
         var gatewayResult = await _paymentGateway.CreatePaymentAsync(
-    new PaymentGatewayRequest(
-        payment.Id.Value,
-        order.Id.Value,
-        null,
-        PaymentGatewayPaymentType.Order,
-        payment.Amount.Amount,
-        payment.Amount.Currency.ToString(),
-        callbackUrl,
-        buyer,
-        merchant,
-        deliveryAddress,
-        items),
-    cancellationToken);
+            new PaymentGatewayRequest(
+                payment.Id.Value,
+                primaryOrder.Id.Value,
+                null,
+                PaymentGatewayPaymentType.Order,
+                payment.Amount.Amount,
+                payment.Amount.Currency.ToString(),
+                callbackUrl,
+                buyer,
+                defaultMerchant,
+                deliveryAddress,
+                items,
+                CheckoutId: primaryOrder.CheckoutId),
+            cancellationToken);
 
         if (gatewayResult.CreationStatus == PaymentCreationStatus.Failed)
         {
             var failedResult = payment.MarkAsFailed();
-
             if (failedResult.IsFailure)
                 return Result<CreatePaymentResponse>.Failure(failedResult.Error);
 
-            var releaseResult = await _stockReleaseService.ReleaseAsync(
-     order,
-     cancellationToken);
+            var releaseResult = await _stockReleaseService.ReleaseManyAsync(
+                orders,
+                cancellationToken);
 
             if (releaseResult.IsFailure)
-            {
-                return Result<CreatePaymentResponse>.Failure(
-                    releaseResult.Error); 
-            }
+                return Result<CreatePaymentResponse>.Failure(releaseResult.Error);
+
             return Result<CreatePaymentResponse>.Failure(
-                new Error(
-                    "Payment.ProviderFailed",
-                    "iyzico rejected the checkout initialization."));
+                new Error("Payment.ProviderFailed", "iyzico rejected the checkout initialization."));
         }
 
         if (gatewayResult.CreationStatus == PaymentCreationStatus.Unknown)
@@ -298,14 +317,11 @@ internal sealed class CreatePaymentCommandHandler
             if (!string.IsNullOrWhiteSpace(gatewayResult.CheckoutToken))
             {
                 var unknownSessionResult = payment.SetCheckoutSession(
-    gatewayResult.CheckoutToken,
-    DateTime.UtcNow.AddMinutes(15));
+                    gatewayResult.CheckoutToken,
+                    DateTime.UtcNow.AddMinutes(15));
 
                 if (unknownSessionResult.IsFailure)
-                {
-                    return Result<CreatePaymentResponse>.Failure(
-                        unknownSessionResult.Error);
-                }
+                    return Result<CreatePaymentResponse>.Failure(unknownSessionResult.Error);
 
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
@@ -330,20 +346,16 @@ internal sealed class CreatePaymentCommandHandler
             DateTime.UtcNow.AddMinutes(15));
 
         if (sessionResult.IsFailure)
-        {
-            return Result<CreatePaymentResponse>.Failure(
-                sessionResult.Error);
-        }
+            return Result<CreatePaymentResponse>.Failure(sessionResult.Error);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<CreatePaymentResponse>.Success(
             new CreatePaymentResponse(
                 payment.Id.Value,
-                order.Id.Value,
+                primaryOrder.Id.Value,
                 payment.Amount.Amount,
                 payment.Amount.Currency.ToString(),
                 gatewayResult.PaymentUrl));
     }
 }
-
