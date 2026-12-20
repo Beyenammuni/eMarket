@@ -3063,6 +3063,36 @@ namespace eMarket.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Payments.MarketplaceItemApproval", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("PaymentId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("ItemId").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("PaymentTransactionId").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("ConversationId").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<int>("Status").HasColumnType("int");
+                    b.Property<int>("AttemptCount").HasColumnType("int");
+                    b.Property<string>("LastError").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("PaymentId");
+                    b.HasIndex("PaymentTransactionId").IsUnique();
+                    b.HasIndex("Status", "CreatedAtUtc");
+                    b.ToTable("MarketplaceItemApprovals", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MarketplaceItemApprovals_AttemptCount", "[AttemptCount] >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Payments.MarketplaceItemApproval", b =>
+                {
+                    b.HasOne("eMarket.Domain.Payments.Payment", null)
+                        .WithMany().HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
             modelBuilder.Entity("eMarket.Domain.Payments.PaymentRefund", b =>
                 {
                     b.HasOne("eMarket.Domain.Payments.Payment", null)
