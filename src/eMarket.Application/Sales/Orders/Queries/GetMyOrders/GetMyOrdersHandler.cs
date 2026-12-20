@@ -6,9 +6,7 @@ using MediatR;
 namespace eMarket.Application.Sales.Orders.Queries.GetMyOrders;
 
 internal sealed class GetMyOrdersHandler
-    : IRequestHandler<
-        GetMyOrdersQuery,
-        Result<List<GetMyOrdersResponse>>>
+    : IRequestHandler<GetMyOrdersQuery, Result<List<GetMyOrdersResponse>>>
 {
     private readonly IOrderRepository _orderRepository;
     private readonly ICurrentUser _currentUser;
@@ -30,16 +28,39 @@ internal sealed class GetMyOrdersHandler
             cancellationToken);
 
         var response = orders
-            .Select(order =>
-                new GetMyOrdersResponse(
-                    order.Id.Value,
-                    order.Status.ToString(),
-                    order.CreatedAt,
-                    order.TotalAmount,
-                    order.Items.Sum(x => x.Quantity)))
+            .GroupBy(order => order.CheckoutId ?? order.Id.Value)
+            .Select(group =>
+            {
+                var checkoutOrders = group
+                    .OrderBy(order => order.CreatedAt)
+                    .ToList();
+
+                var status = checkoutOrders.Any(x => x.Status.ToString() == "PendingPayment")
+                    ? "PendingPayment"
+                    : checkoutOrders.All(x => x.Status.ToString() == "Cancelled")
+                        ? "Cancelled"
+                        : checkoutOrders.All(x => x.Status.ToString() == "Delivered")
+                            ? "Delivered"
+                            : checkoutOrders.Any(x => x.Status.ToString() == "Shipped")
+                                ? "Shipped"
+                                : checkoutOrders.Any(x => x.Status.ToString() == "Processing")
+                                    ? "Processing"
+                                    : checkoutOrders.All(x => x.Status.ToString() == "Paid")
+                                        ? "Paid"
+                                        : checkoutOrders[0].Status.ToString();
+
+                return new GetMyOrdersResponse(
+                    checkoutOrders[0].Id.Value,
+                    status,
+                    checkoutOrders[0].CreatedAt,
+                    checkoutOrders.Sum(x => x.TotalAmount),
+                    checkoutOrders.Sum(x => x.Items.Sum(item => item.Quantity)),
+                    group.Key,
+                    checkoutOrders.Count);
+            })
+            .OrderByDescending(x => x.CreatedAt)
             .ToList();
 
-        return Result<List<GetMyOrdersResponse>>.Success(
-            response);
+        return Result<List<GetMyOrdersResponse>>.Success(response);
     }
 }
