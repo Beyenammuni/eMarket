@@ -107,6 +107,7 @@ public static class DependencyInjection
             IyzicoMarketplaceApprovalGateway>();
 
         services.AddHostedService<SubMerchantProvisioningWorker>();
+        services.AddHostedService<IyzicoMarketplaceApprovalWorker>();
 
         services.AddScoped<IBusinessAuthorization,
             BusinessAuthorization>();
