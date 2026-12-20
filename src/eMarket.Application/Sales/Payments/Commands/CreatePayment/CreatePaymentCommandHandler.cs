@@ -72,18 +72,18 @@ internal sealed class CreatePaymentCommandHandler
                 new Error("Payment.InvalidReturnUrl", "Return URL host is not allowed."));
         }
 
-        var primaryOrder = await _orderRepository.GetByIdWithItemsAsync(
+        var requestedOrder = await _orderRepository.GetByIdWithItemsAsync(
             OrderId.Create(request.OrderId),
             cancellationToken);
 
-        if (primaryOrder is null || primaryOrder.UserId != _currentUser.UserId)
+        if (requestedOrder is null || requestedOrder.UserId != _currentUser.UserId)
             return Result<CreatePaymentResponse>.Failure(OrderErrors.NotFound);
 
-        var orders = primaryOrder.CheckoutId.HasValue
+        var orders = requestedOrder.CheckoutId.HasValue
             ? await _orderRepository.GetByCheckoutIdWithItemsAsync(
-                primaryOrder.CheckoutId.Value,
+                requestedOrder.CheckoutId.Value,
                 cancellationToken)
-            : new List<Order> { primaryOrder };
+            : new List<Order> { requestedOrder };
 
         if (orders.Count == 0 ||
             orders.Any(x => x.UserId != _currentUser.UserId || !x.Items.Any()))
@@ -91,10 +91,9 @@ internal sealed class CreatePaymentCommandHandler
             return Result<CreatePaymentResponse>.Failure(OrderErrors.NotFound);
         }
 
-        // The route order must be the first order in this checkout. This keeps
-        // the existing /orders/{orderId} payment API backward compatible.
-        if (orders[0].Id != primaryOrder.Id)
-            return Result<CreatePaymentResponse>.Failure(OrderErrors.NotFound);
+        // Any child order ID resolves to the same parent checkout. The first
+        // created child is the stable payment reference for existing APIs.
+        var primaryOrder = orders[0];
 
         var businesses = new Dictionary<Guid, eMarket.Domain.Businesses.Entities.Business>();
         foreach (var order in orders)
