@@ -64,3 +64,19 @@ The application now stores one `MarketplaceItemApprovals` row per iyzico `paymen
 Apply the new EF Core migration `20261220180000_AddMarketplaceItemApprovals` before enabling the worker in an environment. The worker is registered with the API host and polls pending approvals every 20 seconds.
 
 This workflow is application-side orchestration; it does not prove that Marketplace is activated on the Sandbox account. Do not run a real provider approval test until iyzico confirms activation and a valid Sandbox payment transaction exists.
+
+
+## Admin approval reconciliation
+
+The admin API exposes the durable queue at `GET /api/admin/marketplace-approvals?status=Unknown&take=100`. Supported status filters are `Pending`, `Processing`, `Succeeded`, `Failed`, and `Unknown`; the response also includes counts by status.
+
+Only an `Unknown` record can be manually reconciled. The endpoint `POST /api/admin/marketplace-approvals/{id}/reconcile` requires all of the following:
+
+- `providerEvidenceConfirmed: true` as an explicit acknowledgement;
+- `providerConfirmedApproved` set to the outcome actually verified in the iyzico panel;
+- a provider evidence/support reference;
+- an explanatory note.
+
+The operation does not call iyzico and does not retry a payment. It records the terminal outcome, administrator ID, UTC reconciliation time, provider reference, and note. A provider-confirmed approval becomes `Succeeded`; a provider-confirmed non-approval becomes terminal `Failed` and is not automatically retried. `Processing` records cannot be changed through this endpoint because a worker may still be awaiting the provider response. Investigate them with iyzico before any operational intervention.
+
+The React admin screen is available at `/admin/marketplace-approvals`.
