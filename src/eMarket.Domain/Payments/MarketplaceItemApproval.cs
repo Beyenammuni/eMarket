@@ -19,7 +19,7 @@ public sealed class MarketplaceItemApproval
     private MarketplaceItemApproval() { }
 
     public Guid Id { get; private set; }
-    public Guid PaymentId { get; private set; }
+    public PaymentId PaymentId { get; private set; } = default!;
     public string ItemId { get; private set; } = string.Empty;
     public string PaymentTransactionId { get; private set; } = string.Empty;
     public string ConversationId { get; private set; } = string.Empty;
