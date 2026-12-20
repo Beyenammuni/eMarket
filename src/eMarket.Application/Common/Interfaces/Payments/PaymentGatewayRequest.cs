@@ -12,7 +12,8 @@ public sealed record PaymentGatewayRequest(
     PaymentGatewayMerchant Merchant,
     PaymentGatewayAddress DeliveryAddress,
     IReadOnlyCollection<PaymentGatewayItem> Items,
-    Guid? PurchaseOrderId = null);
+    Guid? PurchaseOrderId = null,
+    Guid? CheckoutId = null);
 
 public enum PaymentGatewayPaymentType
 {
