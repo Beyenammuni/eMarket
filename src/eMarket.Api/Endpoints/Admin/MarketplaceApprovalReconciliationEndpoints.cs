@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Payments;
 using eMarket.SharedKernel.Constants;
+using eMarket.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Api.Endpoints.Admin;
@@ -106,7 +107,15 @@ public static class MarketplaceApprovalReconciliationEndpoints
                 return Results.BadRequest(new { Error = ex.Message });
             }
 
-            await db.SaveChangesAsync(ct);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (ConcurrencyException)
+            {
+                return Results.Conflict(new { Error = "This approval was reconciled by another administrator. Refresh the queue." });
+            }
+
             return Results.Ok(new
             {
                 approval.Id,
