@@ -198,10 +198,25 @@ public sealed class OrderPaymentConfirmationService
                 return Result.Failure(
                     new Error("Payment.BusinessNotFound", "A checkout business could not be found."));
 
-            var commission = decimal.Round(
-                order.TotalAmount * business.PlatformCommissionRate / 100m,
-                2,
-                MidpointRounding.AwayFromZero);
+            var commission = 0m;
+            foreach (var item in order.Items)
+            {
+                var itemGross = item.UnitPrice.Amount * item.Quantity;
+                var sellerPrice = decimal.Round(
+                    itemGross * (1m - business.PlatformCommissionRate / 100m),
+                    2,
+                    MidpointRounding.AwayFromZero);
+                commission += itemGross - sellerPrice;
+            }
+
+            if (order.ShippingFee > 0m)
+            {
+                var sellerShipping = decimal.Round(
+                    order.ShippingFee * (1m - business.PlatformCommissionRate / 100m),
+                    2,
+                    MidpointRounding.AwayFromZero);
+                commission += order.ShippingFee - sellerShipping;
+            }
 
             commissionAllocations.Add((order, commission));
         }
