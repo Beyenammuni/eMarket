@@ -89,7 +89,8 @@ internal sealed class IyzicoSubMerchantService
         if (merchant.MerchantType == MerchantType.Personal)
         {
             request.IdentityNumber =
-                merchant.IdentityNumber;
+                _sensitiveDataProtector.Unprotect(
+                    merchant.IdentityNumber);
         }
         else
         {
