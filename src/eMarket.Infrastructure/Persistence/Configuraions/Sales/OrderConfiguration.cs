@@ -76,6 +76,11 @@ public sealed class OrderConfiguration
 
         builder.HasIndex(x => x.BranchId);
 
+        builder.Property(x => x.CheckoutId)
+            .IsRequired(false);
+
+        builder.HasIndex(x => x.CheckoutId);
+
         builder.HasOne<Branch>()
             .WithMany()
             .HasForeignKey(x => x.BranchId)
