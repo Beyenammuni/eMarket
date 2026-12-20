@@ -3079,6 +3079,8 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<string>("ReconciliationNote").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
                     b.Property<DateTime>("UpdatedAtUtc").IsConcurrencyToken().HasColumnType("datetime2");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
                     b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
                     b.HasKey("Id");
                     b.HasIndex("PaymentId");
