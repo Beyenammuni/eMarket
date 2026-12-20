@@ -27,7 +27,7 @@ public sealed class MarketplaceItemApprovalConfiguration
         builder.Property(x => x.AttemptCount).IsRequired();
         builder.Property(x => x.LastError).HasMaxLength(500);
         builder.Property(x => x.CreatedAtUtc).IsRequired();
-        builder.Property(x => x.UpdatedAtUtc).IsRequired();
+        builder.Property(x => x.UpdatedAtUtc).IsRequired().IsConcurrencyToken();
 
         builder.HasOne<Payment>()
             .WithMany()
