@@ -180,12 +180,21 @@ public static class B2CPaymentRefundEndpoints
                         .ToListAsync(token);
 
                 var reversedCommission = priorReversals.Sum(x => x.PlatformRevenueAmount);
+                // PaymentRefund.ProviderTransactionId stores iyzico's
+                // PaymentTransactionId, not the basket ItemId (product/order ID).
+                // Resolve the transaction first so pending reversals are reserved
+                // against the correct store's revenue recognition entry.
+                var refundOrderTransactionIds = payment.GetProviderTransactions()
+                    .Where(transaction => refundOrderItemIds.Contains(transaction.ItemId))
+                    .Select(transaction => transaction.PaymentTransactionId)
+                    .ToHashSet(StringComparer.Ordinal);
+
                 var pendingCommission = activeRefunds
-                    .Where(x =>
-                        x.Status == PaymentRefundStatus.Pending &&
-                        x.ProviderTransactionId is not null &&
-                        refundOrderItemIds.Contains(x.ProviderTransactionId))
-                    .Sum(x => x.PlatformCommissionReversalAmount);
+                    .Where(refundAttempt =>
+                        refundAttempt.Status == PaymentRefundStatus.Pending &&
+                        refundAttempt.ProviderTransactionId is not null &&
+                        refundOrderTransactionIds.Contains(refundAttempt.ProviderTransactionId))
+                    .Sum(refundAttempt => refundAttempt.PlatformCommissionReversalAmount);
                 var remainingCommission = Math.Max(
                     0m,
                     (originalRevenue?.PlatformRevenueAmount ?? 0m) -
