@@ -47,3 +47,20 @@ The infrastructure gateway exposes item-level approve/disapprove operations usin
 - [ ] Test approval and disapproval for a known Sandbox transaction.
 - [ ] Test refunds and settlement reconciliation.
 - [ ] Keep Production credentials and endpoints out of Sandbox settings.
+
+
+## Durable Marketplace item approval workflow
+
+The application now stores one `MarketplaceItemApprovals` row per iyzico `paymentTransactionId`.
+
+1. The order must first be saved with status `Delivered`.
+2. The delivery domain event queues records only when the associated payment is `Succeeded` and has persisted item-level provider transaction references.
+3. A background worker atomically claims `Pending` rows and persists `Processing` before calling iyzico.
+4. A confirmed provider response becomes `Succeeded`; a definitive rejection becomes `Failed`; a timeout/ambiguous response becomes `Unknown`.
+5. A unique database index on `PaymentTransactionId` prevents duplicate queue records.
+
+**Important recovery rule:** `Processing` and `Unknown` records are never automatically retried. A process may stop after iyzico accepts an approval but before the database records the response. Replaying that request blindly could duplicate or conflict with the financial operation. Reconcile these records against iyzico before any manual state correction or retry.
+
+Apply the new EF Core migration `20261220180000_AddMarketplaceItemApprovals` before enabling the worker in an environment. The worker is registered with the API host and polls pending approvals every 20 seconds.
+
+This workflow is application-side orchestration; it does not prove that Marketplace is activated on the Sandbox account. Do not run a real provider approval test until iyzico confirms activation and a valid Sandbox payment transaction exists.
