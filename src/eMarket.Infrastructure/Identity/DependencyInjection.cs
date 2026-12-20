@@ -103,6 +103,9 @@ public static class DependencyInjection
         services.AddScoped<IIyzicoSubMerchantService,
             IyzicoSubMerchantService>();
 
+        services.AddScoped<IIyzicoMarketplaceApprovalGateway,
+            IyzicoMarketplaceApprovalGateway>();
+
         services.AddHostedService<SubMerchantProvisioningWorker>();
 
         services.AddScoped<IBusinessAuthorization,
