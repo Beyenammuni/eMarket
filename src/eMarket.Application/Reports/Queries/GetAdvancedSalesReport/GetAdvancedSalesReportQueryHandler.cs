@@ -2,6 +2,7 @@ using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Revenue;
 using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Results;
 using MediatR;
@@ -97,12 +98,27 @@ internal sealed class GetAdvancedSalesReportQueryHandler
                 (payment.UpdatedAt ?? payment.CreatedAt) < request.ToUtc)
             .Select(payment => new
             {
+                PaymentId = payment.Id.Value,
                 OrderId = payment.OrderId!.Value,
                 SalesDate = (payment.UpdatedAt ?? payment.CreatedAt).Date,
                 Amount = payment.Amount.Amount,
                 Commission = payment.PlatformCommissionAmount.Amount
             })
             .ToListAsync(cancellationToken);
+
+        var paymentIds = payments.Select(payment => payment.PaymentId).ToList();
+        var storeCommissionByPayment = await _dbContext.PlatformRevenueLedgerEntries
+            .AsNoTracking()
+            .Where(entry =>
+                entry.SourceType == "Payment" &&
+                entry.Kind == PlatformRevenueEntryKind.Recognition &&
+                entry.BusinessId == request.BusinessId &&
+                paymentIds.Contains(entry.SourceId))
+            .ToDictionaryAsync(entry => entry.SourceId, entry => entry.PlatformRevenueAmount, cancellationToken);
+
+        var checkoutOrderCounts = checkoutOrderReferences
+            .GroupBy(order => order.CheckoutId)
+            .ToDictionary(group => group.Key, group => group.Count());
 
         var paymentsByPrimaryOrder = payments.ToDictionary(payment => payment.OrderId);
         var paidOrders = new List<(Order Order, DateTime SalesDate, Guid PaymentOrderId, decimal Commission)>();
@@ -116,12 +132,13 @@ internal sealed class GetAdvancedSalesReportQueryHandler
                 continue;
             }
 
-            var commission = payment.Amount <= 0
-                ? 0m
-                : decimal.Round(
-                    payment.Commission * order.TotalAmount / payment.Amount,
-                    2,
-                    MidpointRounding.AwayFromZero);
+            var commission = storeCommissionByPayment.TryGetValue(
+                payment.PaymentId,
+                out var storeCommission)
+                ? storeCommission
+                : checkoutOrderCounts.GetValueOrDefault(checkoutId) == 1
+                    ? payment.Commission
+                    : 0m;
 
             paidOrders.Add((order, payment.SalesDate, primaryOrderId, commission));
         }
