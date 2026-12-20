@@ -45,6 +45,17 @@ public sealed class OrderRepository : IOrderRepository
                 cancellationToken);
     }
 
+    public async Task<List<Order>> GetByCheckoutIdWithItemsAsync(
+        Guid checkoutId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Orders
+            .Include(x => x.Items)
+            .Where(x => x.CheckoutId == checkoutId)
+            .OrderBy(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<List<Order>> GetByUserIdAsync(
         UserId userId,
         CancellationToken cancellationToken = default)
