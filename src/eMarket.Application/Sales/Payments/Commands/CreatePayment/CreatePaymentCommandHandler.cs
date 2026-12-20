@@ -164,7 +164,7 @@ internal sealed class CreatePaymentCommandHandler
         if (paymentResult.IsFailure)
             return Result<CreatePaymentResponse>.Failure(paymentResult.Error);
 
-        var payment = paymentResult.Value;
+        var payment = paymentResult.Value!;
         var callbackUrl =
             $"{_configuration["Payments:OrderCallbackUrl"]}?paymentId={payment.Id.Value}";
 
@@ -210,7 +210,7 @@ internal sealed class CreatePaymentCommandHandler
 
         var firstBusiness = businesses[primaryOrder.BusinessId.Value];
         var defaultMerchant = new PaymentGatewayMerchant(
-            firstBusiness.IyzicoSubMerchantKey,
+            firstBusiness.IyzicoSubMerchantKey!,
             firstBusiness.PlatformCommissionRate);
 
         var deliveryAddress = new PaymentGatewayAddress(
@@ -232,7 +232,7 @@ internal sealed class CreatePaymentCommandHandler
         {
             var business = businesses[order.BusinessId.Value];
             var merchant = new PaymentGatewayMerchant(
-                business.IyzicoSubMerchantKey,
+                business.IyzicoSubMerchantKey!,
                 business.PlatformCommissionRate);
 
             items.AddRange(order.Items.Select(item =>
