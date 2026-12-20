@@ -119,17 +119,9 @@ public sealed class OrderPaymentConfirmationService
             if (failedResult.IsFailure)
                 return failedResult;
 
-            foreach (var order in orders)
-            {
-                var releaseResult = await _stockReleaseService.ReleaseAsync(
-                    order,
-                    cancellationToken);
-
-                if (releaseResult.IsFailure)
-                    return releaseResult;
-            }
-
-            return Result.Success();
+            return await _stockReleaseService.ReleaseManyAsync(
+                orders,
+                cancellationToken);
         }
 
         if (checkout.VerificationStatus != PaymentVerificationStatus.Succeeded ||
