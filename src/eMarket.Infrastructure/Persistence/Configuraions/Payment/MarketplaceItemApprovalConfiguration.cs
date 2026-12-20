@@ -17,6 +17,9 @@ public sealed class MarketplaceItemApprovalConfiguration
         });
 
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.PaymentId)
+            .HasConversion(id => id.Value, value => PaymentId.Create(value))
+            .IsRequired();
         builder.Property(x => x.ItemId).HasMaxLength(100).IsRequired();
         builder.Property(x => x.PaymentTransactionId).HasMaxLength(100).IsRequired();
         builder.Property(x => x.ConversationId).HasMaxLength(120).IsRequired();
