@@ -273,15 +273,12 @@ internal sealed class CreatePaymentCommandHandler
             if (failedResult.IsFailure)
                 return Result<CreatePaymentResponse>.Failure(failedResult.Error);
 
-            foreach (var order in orders)
-            {
-                var releaseResult = await _stockReleaseService.ReleaseAsync(
-                    order,
-                    cancellationToken);
+            var releaseResult = await _stockReleaseService.ReleaseManyAsync(
+                orders,
+                cancellationToken);
 
-                if (releaseResult.IsFailure)
-                    return Result<CreatePaymentResponse>.Failure(releaseResult.Error);
-            }
+            if (releaseResult.IsFailure)
+                return Result<CreatePaymentResponse>.Failure(releaseResult.Error);
 
             return Result<CreatePaymentResponse>.Failure(
                 new Error("Payment.ProviderFailed", "iyzico rejected the checkout initialization."));
