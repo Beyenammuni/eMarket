@@ -1,7 +1,7 @@
-
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Sales.Orders;
+using eMarket.Domain.Sales.Orders.Entities;
 using eMarket.SharedKernel.Results;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,105 +20,123 @@ public sealed class OrderStockReleaseService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<Result> ReleaseAsync(
+    public Task<Result> ReleaseAsync(
         Order order,
         CancellationToken cancellationToken = default)
     {
-        if (order.Status != OrderStatus.PendingPayment ||
-            order.StockReleased)
+        return ReleaseManyAsync([order], cancellationToken);
+    }
+
+    public async Task<Result> ReleaseManyAsync(
+        IReadOnlyCollection<Order> orders,
+        CancellationToken cancellationToken = default)
+    {
+        if (orders is null || orders.Count == 0)
+            return Result.Failure(OrderErrors.NotFound);
+
+        if (orders.Any(order =>
+            order.Status != OrderStatus.PendingPayment ||
+            order.StockReleased ||
+            order.BranchId is null))
         {
             return Result.Failure(OrderErrors.InvalidStatus);
         }
 
-        if (order.BranchId is null)
+        try
         {
-            return Result.Failure(
-                OrderErrors.InvalidStatus);
-        }
-
-        var releaseResult = Result.Failure(
-            OrderErrors.InvalidStatus);
-
-        await _businessDbContext.ExecuteInSerializableTransactionAsync(
-            async ct =>
-            {
-                var inventories = new List<(
-                    Domain.Sales.Orders.Entities.OrderItem Item,
-                    BranchInventory Inventory)>();
-
-                // Load and validate all inventory records first.
-                foreach (var item in order.Items)
+            await _businessDbContext.ExecuteInSerializableTransactionAsync(
+                async ct =>
                 {
-                    var inventory = await _businessDbContext.BranchInventories
-                        .FirstOrDefaultAsync(
-                            x =>
-                                x.BranchId == order.BranchId &&
-                                x.ProductId == item.ProductId &&
-                                x.VariantId == item.VariantId,
-                            ct);
+                    var restorations = new List<(
+                        Order Order,
+                        List<(OrderItem Item, BranchInventory Inventory)> Inventories,
+                        List<OrderLotAllocation> Allocations,
+                        Dictionary<Guid, InventoryLot> Lots)>();
 
-                    if (inventory is null)
+                    // Validate every order's inventory and lot allocations before
+                    // changing any order or stock record in this checkout.
+                    foreach (var order in orders)
                     {
-                        releaseResult = Result.Failure(
-                            OrderErrors.NotFound);
-                        return;
+                        var inventories = new List<(OrderItem Item, BranchInventory Inventory)>();
+
+                        foreach (var item in order.Items)
+                        {
+                            var inventory = await _businessDbContext.BranchInventories
+                                .FirstOrDefaultAsync(
+                                    x =>
+                                        x.BranchId == order.BranchId &&
+                                        x.ProductId == item.ProductId &&
+                                        x.VariantId == item.VariantId,
+                                    ct);
+
+                            if (inventory is null)
+                                throw new StockReleaseException(OrderErrors.NotFound);
+
+                            inventories.Add((item, inventory));
+                        }
+
+                        var allocations = await _businessDbContext.OrderLotAllocations
+                            .Where(x => x.OrderId == order.Id && x.RestoredAtUtc == null)
+                            .ToListAsync(ct);
+
+                        var allocatedLotIds = allocations
+                            .Select(x => x.LotId)
+                            .Distinct()
+                            .ToArray();
+
+                        var allocatedLots = await _businessDbContext.InventoryLots
+                            .Where(x => allocatedLotIds.Contains(x.Id))
+                            .ToDictionaryAsync(x => x.Id, ct);
+
+                        if (allocatedLots.Count != allocatedLotIds.Length)
+                            throw new StockReleaseException(OrderErrors.NotFound);
+
+                        restorations.Add((order, inventories, allocations, allocatedLots));
                     }
 
-                    inventories.Add((item, inventory));
-                }
+                    foreach (var restoration in restorations)
+                    {
+                        var cancelResult = restoration.Order.Cancel();
+                        if (cancelResult.IsFailure)
+                            throw new StockReleaseException(cancelResult.Error);
 
-                var allocations = await _businessDbContext.OrderLotAllocations
-                    .Where(x => x.OrderId == order.Id && x.RestoredAtUtc == null)
-                    .ToListAsync(ct);
-                var allocatedLotIds = allocations.Select(x => x.LotId).Distinct().ToArray();
-                var allocatedLots = await _businessDbContext.InventoryLots
-                    .Where(x => allocatedLotIds.Contains(x.Id))
-                    .ToDictionaryAsync(x => x.Id, ct);
+                        foreach (var entry in restoration.Inventories)
+                            entry.Inventory.IncreaseStock(entry.Item.Quantity);
 
-                if (allocatedLots.Count != allocatedLotIds.Length)
-                {
-                    releaseResult = Result.Failure(OrderErrors.NotFound);
-                    return;
-                }
+                        var restoredAtUtc = DateTime.UtcNow;
+                        foreach (var allocation in restoration.Allocations)
+                        {
+                            restoration.Lots[allocation.LotId].RestoreConsumedQuantity(
+                                allocation.Quantity,
+                                restoredAtUtc);
+                            allocation.MarkRestored(restoredAtUtc);
+                        }
 
-                var cancelResult = order.Cancel();
+                        var markReleasedResult = restoration.Order.MarkStockReleased();
+                        if (markReleasedResult.IsFailure)
+                            throw new StockReleaseException(markReleasedResult.Error);
+                    }
 
-                if (cancelResult.IsFailure)
-                {
-                    releaseResult = cancelResult;
-                    return;
-                }
+                    await _unitOfWork.SaveChangesAsync(ct);
+                },
+                cancellationToken);
+        }
+        catch (StockReleaseException exception)
+        {
+            return Result.Failure(exception.Error);
+        }
 
-                // Restore stock to the same branch.
-                foreach (var entry in inventories)
-                {
-                    entry.Inventory.IncreaseStock(
-                        entry.Item.Quantity);
-                }
+        return Result.Success();
+    }
 
-                // Restore the exact FEFO lots consumed by this order.
-                var restoredAtUtc = DateTime.UtcNow;
-                foreach (var allocation in allocations)
-                {
-                    allocatedLots[allocation.LotId].RestoreConsumedQuantity(
-                        allocation.Quantity, restoredAtUtc);
-                    allocation.MarkRestored(restoredAtUtc);
-                }
+    private sealed class StockReleaseException : Exception
+    {
+        public StockReleaseException(Error error)
+            : base(error.Message)
+        {
+            Error = error;
+        }
 
-                var markReleasedResult = order.MarkStockReleased();
-
-                if (markReleasedResult.IsFailure)
-                {
-                    throw new InvalidOperationException(
-                        "Failed to mark order stock as released.");
-                }
-
-                await _unitOfWork.SaveChangesAsync(ct);
-
-                releaseResult = Result.Success();
-            },
-            cancellationToken);
-
-        return releaseResult;
+        public Error Error { get; }
     }
 }
