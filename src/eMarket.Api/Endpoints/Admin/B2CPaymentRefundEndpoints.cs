@@ -66,6 +66,38 @@ public static class B2CPaymentRefundEndpoints
                 });
             }
 
+            var primaryOrder = await db.Orders
+                .AsNoTracking()
+                .Include(order => order.Items)
+                .FirstOrDefaultAsync(order => order.Id.Value == payment.OrderId.Value, ct);
+
+            if (primaryOrder is null)
+                return Results.Conflict(new { Error = "The order associated with this payment could not be found." });
+
+            var checkoutOrders = primaryOrder.CheckoutId.HasValue
+                ? await db.Orders
+                    .AsNoTracking()
+                    .Include(order => order.Items)
+                    .Where(order => order.CheckoutId == primaryOrder.CheckoutId)
+                    .ToListAsync(ct)
+                : new List<eMarket.Domain.Sales.Orders.Order> { primaryOrder };
+
+            var itemOrderId = Guid.TryParse(transaction.ItemId, out var parsedItemId)
+                ? parsedItemId
+                : Guid.Empty;
+
+            var refundOrder = checkoutOrders.SingleOrDefault(order =>
+                order.Id.Value == itemOrderId ||
+                order.Items.Any(item => item.ProductId.Value == itemOrderId));
+
+            if (refundOrder is null)
+                return Results.Conflict(new { Error = "The iyzico item could not be mapped to one store order." });
+
+            var refundOrderItemIds = refundOrder.Items
+                .Select(item => item.ProductId.Value.ToString())
+                .Append(refundOrder.Id.Value.ToString())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             PaymentRefund? refund = null;
             PlatformRevenueLedgerEntry? originalRevenue = null;
             decimal remainingItemAmount = 0m;
@@ -120,6 +152,7 @@ public static class B2CPaymentRefundEndpoints
                     .FirstOrDefaultAsync(x =>
                         x.SourceType == "Payment" &&
                         x.SourceId == payment.Id.Value &&
+                        x.BusinessId == refundOrder.BusinessId.Value &&
                         x.Kind == PlatformRevenueEntryKind.Recognition, token);
                 if (originalRevenue is null)
                 {
@@ -134,17 +167,23 @@ public static class B2CPaymentRefundEndpoints
 
                 var reversedCommission = priorReversals.Sum(x => x.PlatformRevenueAmount);
                 var pendingCommission = activeRefunds
-                    .Where(x => x.Status == PaymentRefundStatus.Pending)
+                    .Where(x =>
+                        x.Status == PaymentRefundStatus.Pending &&
+                        x.ProviderTransactionId is not null &&
+                        refundOrderItemIds.Contains(x.ProviderTransactionId))
                     .Sum(x => x.PlatformCommissionReversalAmount);
                 var remainingCommission = Math.Max(
                     0m,
                     originalRevenue.PlatformRevenueAmount -
                     reversedCommission -
                     pendingCommission);
+                var orderCommissionRate = originalRevenue.Amount <= 0m
+                    ? 0m
+                    : originalRevenue.PlatformRevenueAmount / originalRevenue.Amount * 100m;
                 var commissionReversal = Math.Min(
                     remainingCommission,
                     decimal.Round(
-                        request.Amount * payment.PlatformCommissionRate / 100m,
+                        request.Amount * orderCommissionRate / 100m,
                         2,
                         MidpointRounding.AwayFromZero));
 
