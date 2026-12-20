@@ -2,7 +2,6 @@ using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
 using eMarket.Application.Businesses.Queries.GetBusinessBranches;
 using eMarket.Application.Common.Authorization;
-using eMarket.Application.Common.Constants;
 using MediatR;
 
 namespace eMarket.Api.Endpoints.Businesses.Queries;
@@ -30,8 +29,7 @@ public static class GetBusinessBranchesEndpoint
             })
             .WithName("GetBusinessBranches")
             .WithTags("Branches")
-            .RequireBusinessPermission(Permissions.Branches.View)
-            .RequireSellerPlanFeature(SellerPlanFeatureCodes.Branches.Management);
+            .RequireBusinessPermission(Permissions.Branches.View);
 
         return app;
     }
