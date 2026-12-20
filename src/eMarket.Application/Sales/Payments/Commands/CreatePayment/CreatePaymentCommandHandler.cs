@@ -251,6 +251,8 @@ internal sealed class CreatePaymentCommandHandler
             }
         }
 
+        await _paymentRepository.AddAsync(payment, cancellationToken);
+
         var gatewayResult = await _paymentGateway.CreatePaymentAsync(
             new PaymentGatewayRequest(
                 payment.Id.Value,
@@ -295,7 +297,6 @@ internal sealed class CreatePaymentCommandHandler
                 if (unknownSessionResult.IsFailure)
                     return Result<CreatePaymentResponse>.Failure(unknownSessionResult.Error);
 
-                await _paymentRepository.AddAsync(payment, cancellationToken);
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
 
@@ -321,7 +322,6 @@ internal sealed class CreatePaymentCommandHandler
         if (sessionResult.IsFailure)
             return Result<CreatePaymentResponse>.Failure(sessionResult.Error);
 
-        await _paymentRepository.AddAsync(payment, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<CreatePaymentResponse>.Success(
