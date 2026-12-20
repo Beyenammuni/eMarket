@@ -2,6 +2,7 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Sales.Orders.Services;
+using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Sales.Orders;
@@ -91,6 +92,9 @@ internal sealed class CreatePaymentCommandHandler
             return Result<CreatePaymentResponse>.Failure(OrderErrors.NotFound);
         }
 
+        if (orders.Any(order => order.Status != OrderStatus.PendingPayment))
+            return Result<CreatePaymentResponse>.Failure(OrderErrors.InvalidStatus);
+
         // Any child order ID resolves to the same parent checkout. The first
         // created child is the stable payment reference for existing APIs.
         var primaryOrder = orders[0];
@@ -103,6 +107,8 @@ internal sealed class CreatePaymentCommandHandler
                 cancellationToken);
 
             if (business is null ||
+                business.Status != BusinessStatus.Active ||
+                !business.IsApproved ||
                 string.IsNullOrWhiteSpace(business.IyzicoSubMerchantKey) ||
                 !string.Equals(
                     business.IyzicoSubMerchantStatus,
