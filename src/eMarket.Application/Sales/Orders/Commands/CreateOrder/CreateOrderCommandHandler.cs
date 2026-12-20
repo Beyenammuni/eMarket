@@ -412,7 +412,7 @@ internal sealed class CreateOrderCommandHandler
     private sealed class OrderCreationException : Exception
     {
         public OrderCreationException(Error error)
-            : base(error.Message)
+            : base(error.Description)
         {
             Error = error;
         }
