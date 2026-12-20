@@ -46,7 +46,7 @@ public sealed class MarketplaceItemApproval
         return new MarketplaceItemApproval
         {
             Id = Guid.NewGuid(),
-            PaymentId = paymentId,
+            PaymentId = PaymentId.Create(paymentId),
             ItemId = itemId.Trim(),
             PaymentTransactionId = paymentTransactionId.Trim(),
             ConversationId = conversationId.Trim(),
