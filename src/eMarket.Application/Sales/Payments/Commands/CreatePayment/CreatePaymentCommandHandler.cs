@@ -264,7 +264,8 @@ internal sealed class CreatePaymentCommandHandler
                 buyer,
                 defaultMerchant,
                 deliveryAddress,
-                items),
+                items,
+                CheckoutId: primaryOrder.CheckoutId),
             cancellationToken);
 
         if (gatewayResult.CreationStatus == PaymentCreationStatus.Failed)
