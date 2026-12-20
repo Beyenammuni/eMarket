@@ -34,9 +34,24 @@ public sealed class IyzicoMarketplaceApprovalWorker : BackgroundService
         using var timer = new PeriodicTimer(PollInterval);
         try
         {
-            await ProcessPendingAsync(stoppingToken);
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-                await ProcessPendingAsync(stoppingToken);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await ProcessPendingAsync(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogError(exception, "Marketplace approval polling failed; the worker will retry on the next interval.");
+                }
+
+                if (!await timer.WaitForNextTickAsync(stoppingToken))
+                    break;
+            }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
