@@ -5,4 +5,14 @@ public sealed record CreateOrderResponse(
     decimal TotalAmount,
     decimal ShippingFee,
     string Status,
-    int TotalItems);
+    int TotalItems,
+    Guid CheckoutId,
+    IReadOnlyList<CreateOrderSubOrderResponse> Orders);
+
+public sealed record CreateOrderSubOrderResponse(
+    Guid Id,
+    Guid BusinessId,
+    decimal TotalAmount,
+    decimal ShippingFee,
+    int TotalItems,
+    string Status);
