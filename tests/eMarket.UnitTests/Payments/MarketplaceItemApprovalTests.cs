@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using eMarket.Domain.Payments;
 
 namespace eMarket.UnitTests.Payments;
@@ -93,5 +94,26 @@ public sealed class MarketplaceItemApprovalTests
                 "transaction-01",
                 "conversation-01",
                 DateTime.SpecifyKind(Now, DateTimeKind.Local)));
+    }
+
+    [Fact]
+    public void EfModel_EnforcesUniqueProviderTransactionId()
+    {
+        var options = new Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<
+            eMarket.Infrastructure.Persistence.AppDbContext>()
+            .UseSqlServer(
+                "Server=localhost;Database=MarketplaceApprovalModel;User Id=sa;Password=Test_password_123!;TrustServerCertificate=True")
+            .Options;
+
+        using var context = new eMarket.Infrastructure.Persistence.AppDbContext(options);
+        var entity = context.Model.FindEntityType(typeof(MarketplaceItemApproval));
+
+        Assert.NotNull(entity);
+        var transactionIndex = entity.GetIndexes().SingleOrDefault(index =>
+            index.Properties.Count == 1 &&
+            index.Properties[0].Name == nameof(MarketplaceItemApproval.PaymentTransactionId));
+
+        Assert.NotNull(transactionIndex);
+        Assert.True(transactionIndex.IsUnique);
     }
 }
