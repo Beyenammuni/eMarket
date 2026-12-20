@@ -6,6 +6,7 @@ using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Procurement;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Revenue;
+using eMarket.Domain.Payments;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.Common.Interfaces;
@@ -31,6 +32,7 @@ public interface IBusinessDbContext
     DbSet<Order> Orders { get; }
     DbSet<Payment> Payments { get; }
     DbSet<PaymentRefund> PaymentRefunds { get; }
+    DbSet<MarketplaceItemApproval> MarketplaceItemApprovals { get; }
 
     DbSet<BusinessActivityLog> BusinessActivityLogs { get; }
 
