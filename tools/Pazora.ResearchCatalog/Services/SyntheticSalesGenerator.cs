@@ -5,6 +5,7 @@ namespace Pazora.ResearchCatalog.Services;
 public sealed class SyntheticSalesGenerator(TimeProvider? timeProvider = null)
 {
     private const int MaximumDateRangeDays = 366;
+    private const int MaximumGeneratedRecords = 1_000_000;
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     public SyntheticDailySalesDataset Generate(
@@ -28,11 +29,16 @@ public sealed class SyntheticSalesGenerator(TimeProvider? timeProvider = null)
         if (dayCount > MaximumDateRangeDays)
             throw new ArgumentException($"Synthetic generation is limited to {MaximumDateRangeDays} inclusive days.");
 
-        var random = new Random(randomSeed);
-        var records = new List<SyntheticDailySale>(checked(snapshot.Products.Count * dayCount));
+        var recordCount = checked(snapshot.Products.Count * dayCount);
+        if (recordCount > MaximumGeneratedRecords)
+            throw new ArgumentException($"Generation would create {recordCount} records; the limit is {MaximumGeneratedRecords}.");
 
-        for (var day = fromDate; day <= toDate; day = day.AddDays(1))
+        var random = new Random(randomSeed);
+        var records = new List<SyntheticDailySale>(recordCount);
+
+        for (var dayOffset = 0; dayOffset < dayCount; dayOffset++)
         {
+            var day = fromDate.AddDays(dayOffset);
             foreach (var product in snapshot.Products)
             {
                 var quantity = random.Next(0, 9);
