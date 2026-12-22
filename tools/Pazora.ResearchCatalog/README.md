@@ -16,7 +16,7 @@ Only import data that you are authorized to collect and retain. This utility doe
 ## Import a public catalog snapshot
 
 ```powershell
-dotnet run --project tools/Pazora.ResearchCatalog -- import .\sample.catalog-import.json .\research-data
+dotnet run --project tools/Pazora.ResearchCatalog -- import .\tools\Pazora.ResearchCatalog\sample.catalog-import.json .\research-data
 ```
 
 The command creates a new file under research-data/public-catalog-snapshots. Existing snapshots are never overwritten; duplicate snapshot IDs fail rather than silently replacing a prior observation.
