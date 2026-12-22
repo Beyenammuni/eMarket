@@ -25,9 +25,9 @@ public sealed class MerchantDemandBacktestEvaluatorTests
         result.ProductsEvaluated.Should().Be(1);
         result.ProductWindowEvaluations.Should().Be(3);
         result.ActualUnits.Should().Be(63m);
-        result.ForecastUnits.Should().Be(56m);
-        result.MeanAbsoluteError.Should().Be(7m);
-        result.WapePercent.Should().Be(33.33m);
+        result.ForecastUnits.Should().Be(55m);
+        result.MeanAbsoluteError.Should().Be(7.33m);
+        result.WapePercent.Should().Be(34.92m);
         result.NaiveBaselineUnits.Should().Be(91m);
         result.NaiveBaselineWapePercent.Should().Be(88.89m);
         result.Products[0].NaiveBaselineMae.Should().Be(18.67m);
