@@ -46,8 +46,11 @@ public static class MerchantReplenishmentCalculator
             throw new ArgumentException("At least 14 complete daily observations are required.", nameof(dailySamples));
         if (dailySamples.Any(x => x.UnitsSold < 0))
             throw new ArgumentException("Daily demand cannot be negative.", nameof(dailySamples));
-        if (dailySamples.Select(x => x.Date).Distinct().Count() != dailySamples.Count)
+        var orderedDates = dailySamples.Select(x => x.Date).OrderBy(x => x).ToArray();
+        if (orderedDates.Distinct().Count() != dailySamples.Count)
             throw new ArgumentException("Daily demand dates must be unique.", nameof(dailySamples));
+        if (orderedDates[^1].DayNumber - orderedDates[0].DayNumber + 1 != dailySamples.Count)
+            throw new ArgumentException("Daily demand observations must cover consecutive calendar days.", nameof(dailySamples));
         if (serviceLevelPercent is not (90 or 95 or 97 or 99))
             throw new ArgumentOutOfRangeException(nameof(serviceLevelPercent), "Supported service levels are 90, 95, 97 and 99 percent.");
         if (leadTimeDays is < 0 or > 365)
