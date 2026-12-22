@@ -11,6 +11,7 @@ COPY src/eMarket.SharedKernel/eMarket.SharedKernel.csproj src/eMarket.SharedKern
 COPY tests/eMarket.UnitTests/eMarket.UnitTests.csproj tests/eMarket.UnitTests/
 COPY tests/eMarket.IntegrationTests/eMarket.IntegrationTests.csproj tests/eMarket.IntegrationTests/
 COPY tests/eMarket.ArchitectureTests/eMarket.ArchitectureTests.csproj tests/eMarket.ArchitectureTests/
+COPY tools/Pazora.ResearchCatalog/Pazora.ResearchCatalog.csproj tools/Pazora.ResearchCatalog/
 RUN dotnet restore eMarket.slnx
 
 COPY . .
