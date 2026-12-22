@@ -16,6 +16,8 @@ public sealed class CatalogImportServiceTests
         Assert.Equal("TRY", snapshot.Products[0].CurrencyCode);
         Assert.Equal("Coffee / Turkish Coffee", snapshot.Products[0].CategoryPath);
         Assert.Equal(125.50m, snapshot.Products[0].Price);
+        Assert.Single(snapshot.Products[0].Variants);
+        Assert.Equal("sku-1-100g", snapshot.Products[0].Variants[0].ExternalId);
         Assert.Equal(64, snapshot.ContentSha256.Length);
         Assert.Contains("batman-sanal-market-", snapshot.SnapshotId);
     }
@@ -69,7 +71,19 @@ public sealed class CatalogImportServiceTests
                     CategoryPath = "Coffee / Turkish Coffee",
                     Price = 125.50m,
                     CurrencyCode = "try",
-                    Availability = CatalogAvailability.InStock
+                    Availability = CatalogAvailability.InStock,
+                    Variants =
+                    [
+                        new ExternalCatalogVariant
+                        {
+                            ExternalId = "sku-1-100g",
+                            Name = "100 g package",
+                            UnitLabel = "100 g",
+                            Price = 119.99m,
+                            CurrencyCode = "TRY",
+                            Availability = CatalogAvailability.InStock
+                        }
+                    ]
                 }
             ]
         };
