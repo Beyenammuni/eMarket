@@ -285,4 +285,6 @@ Remaining gaps before calling this inventory optimization:
 - The first full build exposed missing imports for the shared merchant analytics contracts in the Phase 1 analyzer and Phase 3 evaluator. Both source files now import `eMarket.Application.Common.IRepositories` explicitly.
 - The subsequent build completed successfully.
 - The full unit-test run then exposed an incorrect expected value in the existing chronological backtest test: the three training windows produce forecasts of 13, 14, and 28 units (55 total), not 56. The matching expected MAE and WAPE are 7.33 and 34.92%. The test expectations were corrected; the evaluator calculation was not changed.
-- A new CI run is required after this test correction. No green full-suite result is claimed until that run completes.
+- The corrected CI run completed successfully on commit `743718610e084e521af897892b807114f7b05bdf`: solution build succeeded, all 281 unit tests passed, all 3 integration tests passed, vulnerability audit step completed successfully, and the production Docker image build succeeded.
+
+- CI pull-request base filters were propagated to the stacked retail feature branches so each stage can run the same .NET 10/SQL Server workflow when its PR is reviewed.
