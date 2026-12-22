@@ -14,6 +14,8 @@ public sealed class ProducerSupplyOfferConfiguration : IEntityTypeConfiguration<
         {
             table.HasCheckConstraint("CK_ProducerSupplyOffers_Values",
                 "[AvailableUnits] >= 0 AND [UnitPrice] > 0 AND [LeadTimeDays] >= 0");
+            table.HasCheckConstraint("CK_ProducerSupplyOffers_ProcurementTerms",
+                "([MinimumOrderQuantity] IS NULL OR [MinimumOrderQuantity] > 0) AND ([OrderMultipleUnits] IS NULL OR [OrderMultipleUnits] > 0)");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
@@ -25,6 +27,8 @@ public sealed class ProducerSupplyOfferConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.UnitPrice).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.Currency).HasMaxLength(10).IsRequired();
         builder.Property(x => x.LeadTimeDays).IsRequired();
+        builder.Property(x => x.MinimumOrderQuantity);
+        builder.Property(x => x.OrderMultipleUnits);
         builder.Property(x => x.IsLocal).IsRequired();
         builder.Property(x => x.IsVerified).IsRequired();
         builder.Property(x => x.VerifiedAtUtc);
