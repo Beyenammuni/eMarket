@@ -9,9 +9,9 @@ public static class MerchantReplenishmentEndpoints
     {
         app.MapGet("/api/seller/ai/replenishment", async (
             Guid businessId,
-            Guid? branchId,
-            int serviceLevelPercent,
-            int lookbackDays,
+            Guid branchId,
+            int? serviceLevelPercent,
+            int? lookbackDays,
             ICurrentUser currentUser,
             MerchantReplenishmentPlanningService planner,
             CancellationToken ct) =>
@@ -22,7 +22,7 @@ public static class MerchantReplenishmentEndpoints
             try
             {
                 var result = await planner.PlanAsync(
-                    businessId, branchId, serviceLevelPercent, lookbackDays, ct);
+                    businessId, branchId, serviceLevelPercent ?? 95, lookbackDays ?? 28, ct);
                 return Results.Ok(new
                 {
                     RecommendationOnly = true,
