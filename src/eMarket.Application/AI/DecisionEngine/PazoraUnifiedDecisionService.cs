@@ -2,7 +2,6 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Sales.Orders;
-using eMarket.Domain.Procurement;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.AI.DecisionEngine;
@@ -106,18 +105,6 @@ public sealed class PazoraUnifiedDecisionService(
             x.ProducerBusinessId.Value, x.ProductId.Value, x.AvailableUnits,
             x.UnitPrice, x.Currency, x.LeadTimeDays, x.IsLocal, x.IsVerified)).ToArray();
 
-        // Only accepted orders with unreceived units are reliable inbound supply.
-        // Submitted, rejected, cancelled and fully received orders are deliberately excluded.
-        var inboundPurchaseOrders = await db.SupplierPurchaseOrders.AsNoTracking()
-            .Where(x => branchIdValues.Contains(x.DestinationBranchId.Value) &&
-                productIdValues.Contains(x.ProductId.Value) &&
-                (x.Status == SupplierPurchaseOrderStatus.Accepted ||
-                 x.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
-                x.OrderedUnits > x.ReceivedUnits)
-            .Select(x => new InboundPurchaseOrderSnapshot(
-                x.ProductId.Value, x.DestinationBranchId.Value, x.OrderedUnits - x.ReceivedUnits))
-            .ToListAsync(cancellationToken);
-
         var household = new HouseholdPlanningProfile(
             request.Budget, request.Currency, request.PlanningDays,
             request.MinimumRemainingShelfLifeDays,
@@ -126,7 +113,7 @@ public sealed class PazoraUnifiedDecisionService(
         var result = engine.Evaluate(new UnifiedDecisionRequest(
             asOfDate, asOfUtc, household, lotSnapshots, demand, producerOffers,
             request.RetailPlanningHorizonDays, request.NearExpiryWindowDays,
-            request.ProcurementBudget, request.PreferLocalProducers, inboundPurchaseOrders));
+            request.ProcurementBudget, request.PreferLocalProducers));
 
         var aggregateRows = await db.BranchInventories.AsNoTracking()
             .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
