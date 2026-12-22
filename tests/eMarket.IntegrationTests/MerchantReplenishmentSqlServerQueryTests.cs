@@ -91,6 +91,35 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.Equal(28, plan.LookbackDays);
             Assert.Equal(95, plan.ServiceLevelPercent);
             Assert.Empty(plan.Products);
+
+            var foreignBranchResult = Branch.Create(
+                BusinessId.New(),
+                "Foreign Integration Branch",
+                "Other Test Address",
+                "Batman",
+                "Merkez",
+                "+905000000001",
+                null,
+                null);
+            Assert.True(foreignBranchResult.IsSuccess);
+            db.Branches.Add(foreignBranchResult.Value!);
+            await db.SaveChangesAsync();
+
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => planner.PlanAsync(
+                businessId.Value,
+                foreignBranchResult.Value!.Id.Value,
+                serviceLevelPercent: 95,
+                lookbackDays: 28));
+
+            var deniedPlanner = new MerchantReplenishmentPlanningService(
+                db,
+                new AuthenticatedCurrentUser(),
+                new DenyBusinessAuthorization());
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => deniedPlanner.PlanAsync(
+                businessId.Value,
+                branch.Id.Value,
+                serviceLevelPercent: 95,
+                lookbackDays: 28));
         }
         finally
         {
@@ -134,6 +163,29 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
         public IReadOnlyCollection<string> Roles => ["Seller"];
         public BusinessRole? BusinessRole => null;
         public bool IsInRole(string role) => Roles.Contains(role, StringComparer.Ordinal);
+    }
+
+    private sealed class DenyBusinessAuthorization : IBusinessAuthorization
+    {
+        public Task<bool> IsMemberAsync(
+            BusinessId businessId,
+            UserId userId,
+            CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<bool> HasRoleAsync(
+            BusinessId businessId,
+            UserId userId,
+            BusinessRole role,
+            CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<bool> HasPermissionAsync(
+            BusinessId businessId,
+            string permission,
+            CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+        public Task<bool> HasPermissionOnAnyBusinessAsync(
+            string permission,
+            CancellationToken cancellationToken = default) => Task.FromResult(false);
     }
 
     private sealed class AllowBusinessAuthorization : IBusinessAuthorization
