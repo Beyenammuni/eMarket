@@ -261,3 +261,15 @@ Remaining gaps before calling this inventory optimization:
 - Existing offers with null terms retain their previous allocation behavior.
 - Validation status: deterministic tests were added for nullable defaults, invalid values, MOQ/pack rounding, and insufficient capacity. Tests/build and migration execution have not been run in this environment.
 - Lead-time-aware reorder points and safety stock are still not implemented. The existing seven-day history and unmeasured backtest results are not sufficient to claim a production service-level policy.
+
+
+## 16. Phase 4C — seller-only lead-time replenishment planning (2026-12-22)
+
+- Added a separate seller planning service and `GET /api/seller/ai/replenishment`; the customer unified-decision route and its service were not changed.
+- The endpoint requires authentication, `Products.ManageStock` permission for the requested business, and active branches are always loaded by that business ID. A supplied branch must belong to the same business. The query is capped at 20 active branches.
+- Demand history uses 14–90 complete UTC calendar days (28 by default), filtered by the selected business, selected branches, and Paid/Processing/Shipped/Delivered orders. Missing product/day rows are explicitly zero-filled.
+- Inventory position uses only available units from non-blocked, storage-verified, non-expired inventory lots, plus outstanding units from accepted/partially received purchase orders belonging to the buyer business and selected destination branches. Aggregate branch stock not represented by lots is surfaced as a warning and excluded rather than silently counted as safe stock.
+- The deterministic calculator estimates average daily demand and sample standard deviation, then computes lead-time demand and safety stock with a normal-approximation z-score for explicit 90%, 95%, 97%, or 99% target service-level inputs. It respects supplier MOQ and order multiples and reports supplier capacity shortfall rather than silently clipping the suggested quantity.
+- Results are scenario-based per verified supplier offer, currency-matched to the product, and remain advisory. No purchase order is created and no inventory or supplier capacity is mutated.
+- Important limitation: the selected service level is a planning target, not a measured achieved service level. The normal approximation has not been calibrated against historical service-level backtests and may be weak for intermittent/zero-inflated demand. No automatic purchasing is enabled.
+- Tests were added for service-level z-scores, lead time, inbound supply, MOQ/pack rounding, capacity shortfall, zero lead time, and invalid inputs. Build/tests, EF SQL Server query translation, endpoint authorization integration tests, and migration execution have not been run in this environment.
