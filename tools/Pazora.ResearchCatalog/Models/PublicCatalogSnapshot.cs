@@ -27,4 +27,17 @@ public sealed record PublicCatalogProductSnapshot
     public required CatalogAvailability Availability { get; init; }
     public string? ProductUrl { get; init; }
     public string? ImageUrl { get; init; }
+    public IReadOnlyList<PublicCatalogVariantSnapshot> Variants { get; init; } = [];
+}
+
+public sealed record PublicCatalogVariantSnapshot
+{
+    public required string ExternalId { get; init; }
+    public required string Name { get; init; }
+    public string? Barcode { get; init; }
+    public string? UnitLabel { get; init; }
+    public required decimal Price { get; init; }
+    public required string CurrencyCode { get; init; }
+    public required CatalogAvailability Availability { get; init; }
+    public string? ProductUrl { get; init; }
 }
