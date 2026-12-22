@@ -171,3 +171,22 @@ Review:
 - Draft pull request: [#35 — merchant sales data quality diagnostics](https://github.com/Beyenammuni/eMarket/pull/35).
 - No merge to `main` has been performed.
 - GitHub Actions has not reported a test run for the feature-branch commits at the time of this update. Run `dotnet test tests/eMarket.UnitTests/eMarket.UnitTests.csproj` from the local solution before merging.
+
+## 11. Implementation progress — Phase 2
+
+**Status:** Product-level demand baseline added on `feature/retail-product-demand-forecasting`; automated validation is still pending.
+
+Added:
+- `MerchantProductDailySales` and `GetProductDailySalesAsync` to the existing merchant analytics contract.
+- A repository query that groups paid/fulfillable order-item quantities by product and calendar day while retaining the existing business, optional branch, reporting-period, and order-status filters.
+- `MerchantProductDemandForecast` and `MerchantDemandForecaster.BuildProducts`, producing separate seven-day unit-demand estimates per product from up to seven calendar days in the selected reporting period.
+- Product forecasts are zero-filled across days inside the selected sample, sorted by estimated units, limited to at most 100 products, and explicitly marked `AccuracyMeasured = false`.
+- `MerchantAiAssistant` loads the product/day series sequentially on its scoped DbContext and includes the forecasts in its facts and response.
+- `MerchantProductDemandForecasterTests` covers independent product forecasts, zero-sale days, short reporting periods, exclusion of rows before the selected period, negative units, and UTC-period validation.
+
+Boundaries:
+- This is a transparent moving-average baseline, not a trained or validated predictive model.
+- It forecasts products with sales rows in the selected sample; it does not infer demand for never-sold or newly listed products.
+- No inventory quantities, purchase orders, stock mutation, checkout, payment, subscription, or nutrition-consent logic was changed.
+- The new repository query has not yet been executed against SQL Server in this environment. Verify EF Core translation and run the full unit/integration test suite locally or in CI before merging.
+- Phase 1 remains in draft PR #35. This Phase 2 branch is based on the Phase 1 branch and its PR should target that branch until Phase 1 is reviewed and merged.

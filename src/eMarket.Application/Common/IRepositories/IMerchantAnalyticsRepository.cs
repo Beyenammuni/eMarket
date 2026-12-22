@@ -17,6 +17,13 @@ public interface IMerchantAnalyticsRepository
         DateTime toUtc,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<MerchantProductDailySales>> GetProductDailySalesAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<MerchantTopProduct>> GetTopProductsAsync(
         Guid businessId,
         Guid? branchId,
@@ -54,6 +61,12 @@ public sealed record MerchantDailySales(
     int OrdersCount,
     int UnitsSold,
     decimal Revenue);
+
+public sealed record MerchantProductDailySales(
+    Guid ProductId,
+    string ProductName,
+    DateTime Date,
+    int UnitsSold);
 
 public sealed record MerchantTopProduct(
     Guid ProductId,

@@ -111,6 +111,52 @@ public sealed class MerchantAnalyticsRepository(
             .ToList();
     }
 
+    public async Task<IReadOnlyList<MerchantProductDailySales>> GetProductDailySalesAsync(
+        Guid businessId,
+        Guid? branchId,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ValidatePeriod(fromUtc, toUtc);
+
+        var orders = GetSalesOrders(
+            businessId, branchId, fromUtc, toUtc);
+
+        var results = await orders
+            .SelectMany(order => order.Items.Select(item => new
+            {
+                item.ProductId,
+                item.ProductName,
+                order.CreatedAt,
+                item.Quantity
+            }))
+            .GroupBy(item => new
+            {
+                item.ProductId,
+                item.ProductName,
+                Date = item.CreatedAt.Date
+            })
+            .Select(group => new
+            {
+                ProductId = group.Key.ProductId,
+                ProductName = group.Key.ProductName,
+                Date = group.Key.Date,
+                UnitsSold = group.Sum(item => item.Quantity)
+            })
+            .OrderBy(item => item.ProductId)
+            .ThenBy(item => item.Date)
+            .ToListAsync(cancellationToken);
+
+        return results
+            .Select(item => new MerchantProductDailySales(
+                item.ProductId.Value,
+                item.ProductName,
+                item.Date,
+                item.UnitsSold))
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<MerchantTopProduct>> GetTopProductsAsync(
         Guid businessId,
         Guid? branchId,
