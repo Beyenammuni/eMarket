@@ -94,12 +94,13 @@ public static class MerchantSalesDataQualityAnalyzer
                 duplicateDays.Sum(x => x.Count() - 1));
         }
 
-        var exclusiveEndDate = toUtc.TimeOfDay == TimeSpan.Zero
-            ? toUtc.Date
-            : toUtc.Date.AddDays(1);
+        var firstCalendarDay = fromUtc.Date;
+        var lastCalendarDay = toUtc.AddTicks(-1).Date;
 
+        // Daily aggregates contain a calendar date, not the original order timestamp.
+        // Validate against inclusive calendar boundaries derived from the UTC interval.
         var outsidePeriod = dailySales
-            .Where(x => x.Date.Date < fromUtc.Date || x.Date.Date >= exclusiveEndDate)
+            .Where(x => x.Date.Date < firstCalendarDay || x.Date.Date > lastCalendarDay)
             .ToArray();
 
         if (outsidePeriod.Length > 0)
@@ -223,8 +224,6 @@ public static class MerchantSalesDataQualityAnalyzer
                 duplicateSignals.Sum(x => x.Count() - 1));
         }
 
-        var firstCalendarDay = fromUtc.Date;
-        var lastCalendarDay = toUtc.AddTicks(-1).Date;
         var calendarDays = (lastCalendarDay - firstCalendarDay).Days + 1;
         var datesWithSalesRows = dailySales
             .Select(x => x.Date.Date)
