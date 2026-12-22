@@ -1,0 +1,121 @@
+using eMarket.Application.AI.Merchant;
+using eMarket.Application.Common.IRepositories;
+using FluentAssertions;
+
+namespace eMarket.UnitTests.AI;
+
+public sealed class MerchantDemandBacktestEvaluatorTests
+{
+    [Fact]
+    public void Evaluate_Should_UseChronologicalWindows_AndCompareWithLastValueBaseline()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var toUtc = fromUtc.AddDays(28);
+        var productId = Guid.NewGuid();
+        var facts = new List<MerchantProductDailySales>();
+
+        AddDaily(facts, productId, "Coffee", fromUtc, [1, 1, 1, 1, 1, 1, 7]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(7), [2, 2, 2, 2, 2, 2, 2]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(14), [4, 4, 4, 4, 4, 4, 4]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(21), [3, 3, 3, 3, 3, 3, 3]);
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(facts, fromUtc, toUtc);
+
+        result.EvaluationWindows.Should().Be(3);
+        result.ProductsEvaluated.Should().Be(1);
+        result.ProductWindowEvaluations.Should().Be(3);
+        result.ActualUnits.Should().Be(63m);
+        result.ForecastUnits.Should().Be(55m);
+        result.MeanAbsoluteError.Should().Be(7.33m);
+        result.WapePercent.Should().Be(34.92m);
+        result.NaiveBaselineUnits.Should().Be(91m);
+        result.NaiveBaselineWapePercent.Should().Be(88.89m);
+        result.Products[0].NaiveBaselineMae.Should().Be(18.67m);
+        result.StockoutCensoringEvaluated.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Evaluate_Should_ReturnNullWape_WhenEvaluationActualDemandIsZero()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var facts = new[]
+        {
+            new MerchantProductDailySales(productId, "Tea", fromUtc.AddDays(2), 5)
+        };
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(
+            facts, fromUtc, fromUtc.AddDays(14));
+
+        result.WapePercent.Should().BeNull();
+        result.Products[0].WapePercent.Should().BeNull();
+        result.ActualUnits.Should().Be(0m);
+        result.ForecastUnits.Should().Be(5m);
+    }
+
+    [Fact]
+    public void Evaluate_Should_RejectPeriodsThatAreNotWholeUtcDays()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+        var toUtc = fromUtc.AddDays(14);
+
+        var act = () => MerchantDemandBacktestEvaluator.Evaluate(
+            Array.Empty<MerchantProductDailySales>(), fromUtc, toUtc);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Evaluate_Should_RejectInsufficientHistory()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var act = () => MerchantDemandBacktestEvaluator.Evaluate(
+            Array.Empty<MerchantProductDailySales>(), fromUtc, fromUtc.AddDays(13));
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void Evaluate_Should_RejectNegativeOrOutOfRangeFacts()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var negative = new[]
+        {
+            new MerchantProductDailySales(productId, "Sugar", fromUtc, -1)
+        };
+        var outsidePeriod = new[]
+        {
+            new MerchantProductDailySales(productId, "Sugar", fromUtc.AddDays(14), 2)
+        };
+
+        var negativeAct = () => MerchantDemandBacktestEvaluator.Evaluate(
+            negative, fromUtc, fromUtc.AddDays(14));
+        var outsideAct = () => MerchantDemandBacktestEvaluator.Evaluate(
+            outsidePeriod, fromUtc, fromUtc.AddDays(14));
+
+        negativeAct.Should().Throw<MerchantAnalyticsDataException>();
+        outsideAct.Should().Throw<MerchantAnalyticsDataException>();
+    }
+
+    private static void AddDaily(
+        ICollection<MerchantProductDailySales> facts,
+        Guid productId,
+        string productName,
+        DateTime start,
+        IReadOnlyList<int> units)
+    {
+        for (var day = 0; day < units.Count; day++)
+        {
+            if (units[day] == 0)
+                continue;
+
+            facts.Add(new MerchantProductDailySales(
+                productId,
+                productName,
+                start.AddDays(day),
+                units[day]));
+        }
+    }
+}

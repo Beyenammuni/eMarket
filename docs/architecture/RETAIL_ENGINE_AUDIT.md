@@ -190,3 +190,51 @@ Boundaries:
 - No inventory quantities, purchase orders, stock mutation, checkout, payment, subscription, or nutrition-consent logic was changed.
 - The new repository query has not yet been executed against SQL Server in this environment. Verify EF Core translation and run the full unit/integration test suite locally or in CI before merging.
 - Phase 1 remains in draft PR #35. This Phase 2 branch is based on the Phase 1 branch and its PR should target that branch until Phase 1 is reviewed and merged.
+
+## 12. Implementation progress — Phase 3
+
+**Status:** A deterministic chronological backtesting evaluator and focused unit tests have been added on `feature/retail-demand-backtesting`. Execution remains pending.
+
+Added:
+- `MerchantDemandBacktestEvaluator` evaluates product demand using rolling chronological windows. Training observations always precede the evaluation horizon; no random shuffling or future-data leakage is used.
+- Defaults are seven training days, seven evaluation days, and a seven-day step. The evaluator requires complete UTC calendar-day boundaries and enough history for at least one full train/evaluation window.
+- Metrics include MAE and WAPE for the moving-average forecast, plus a naïve last-observed-day baseline for comparison. WAPE is null when actual evaluation demand is zero rather than dividing by zero.
+- Results are reported per product and in aggregate, with window counts and explicit data limitations.
+- `MerchantDemandBacktestEvaluatorTests` covers chronological evaluation, baseline comparison, zero-actual WAPE handling, invalid date boundaries, insufficient history, and invalid/out-of-range facts.
+
+Important limitations:
+- This evaluator is a pure application-layer component and is not yet exposed through an API or merchant UI.
+- Missing product/day rows are treated as zero demand, matching the current sales-facts source. This assumption can bias metrics if missing rows mean incomplete ingestion.
+- Historical stockout-censored demand, promotions, holidays, product lifecycle changes, and supplier lead times are not modeled.
+- Backtest metrics are not evidence of production accuracy until the tests execute and the evaluator is run against representative, tenant-scoped historical data.
+- No inventory, purchasing, checkout, payment, subscription, or nutrition-consent behavior was changed.
+
+Review:
+- Phase 3 is stacked on Phase 2 and should target `feature/retail-product-demand-forecasting` until the earlier phases are reviewed and merged.
+- Do not mark forecasts as validated or enable automated replenishment based only on this evaluator.
+
+## 13. Phase 4 assessment — existing inventory/procurement decision engine
+
+The repository already contains `PazoraUnifiedDecisionEngine` and `PazoraUnifiedDecisionService`; Phase 4 should extend this implementation rather than create a second replenishment engine.
+
+Verified existing behavior:
+- Uses branch-scoped daily demand observations for the selected products.
+- Uses seven calendar days of sales and projects demand across the configured retail planning horizon.
+- Uses branch inventory lots and their available quantities; excludes blocked, storage-unverified, unsafe, expired, and insufficient-shelf-life lots from eligible household allocation.
+- Uses verified producer offers, available capacity, currency, local preference, unit price, and supplier lead time as an offer eligibility/ranking input.
+- Produces procurement needs and uncovered quantities as advisory output; it does not create purchase orders or mutate inventory.
+- Existing unit tests cover FEFO allocation, safety/expiry exclusions, verified producer capacity, zero-sales warnings, and the effect of household allocations on retail stock.
+
+Correction made during this phase assessment:
+- `PazoraUnifiedDecisionService` previously compared aggregate available branch inventory (`Quantity - ReservedQuantity`) with the sum of lot `QuantityRemaining`, which includes reserved units. The comparison now uses each lot's `AvailableQuantity` (`QuantityRemaining - ReservedQuantity`) so both sides use the same availability semantics.
+
+Remaining gaps before calling this inventory optimization:
+- Supplier `LeadTimeDays` currently acts as an eligibility cutoff; it does not extend the demand-coverage calculation or determine a lead-time-aware reorder point.
+- No supplier minimum order quantity, order multiple/pack size, or per-product procurement terms are represented in `ProducerSupplyOffer`.
+- The current target is a forecast-horizon demand quantity; there is no statistically derived safety stock or configurable service level.
+- Open inbound purchase orders are not included in the stock position used by this decision engine.
+- Forecasts still use a seven-day moving average and are not gated by real historical backtest performance.
+- Historical demand during stockouts cannot be reconstructed from the current sales-only observations.
+- The service must continue to enforce that selected branches belong to the requesting business through its authenticated caller/authorization boundary; branch IDs alone must never be treated as tenant authorization.
+
+**Decision:** Do not add a parallel planner or invent MOQ, pack size, service-level, or supplier reliability values. The next safe Phase 4 slice is to model the missing procurement terms and inbound supply position explicitly, then add lead-time-aware safety stock with tests. Until those inputs exist, current procurement output remains advisory and should not trigger automatic purchasing.
