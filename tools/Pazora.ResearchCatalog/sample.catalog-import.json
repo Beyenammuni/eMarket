@@ -18,7 +18,29 @@
       "currencyCode": "TRY",
       "availability": "inStock",
       "productUrl": "https://example.com/catalog/demo-001",
-      "imageUrl": null
+      "imageUrl": null,
+      "variants": [
+        {
+          "externalId": "demo-001-100g",
+          "name": "100 g package",
+          "barcode": null,
+          "unitLabel": "100 g",
+          "price": 99.95,
+          "currencyCode": "TRY",
+          "availability": "inStock",
+          "productUrl": "https://example.com/catalog/demo-001-100g"
+        },
+        {
+          "externalId": "demo-001-250g",
+          "name": "250 g package",
+          "barcode": null,
+          "unitLabel": "250 g",
+          "price": 219.90,
+          "currencyCode": "TRY",
+          "availability": "unknown",
+          "productUrl": null
+        }
+      ]
     },
     {
       "externalId": "demo-002",
