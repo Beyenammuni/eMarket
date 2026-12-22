@@ -12,14 +12,14 @@ public sealed class CatalogImportServiceTests
         var snapshot = service.Import(CreateImport());
 
         Assert.Equal(1, snapshot.ProductCount);
-        Assert.Equal("Batman Sanal Market", snapshot.SourceName);
+        Assert.Equal("Example Retailer", snapshot.SourceName);
         Assert.Equal("TRY", snapshot.Products[0].CurrencyCode);
         Assert.Equal("Coffee / Turkish Coffee", snapshot.Products[0].CategoryPath);
         Assert.Equal(125.50m, snapshot.Products[0].Price);
         Assert.Single(snapshot.Products[0].Variants);
         Assert.Equal("sku-1-100g", snapshot.Products[0].Variants[0].ExternalId);
         Assert.Equal(64, snapshot.ContentSha256.Length);
-        Assert.Contains("batman-sanal-market-", snapshot.SnapshotId);
+        Assert.Contains("example-retailer-", snapshot.SnapshotId);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class CatalogImportServiceTests
         {
             Source = new CatalogSourceMetadata
             {
-                Name = "Batman Sanal Market",
+                Name = "Example Retailer",
                 SourceUrl = "https://example.com/catalog",
                 CapturedAtUtc = new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.Zero),
                 CaptureMethod = "Authorized export"
