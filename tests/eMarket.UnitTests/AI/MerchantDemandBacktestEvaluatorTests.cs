@@ -30,7 +30,7 @@ public sealed class MerchantDemandBacktestEvaluatorTests
         result.WapePercent.Should().Be(33.33m);
         result.NaiveBaselineUnits.Should().Be(91m);
         result.NaiveBaselineWapePercent.Should().Be(88.89m);
-        result.Products[0].NaiveBaselineMae.Should().Be(56m / 3m);
+        result.Products[0].NaiveBaselineMae.Should().Be(18.67m);
         result.StockoutCensoringEvaluated.Should().BeFalse();
     }
 
