@@ -275,3 +275,6 @@ Remaining gaps before calling this inventory optimization:
 - Tests were added for service-level z-scores, lead time, inbound supply, MOQ/pack rounding, capacity shortfall, zero lead time, and invalid inputs. Build/tests, EF SQL Server query translation, endpoint authorization integration tests, and migration execution have not been run in this environment.
 
 - Stock reconciliation safeguard: eligible lot quantities are capped to aggregate branch available stock; untracked aggregate units are excluded and mismatches in either direction are surfaced as warnings.
+
+- Further data limitations: demand and stock are aggregated at `ProductId` (not per variant); returns/post-sale adjustments are not deducted from unit demand. The calculation assumes fixed supplier lead time and independent daily demand observations.
+- The CI workflow branch filters were extended to include the stacked retail-engine feature branches. No workflow run was visible at the time of this update, so this is not evidence of a successful build or test run.
