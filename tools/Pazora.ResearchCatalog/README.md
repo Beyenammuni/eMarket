@@ -4,12 +4,12 @@ This is an isolated, file-based research utility. It is deliberately not referen
 
 It maintains two physically separate datasets:
 
-- public-catalog-snapshots/: observed public product details, source URLs, category paths, prices, availability, capture time, import time, and a SHA-256 content fingerprint.
+- public-catalog-snapshots/: observed public product details and product variants, source URLs, category paths, prices, availability, capture time, import time, and a SHA-256 content fingerprint.
 - synthetic-daily-sales/: simulated daily quantities and revenue generated for algorithm testing. Every dataset is explicitly marked synthetic and links to the catalog snapshot used as its product/price reference.
 
 ## Input contract
 
-Prepare a UTF-8 JSON file matching sample.catalog-import.json. The source must be identified, the capture timestamp must be supplied, and each product must have a source-specific external ID, name, category path, price, three-letter currency code, and availability value (unknown, inStock, or outOfStock). URLs must be absolute HTTP(S) URLs.
+Prepare a UTF-8 JSON file matching sample.catalog-import.json. The source must be identified, the capture timestamp must be supplied, and each product must have a source-specific external ID, name, category path, price, three-letter currency code, and availability value (unknown, inStock, or outOfStock). Optional variants have their own external IDs, names, unit labels, barcodes, prices, currencies, availability, and product URLs. URLs must be absolute HTTP(S) URLs.
 
 Only import data that you are authorized to collect and retain. This utility does not scrape websites or bypass access controls; collection and normalization happen before this import step.
 
@@ -27,7 +27,7 @@ The command creates a new file under research-data/public-catalog-snapshots. Exi
 dotnet run --project tools/Pazora.ResearchCatalog -- generate-sales .\research-data\public-catalog-snapshots\<snapshot-file>.json .\research-data 2026-01-01 2026-01-30 4201 --confirm-synthetic-only
 ```
 
-The generator uses the supplied seed so quantities are reproducible. It copies observed product names and prices as reference attributes, but the quantities and revenue are generated values. They are not retailer sales and must not be used as factual demand evidence.
+The generator uses the supplied seed so quantities are reproducible. It copies observed product names and product/variant prices as reference attributes, and creates a separate synthetic series for each variant where variants exist. Quantities and revenue are generated values. They are not retailer sales and must not be used as factual demand evidence.
 
 ## Safety boundary
 
