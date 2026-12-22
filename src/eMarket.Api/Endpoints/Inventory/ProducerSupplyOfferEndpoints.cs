@@ -18,7 +18,8 @@ public static class ProducerSupplyOfferEndpoints
             if (!currentUser.IsAuthenticated || currentUser.UserId is null)
                 return Results.Unauthorized();
             if (request.BusinessId == Guid.Empty || request.ProductId == Guid.Empty ||
-                request.AvailableUnits <= 0 || request.LeadTimeDays < 0)
+                request.AvailableUnits <= 0 || request.LeadTimeDays < 0 ||
+                request.MinimumOrderQuantity is <= 0 || request.OrderMultipleUnits is <= 0)
                 return Results.BadRequest(new { Error = "Business/product IDs, positive capacity and non-negative lead time are required." });
 
             var businessId = BusinessId.Create(request.BusinessId);
@@ -37,13 +38,15 @@ public static class ProducerSupplyOfferEndpoints
 
             var offer = ProducerSupplyOffer.Create(businessId, product.Id,
                 request.AvailableUnits, product.Price.Amount, product.Price.Currency.ToString(),
-                request.LeadTimeDays, DateTime.UtcNow);
+                request.LeadTimeDays, DateTime.UtcNow,
+                request.MinimumOrderQuantity, request.OrderMultipleUnits);
             db.ProducerSupplyOffers.Add(offer);
             await db.SaveChangesAsync(ct);
 
             return Results.Created($"/api/seller/producers/offers/{offer.Id}",
                 new { offer.Id, ProductId = offer.ProductId.Value, offer.AvailableUnits,
                     offer.UnitPrice, offer.Currency, offer.LeadTimeDays,
+                    offer.MinimumOrderQuantity, offer.OrderMultipleUnits,
                     offer.IsVerified, Message = "Offer saved as pending verification. It will not be used for procurement until an administrator verifies it." });
         })
         .RequireAuthorization()
@@ -99,6 +102,8 @@ public static class ProducerSupplyOfferEndpoints
                     x.UnitPrice,
                     x.Currency,
                     x.LeadTimeDays,
+                    x.MinimumOrderQuantity,
+                    x.OrderMultipleUnits,
                     x.IsLocal,
                     x.IsVerified,
                     x.VerifiedAtUtc,
@@ -116,5 +121,5 @@ public static class ProducerSupplyOfferEndpoints
     }
 }
 
-public sealed record CreateProducerSupplyOfferRequest(Guid BusinessId, Guid ProductId, int AvailableUnits, int LeadTimeDays);
+public sealed record CreateProducerSupplyOfferRequest(Guid BusinessId, Guid ProductId, int AvailableUnits, int LeadTimeDays, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null);
 public sealed record VerifyProducerSupplyOfferRequest(bool IsLocal);
