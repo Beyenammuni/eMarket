@@ -238,3 +238,14 @@ Remaining gaps before calling this inventory optimization:
 - The service must continue to enforce that selected branches belong to the requesting business through its authenticated caller/authorization boundary; branch IDs alone must never be treated as tenant authorization.
 
 **Decision:** Do not add a parallel planner or invent MOQ, pack size, service-level, or supplier reliability values. The next safe Phase 4 slice is to model the missing procurement terms and inbound supply position explicitly, then add lead-time-aware safety stock with tests. Until those inputs exist, current procurement output remains advisory and should not trigger automatic purchasing.
+
+
+## 14. Phase 4A — accepted inbound supply position (2026-12-22)
+
+- Reused the existing `SupplierPurchaseOrder` aggregate; no parallel purchase-order model was introduced.
+- The pure decision engine accepts explicit inbound purchase-order snapshots and reports eligible on-hand stock, inbound units, and total inventory position separately; inbound units reduce the advisory replenishment shortage.
+- The existing `SupplierPurchaseOrder` lifecycle makes only outstanding quantities from `Accepted` and `PartiallyReceived` orders eligible as inbound supply. `Submitted`, `Rejected`, `Cancelled`, and fully `Received` orders must be excluded; received quantities already enter inventory through the receiving workflow.
+- **Security boundary:** the current `PazoraUnifiedDecisionService` is also called by the customer unified-decision endpoint. It deliberately does not load or pass supplier purchase orders. Do not wire this data into the customer flow. A seller-only replenishment service/endpoint must first authorize the buyer business and prove each destination branch belongs to that business.
+- This engine capability is advisory only: it does not create purchase orders, receive stock, or mutate supplier capacity.
+- Supplier MOQ/pack-size terms are not present on `ProducerSupplyOffer`; no values are inferred. Lead-time-aware reorder point and safety-stock policy remain a subsequent slice because the current seven-day demand sample is not sufficient evidence for a production service-level promise.
+- Validation status: deterministic tests were added for inbound subtraction and invalid snapshots, but no test/build execution is claimed. SQL Server query translation and seller tenant/branch authorization still require integration validation.

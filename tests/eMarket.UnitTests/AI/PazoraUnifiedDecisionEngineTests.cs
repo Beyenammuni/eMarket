@@ -89,6 +89,43 @@ public sealed class PazoraUnifiedDecisionEngineTests
     }
 
     [Fact]
+    public void Evaluate_SubtractsAcceptedInboundPurchaseOrdersFromInventoryPosition()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var productId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var history = Enumerable.Range(1, 7)
+            .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2))
+            .ToArray();
+        var inbound = new InboundPurchaseOrderSnapshot(productId, branchId, 10);
+
+        var request = Request(today, 100m, [], [], history, []) with
+        {
+            InboundPurchaseOrders = [inbound]
+        };
+        var result = _engine.Evaluate(request);
+        var procurement = Assert.Single(result.ProcurementNeeds);
+
+        Assert.Equal(0, procurement.EligibleStockUnits);
+        Assert.Equal(10, procurement.InboundUnits);
+        Assert.Equal(10, procurement.InventoryPositionUnits);
+        Assert.Equal(18, procurement.UncoveredUnits);
+    }
+
+    [Fact]
+    public void Evaluate_RejectsInvalidInboundPurchaseOrderSnapshots()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var invalid = new InboundPurchaseOrderSnapshot(Guid.NewGuid(), Guid.NewGuid(), 0);
+        var request = Request(today, 100m, [], [], [], []) with
+        {
+            InboundPurchaseOrders = [invalid]
+        };
+
+        Assert.Throws<ArgumentException>(() => _engine.Evaluate(request));
+    }
+
+    [Fact]
     public void Evaluate_ExplicitZeroSalesDaysProduceLowEvidenceForecastAndWarning()
     {
         var today = new DateOnly(2026, 12, 18);

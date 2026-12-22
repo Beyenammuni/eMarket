@@ -10,14 +10,15 @@ public sealed record HouseholdProductNeed(Guid ProductId, int RequiredUnits, int
 public sealed record HouseholdPlanningProfile(decimal Budget, string Currency, int PlanningDays, int MinimumRemainingShelfLifeDays, IReadOnlyList<HouseholdProductNeed> Needs);
 public sealed record InventoryLotSnapshot(Guid LotId, Guid ProductId, Guid BranchId, string LotCode, int AvailableUnits, decimal UnitPrice, string Currency, DateOnly? ExpiryDate, bool StorageConditionsVerified, InventorySafetyStatus SafetyStatus, DateTime LastUpdatedUtc);
 public sealed record DailyDemandObservation(Guid ProductId, Guid BranchId, DateOnly Date, int UnitsSold);
+public sealed record InboundPurchaseOrderSnapshot(Guid ProductId, Guid BranchId, int OutstandingUnits);
 public sealed record LocalProducerOffer(Guid ProducerId, Guid ProductId, int AvailableUnits, decimal UnitPrice, string Currency, int LeadTimeDays, bool IsLocal, bool IsVerified);
-public sealed record UnifiedDecisionRequest(DateOnly AsOfDate, DateTime AsOfUtc, HouseholdPlanningProfile Household, IReadOnlyList<InventoryLotSnapshot> InventoryLots, IReadOnlyList<DailyDemandObservation> DemandHistory, IReadOnlyList<LocalProducerOffer> ProducerOffers, int RetailPlanningHorizonDays = 14, int NearExpiryWindowDays = 7, decimal? ProcurementBudget = null, bool PreferLocalProducers = true);
+public sealed record UnifiedDecisionRequest(DateOnly AsOfDate, DateTime AsOfUtc, HouseholdPlanningProfile Household, IReadOnlyList<InventoryLotSnapshot> InventoryLots, IReadOnlyList<DailyDemandObservation> DemandHistory, IReadOnlyList<LocalProducerOffer> ProducerOffers, int RetailPlanningHorizonDays = 14, int NearExpiryWindowDays = 7, decimal? ProcurementBudget = null, bool PreferLocalProducers = true, IReadOnlyList<InboundPurchaseOrderSnapshot>? InboundPurchaseOrders = null);
 public sealed record HouseholdBasketAllocation(Guid ProductId, Guid LotId, Guid BranchId, string LotCode, int Quantity, decimal UnitPrice, decimal LineTotal, DateOnly? ExpiryDate);
 public sealed record HouseholdNeedResult(Guid ProductId, int RequestedUnits, int AllocatedUnits, int UnfulfilledUnits);
 public sealed record DemandForecastResult(Guid ProductId, Guid BranchId, decimal EstimatedUnits, int SampleDays, int DaysWithSales, string Confidence, string Method);
 public sealed record NearExpiryLotReview(Guid LotId, Guid ProductId, Guid BranchId, string LotCode, int AvailableUnits, DateOnly ExpiryDate, int DaysUntilExpiry, string Action);
 public sealed record ProducerProcurementAllocation(Guid ProductId, Guid ProducerId, int Quantity, decimal UnitPrice, decimal LineTotal, int LeadTimeDays, bool IsLocal);
-public sealed record ProcurementNeedResult(Guid ProductId, decimal ForecastDemandUnits, int EligibleStockUnits, int SuggestedProcurementUnits, int UncoveredUnits, IReadOnlyList<ProducerProcurementAllocation> Allocations);
+public sealed record ProcurementNeedResult(Guid ProductId, decimal ForecastDemandUnits, int EligibleStockUnits, int InboundUnits, int InventoryPositionUnits, int SuggestedProcurementUnits, int UncoveredUnits, IReadOnlyList<ProducerProcurementAllocation> Allocations);
 public sealed record UnifiedDecisionResult(decimal HouseholdBudget, decimal HouseholdBasketTotal, decimal RemainingHouseholdBudget, string Currency, IReadOnlyList<HouseholdBasketAllocation> HouseholdBasket, IReadOnlyList<HouseholdNeedResult> HouseholdNeeds, IReadOnlyList<NearExpiryLotReview> NearExpiryReviews, IReadOnlyList<DemandForecastResult> DemandForecasts, IReadOnlyList<ProcurementNeedResult> ProcurementNeeds, IReadOnlyList<string> Warnings);
 
 /// <summary>Deterministic decision-support baseline joining household demand, lot inventory/expiry, observed sales and verified producer capacity. No orders or stock mutations are performed.</summary>
@@ -123,13 +124,18 @@ public sealed class PazoraUnifiedDecisionEngine
     {
         var output = new List<ProcurementNeedResult>();
         var procurementBudget = request.ProcurementBudget ?? decimal.MaxValue;
+        var inboundByKey = (request.InboundPurchaseOrders ?? [])
+            .GroupBy(x => (x.ProductId, x.BranchId))
+            .ToDictionary(x => x.Key, x => x.Sum(row => row.OutstandingUnits));
         var remainingProducerCapacity = request.ProducerOffers.ToDictionary(
             x => (x.ProducerId, x.ProductId), x => x.AvailableUnits);
         foreach (var forecast in forecasts)
         {
             var stock = eligibleLots.Where(x => x.ProductId == forecast.ProductId && x.BranchId == forecast.BranchId).Sum(x => remainingByLot[x.LotId]);
             var target = (int)decimal.Ceiling(forecast.EstimatedUnits);
-            var shortage = Math.Max(0, target - stock);
+            var inbound = inboundByKey.GetValueOrDefault((forecast.ProductId, forecast.BranchId));
+            var inventoryPosition = checked(stock + inbound);
+            var shortage = Math.Max(0, target - inventoryPosition);
             var remaining = shortage;
             var allocations = new List<ProducerProcurementAllocation>();
             var offers = request.ProducerOffers.Where(x => x.ProductId == forecast.ProductId &&
@@ -154,8 +160,8 @@ public sealed class PazoraUnifiedDecisionEngine
                 warnings.Add($"Product {forecast.ProductId} has no sales in the forecast sample; procurement is based on a zero-sales baseline only.");
             if (remaining > 0)
                 warnings.Add($"Product {forecast.ProductId} has an uncovered replenishment quantity of {remaining} units.");
-            output.Add(new ProcurementNeedResult(forecast.ProductId, forecast.EstimatedUnits, stock,
-                allocations.Sum(x => x.Quantity), remaining, allocations));
+            output.Add(new ProcurementNeedResult(forecast.ProductId, forecast.EstimatedUnits, stock, inbound,
+                inventoryPosition, allocations.Sum(x => x.Quantity), remaining, allocations));
         }
         return output;
     }
@@ -187,6 +193,8 @@ public sealed class PazoraUnifiedDecisionEngine
         if (request.ProducerOffers.Any(x => x.ProducerId == Guid.Empty || x.ProductId == Guid.Empty ||
             x.AvailableUnits < 0 || x.UnitPrice < 0 || x.LeadTimeDays < 0))
             throw new ArgumentException("Producer offers contain invalid identifiers, quantities, prices or lead times.");
+        if (request.InboundPurchaseOrders?.Any(x => x.ProductId == Guid.Empty || x.BranchId == Guid.Empty || x.OutstandingUnits <= 0) == true)
+            throw new ArgumentException("Inbound purchase-order snapshots must contain valid product/branch IDs and positive outstanding quantities.");
         if (request.ProducerOffers.GroupBy(x => (x.ProducerId, x.ProductId)).Any(x => x.Count() > 1))
             throw new ArgumentException("A producer may have only one capacity offer per product in a planning snapshot.");
     }
