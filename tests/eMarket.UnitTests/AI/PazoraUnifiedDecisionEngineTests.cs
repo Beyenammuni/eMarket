@@ -56,6 +56,49 @@ public sealed class PazoraUnifiedDecisionEngineTests
     }
 
     [Fact]
+    public void Evaluate_RoundsProcurementToSupplierMinimumAndPackMultiple()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var productId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var history = Enumerable.Range(1, 7)
+            .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 1))
+            .ToArray();
+        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 50, 1m, "TRY", 2, true, true,
+            MinimumOrderQuantity: 5, OrderMultipleUnits: 4);
+
+        var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
+        var procurement = Assert.Single(result.ProcurementNeeds);
+        var allocation = Assert.Single(procurement.Allocations);
+
+        Assert.Equal(14m, procurement.ForecastDemandUnits);
+        Assert.Equal(16, allocation.Quantity);
+        Assert.Equal(5, allocation.MinimumOrderQuantity);
+        Assert.Equal(4, allocation.OrderMultipleUnits);
+        Assert.Equal(16, procurement.SuggestedProcurementUnits);
+        Assert.Equal(0, procurement.UncoveredUnits);
+    }
+
+    [Fact]
+    public void Evaluate_SkipsSupplierOfferWhenMinimumCannotFitCapacityOrBudget()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var productId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var history = Enumerable.Range(1, 7)
+            .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 1))
+            .ToArray();
+        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 4, 1m, "TRY", 2, true, true,
+            MinimumOrderQuantity: 5);
+
+        var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
+        var procurement = Assert.Single(result.ProcurementNeeds);
+
+        Assert.Empty(procurement.Allocations);
+        Assert.Equal(14, procurement.UncoveredUnits);
+    }
+
+    [Fact]
     public void Evaluate_ReportsNearExpiryAsReviewOnly()
     {
         var today = new DateOnly(2026, 12, 18);

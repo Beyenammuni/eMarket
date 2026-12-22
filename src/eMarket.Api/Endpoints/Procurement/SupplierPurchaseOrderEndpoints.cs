@@ -139,6 +139,8 @@ public static class SupplierPurchaseOrderEndpoints
                     offer.UnitPrice,
                     offer.Currency,
                     offer.LeadTimeDays,
+                    offer.MinimumOrderQuantity,
+                    offer.OrderMultipleUnits,
                     offer.IsLocal,
                     offer.VerifiedAtUtc
                 }).ToListAsync(ct);

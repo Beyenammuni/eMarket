@@ -249,3 +249,15 @@ Remaining gaps before calling this inventory optimization:
 - This engine capability is advisory only: it does not create purchase orders, receive stock, or mutate supplier capacity.
 - Supplier MOQ/pack-size terms are not present on `ProducerSupplyOffer`; no values are inferred. Lead-time-aware reorder point and safety-stock policy remain a subsequent slice because the current seven-day demand sample is not sufficient evidence for a production service-level promise.
 - Validation status: deterministic tests were added for inbound subtraction and invalid snapshots, but no test/build execution is claimed. SQL Server query translation and seller tenant/branch authorization still require integration validation.
+
+
+## 15. Phase 4B — supplier minimums and order multiples (2026-12-22)
+
+- Added nullable `MinimumOrderQuantity` and `OrderMultipleUnits` to the existing `ProducerSupplyOffer` model. Null means the supplier has not declared that term; no default supplier policy is invented.
+- Added persistence constraints and a nullable-column migration so existing offers remain valid without fabricated terms.
+- Seller offer creation accepts the optional terms and the seller/B2B offer read models expose them.
+- The pure decision engine now rounds an advisory quantity up to the supplier minimum and then to the declared order multiple. It skips an offer if the resulting quantity exceeds supplier capacity or the available procurement budget.
+- The recommendation retains the selected supplier terms for explanation. It may suggest more than the immediate forecast shortage when MOQ/pack-size rules require it; this is explicit procurement behavior, not a silent cap.
+- Existing offers with null terms retain their previous allocation behavior.
+- Validation status: deterministic tests were added for nullable defaults, invalid values, MOQ/pack rounding, and insufficient capacity. Tests/build and migration execution have not been run in this environment.
+- Lead-time-aware reorder points and safety stock are still not implemented. The existing seven-day history and unmeasured backtest results are not sufficient to claim a production service-level policy.

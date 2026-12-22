@@ -1100,6 +1100,8 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<decimal>("UnitPrice").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<string>("Currency").IsRequired().HasMaxLength(10).HasColumnType("nvarchar(10)");
                     b.Property<int>("LeadTimeDays").HasColumnType("int");
+                    b.Property<int?>("MinimumOrderQuantity").HasColumnType("int");
+                    b.Property<int?>("OrderMultipleUnits").HasColumnType("int");
                     b.Property<bool>("IsLocal").HasColumnType("bit");
                     b.Property<bool>("IsVerified").HasColumnType("bit");
                     b.Property<DateTime?>("VerifiedAtUtc").HasColumnType("datetime2");
@@ -1110,7 +1112,10 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("ProducerBusinessId", "ProductId").IsUnique();
                     b.HasIndex("ProductId", "IsVerified", "AvailableUnits");
                     b.ToTable("ProducerSupplyOffers", null, t =>
-                        t.HasCheckConstraint("CK_ProducerSupplyOffers_Values", "[AvailableUnits] >= 0 AND [UnitPrice] > 0 AND [LeadTimeDays] >= 0"));
+                    {
+                        t.HasCheckConstraint("CK_ProducerSupplyOffers_Values", "[AvailableUnits] >= 0 AND [UnitPrice] > 0 AND [LeadTimeDays] >= 0");
+                        t.HasCheckConstraint("CK_ProducerSupplyOffers_ProcurementTerms", "([MinimumOrderQuantity] IS NULL OR [MinimumOrderQuantity] > 0) AND ([OrderMultipleUnits] IS NULL OR [OrderMultipleUnits] > 0)");
+                    });
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.OrderLotAllocation", b =>

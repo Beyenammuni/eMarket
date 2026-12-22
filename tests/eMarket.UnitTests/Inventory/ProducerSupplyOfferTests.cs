@@ -14,9 +14,32 @@ public sealed class ProducerSupplyOfferTests
 
         Assert.Equal(40, offer.AvailableUnits);
         Assert.Equal(12.5m, offer.UnitPrice);
+        Assert.Null(offer.MinimumOrderQuantity);
+        Assert.Null(offer.OrderMultipleUnits);
         Assert.False(offer.IsVerified);
         Assert.False(offer.IsLocal);
         Assert.Null(offer.VerifiedAtUtc);
+    }
+
+    [Fact]
+    public void Create_PreservesExplicitMinimumAndOrderMultiple()
+    {
+        var offer = ProducerSupplyOffer.Create(BusinessId.New(), ProductId.New(),
+            40, 12.5m, "TRY", 3, new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc),
+            minimumOrderQuantity: 5, orderMultipleUnits: 4);
+
+        Assert.Equal(5, offer.MinimumOrderQuantity);
+        Assert.Equal(4, offer.OrderMultipleUnits);
+    }
+
+    [Fact]
+    public void Create_RejectsNonPositiveProcurementTerms()
+    {
+        var now = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProducerSupplyOffer.Create(
+            BusinessId.New(), ProductId.New(), 40, 12.5m, "TRY", 3, now, minimumOrderQuantity: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProducerSupplyOffer.Create(
+            BusinessId.New(), ProductId.New(), 40, 12.5m, "TRY", 3, now, orderMultipleUnits: 0));
     }
 
     [Fact]

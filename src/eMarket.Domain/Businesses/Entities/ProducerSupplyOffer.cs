@@ -8,7 +8,8 @@ public sealed class ProducerSupplyOffer
     private ProducerSupplyOffer() { }
 
     private ProducerSupplyOffer(Guid id, BusinessId producerBusinessId, ProductId productId,
-        int availableUnits, decimal unitPrice, string currency, int leadTimeDays, DateTime createdAtUtc)
+        int availableUnits, decimal unitPrice, string currency, int leadTimeDays,
+        int? minimumOrderQuantity, int? orderMultipleUnits, DateTime createdAtUtc)
     {
         Id = id;
         ProducerBusinessId = producerBusinessId;
@@ -17,6 +18,8 @@ public sealed class ProducerSupplyOffer
         UnitPrice = unitPrice;
         Currency = currency;
         LeadTimeDays = leadTimeDays;
+        MinimumOrderQuantity = minimumOrderQuantity;
+        OrderMultipleUnits = orderMultipleUnits;
         IsLocal = false;
         IsVerified = false;
         CreatedAtUtc = createdAtUtc;
@@ -30,6 +33,8 @@ public sealed class ProducerSupplyOffer
     public decimal UnitPrice { get; private set; }
     public string Currency { get; private set; } = string.Empty;
     public int LeadTimeDays { get; private set; }
+    public int? MinimumOrderQuantity { get; private set; }
+    public int? OrderMultipleUnits { get; private set; }
     public bool IsLocal { get; private set; }
     public bool IsVerified { get; private set; }
     public DateTime? VerifiedAtUtc { get; private set; }
@@ -38,7 +43,8 @@ public sealed class ProducerSupplyOffer
     public byte[] RowVersion { get; private set; } = [];
 
     public static ProducerSupplyOffer Create(BusinessId producerBusinessId, ProductId productId,
-        int availableUnits, decimal unitPrice, string currency, int leadTimeDays, DateTime nowUtc)
+        int availableUnits, decimal unitPrice, string currency, int leadTimeDays, DateTime nowUtc,
+        int? minimumOrderQuantity = null, int? orderMultipleUnits = null)
     {
         ArgumentNullException.ThrowIfNull(producerBusinessId);
         ArgumentNullException.ThrowIfNull(productId);
@@ -48,9 +54,14 @@ public sealed class ProducerSupplyOffer
             throw new ArgumentException("A valid currency code is required.", nameof(currency));
         if (leadTimeDays < 0 || leadTimeDays > 365)
             throw new ArgumentOutOfRangeException(nameof(leadTimeDays));
+        if (minimumOrderQuantity is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(minimumOrderQuantity));
+        if (orderMultipleUnits is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(orderMultipleUnits));
         if (nowUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.", nameof(nowUtc));
         return new ProducerSupplyOffer(Guid.NewGuid(), producerBusinessId, productId,
-            availableUnits, unitPrice, currency.Trim().ToUpperInvariant(), leadTimeDays, nowUtc);
+            availableUnits, unitPrice, currency.Trim().ToUpperInvariant(), leadTimeDays,
+            minimumOrderQuantity, orderMultipleUnits, nowUtc);
     }
 
     public void Verify(bool isLocal, DateTime verifiedAtUtc)
