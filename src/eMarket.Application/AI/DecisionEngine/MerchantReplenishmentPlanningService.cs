@@ -48,7 +48,6 @@ public sealed class MerchantReplenishmentPlanningService(
         if (branches.Count == 0)
             throw new KeyNotFoundException("The selected branch is inactive or does not belong to this business.");
 
-        var branchIds = branches.Select(x => x.Id).ToArray();
         var branchNames = branches.ToDictionary(x => x.Id, x => x.Name);
         var asOfUtc = DateTime.UtcNow;
         var asOfDate = DateOnly.FromDateTime(asOfUtc);
@@ -58,7 +57,7 @@ public sealed class MerchantReplenishmentPlanningService(
 
         var salesRows = await db.Orders.AsNoTracking()
             .Where(x => x.BusinessId == scopedBusinessId &&
-                x.BranchId != null && branchIds.Contains(x.BranchId.Value) &&
+                x.BranchId == scopedBranchId &&
                 DemandStatuses.Contains(x.Status) &&
                 x.CreatedAt >= periodStartUtc && x.CreatedAt < periodEndUtc)
             .SelectMany(order => order.Items.Select(item => new
@@ -71,7 +70,7 @@ public sealed class MerchantReplenishmentPlanningService(
             .ToListAsync(cancellationToken);
 
         var lots = await db.InventoryLots.AsNoTracking()
-            .Where(x => branchIds.Contains(x.BranchId.Value))
+            .Where(x => x.BranchId == scopedBranchId)
             .Select(x => new
             {
                 ProductId = x.ProductId.Value,
@@ -84,7 +83,7 @@ public sealed class MerchantReplenishmentPlanningService(
             .ToListAsync(cancellationToken);
 
         var inventoryRows = await db.BranchInventories.AsNoTracking()
-            .Where(x => branchIds.Contains(x.BranchId.Value))
+            .Where(x => x.BranchId == scopedBranchId)
             .Select(x => new
             {
                 ProductId = x.ProductId.Value,
@@ -95,7 +94,7 @@ public sealed class MerchantReplenishmentPlanningService(
 
         var inboundRows = await db.SupplierPurchaseOrders.AsNoTracking()
             .Where(x => x.BuyerBusinessId == scopedBusinessId &&
-                branchIds.Contains(x.DestinationBranchId.Value) &&
+                x.DestinationBranchId == scopedBranchId &&
                 (x.Status == SupplierPurchaseOrderStatus.Accepted ||
                  x.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
                 x.OrderedUnits > x.ReceivedUnits)
