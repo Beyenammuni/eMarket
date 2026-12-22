@@ -238,3 +238,14 @@ Remaining gaps before calling this inventory optimization:
 - The service must continue to enforce that selected branches belong to the requesting business through its authenticated caller/authorization boundary; branch IDs alone must never be treated as tenant authorization.
 
 **Decision:** Do not add a parallel planner or invent MOQ, pack size, service-level, or supplier reliability values. The next safe Phase 4 slice is to model the missing procurement terms and inbound supply position explicitly, then add lead-time-aware safety stock with tests. Until those inputs exist, current procurement output remains advisory and should not trigger automatic purchasing.
+
+
+## 14. Phase 4A — accepted inbound supply position (2026-12-22)
+
+- Reused the existing `SupplierPurchaseOrder` aggregate; no parallel purchase-order model was introduced.
+- The decision service reads outstanding units only for orders in `Accepted` or `PartiallyReceived` state, scoped to the selected destination branches and requested products.
+- `Submitted`, `Rejected`, `Cancelled`, and fully `Received` orders are excluded. Received quantities are already represented by the inventory receiving flow and must not be counted twice.
+- The decision engine now reports eligible on-hand stock, accepted inbound units, and total inventory position separately; inbound units reduce the advisory procurement shortage.
+- This is still an advisory calculation: it does not create purchase orders, receive stock, or mutate supplier capacity.
+- Supplier MOQ/pack-size terms are not present on `ProducerSupplyOffer`; no values are inferred. Lead-time-aware reorder point and safety-stock policy remain a subsequent slice because the current seven-day demand sample is not sufficient evidence for a production service-level promise.
+- Validation status: deterministic tests were added for inbound subtraction and invalid snapshots, but no test/build execution is claimed. SQL Server query translation and branch/business authorization boundaries still require integration validation.
