@@ -6,6 +6,9 @@
     <Project Path="src/eMarket.Infrastructure/eMarket.Infrastructure.csproj" />
     <Project Path="src/eMarket.SharedKernel/eMarket.SharedKernel.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Pazora.ResearchCatalog/Pazora.ResearchCatalog.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/eMarket.ArchitectureTests/eMarket.ArchitectureTests.csproj" />
     <Project Path="tests/eMarket.IntegrationTests/eMarket.IntegrationTests.csproj" />
