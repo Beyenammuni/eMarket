@@ -3,6 +3,8 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Businesses.ValueObjects;
+using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Identity;
 using eMarket.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
@@ -13,7 +15,7 @@ namespace eMarket.IntegrationTests;
 public sealed class MerchantReplenishmentSqlServerQueryTests
 {
     [Fact]
-    public async Task Planner_executes_branch_sales_inventory_and_inbound_queries_on_sql_server()
+    public async Task Planner_executes_branch_sales_inventory_product_and_supplier_queries_on_sql_server()
     {
         var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
@@ -49,10 +51,12 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             await db.Database.MigrateAsync();
 
             // This test focuses on SQL translation and execution for the planner's
-            // scoped read queries. The synthetic branch deliberately has no related
-            // business/order/product rows, so no product recommendations are emitted.
+            // scoped read queries. The synthetic branch has no matching product row, but a
+            // stock row supplies a product ID so the product and supplier-offer
+            // collection predicates are also translated and executed by SQL Server.
             await db.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE [dbo].[Branches] NOCHECK CONSTRAINT ALL;");
+                "ALTER TABLE [dbo].[Branches] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL;");
 
             var businessId = BusinessId.New();
             var branchResult = Branch.Create(
@@ -68,6 +72,8 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.True(branchResult.IsSuccess);
             var branch = branchResult.Value!;
             db.Branches.Add(branch);
+            db.BranchInventories.Add(
+                BranchInventory.Create(branch.Id, ProductId.New(), null, 8));
             await db.SaveChangesAsync();
 
             var planner = new MerchantReplenishmentPlanningService(
