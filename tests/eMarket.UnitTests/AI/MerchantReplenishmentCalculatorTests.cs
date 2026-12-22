@@ -75,6 +75,30 @@ public sealed class MerchantReplenishmentCalculatorTests
     }
 
     [Fact]
+    public void Calculate_RejectsNonConsecutiveCalendarSamples()
+    {
+        var samples = Enumerable.Range(0, 14)
+            .Select(offset => new ReplenishmentDemandSample(
+                new DateOnly(2026, 11, 1).AddDays(offset < 7 ? offset : offset + 1), 2))
+            .ToArray();
+
+        Assert.Throws<ArgumentException>(() =>
+            MerchantReplenishmentCalculator.Calculate(samples, 95, 2, 0, 0, 10));
+    }
+
+    [Fact]
+    public void Calculate_RejectsNegativeDailyDemand()
+    {
+        var samples = Enumerable.Range(0, 14)
+            .Select(offset => new ReplenishmentDemandSample(
+                new DateOnly(2026, 11, 1).AddDays(offset), offset == 4 ? -1 : 2))
+            .ToArray();
+
+        Assert.Throws<ArgumentException>(() =>
+            MerchantReplenishmentCalculator.Calculate(samples, 95, 2, 0, 0, 10));
+    }
+
+    [Fact]
     public void Calculate_UsesZeroSafetyStockWhenLeadTimeIsZero()
     {
         var samples = Enumerable.Range(0, 28)
