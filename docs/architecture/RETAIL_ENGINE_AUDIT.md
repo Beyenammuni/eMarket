@@ -277,4 +277,4 @@ Remaining gaps before calling this inventory optimization:
 - Stock reconciliation safeguard: eligible lot quantities are capped to aggregate branch available stock; untracked aggregate units are excluded and mismatches in either direction are surfaced as warnings.
 
 - Further data limitations: demand and stock are aggregated at `ProductId` (not per variant); returns/post-sale adjustments are not deducted from unit demand. The calculation assumes fixed supplier lead time and independent daily demand observations.
-- The CI workflow branch filters were extended to include the stacked retail-engine feature branches. No workflow run was visible at the time of this update, so this is not evidence of a successful build or test run.
+- The CI workflow pull-request base filters were extended for the stacked retail-engine branches. Push triggers were left unchanged to avoid running the full SQL Server test workflow twice for each PR update.
