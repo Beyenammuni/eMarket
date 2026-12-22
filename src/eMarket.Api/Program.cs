@@ -216,6 +216,7 @@ app.MapMarketplaceApprovalReconciliationEndpoints();
 app.MapGetSellerDashboardEndpoint();
 app.MapGetAdvancedSalesReportEndpoint();
 app.MapGetMerchantAiInsightsEndpoint();
+app.MapGetMerchantDemandBacktestEndpoint();
 app.MapAskMerchantAiQuestionEndpoint();
 app.MapGetMerchantSurplusOpportunitiesEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
