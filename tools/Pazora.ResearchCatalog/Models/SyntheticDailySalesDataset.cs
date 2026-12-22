@@ -19,7 +19,9 @@ public sealed record SyntheticDailySale
 {
     public required DateOnly Date { get; init; }
     public required string ExternalProductId { get; init; }
+    public string? ExternalVariantId { get; init; }
     public required string ProductName { get; init; }
+    public string? VariantName { get; init; }
     public required int Quantity { get; init; }
     public required decimal UnitPrice { get; init; }
     public required decimal Revenue { get; init; }
