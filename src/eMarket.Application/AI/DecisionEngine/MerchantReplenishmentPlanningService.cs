@@ -20,7 +20,7 @@ public sealed class MerchantReplenishmentPlanningService(
 
     public async Task<MerchantReplenishmentPlan> PlanAsync(
         Guid businessId,
-        Guid? branchId,
+        Guid branchId,
         int serviceLevelPercent = 95,
         int lookbackDays = 28,
         CancellationToken cancellationToken = default)
@@ -29,6 +29,8 @@ public sealed class MerchantReplenishmentPlanningService(
             throw new UnauthorizedAccessException("Authentication is required.");
         if (businessId == Guid.Empty)
             throw new ArgumentException("A valid business ID is required.", nameof(businessId));
+        if (branchId == Guid.Empty)
+            throw new ArgumentException("A valid branch ID is required.", nameof(branchId));
         if (lookbackDays is < 14 or > 90)
             throw new ArgumentOutOfRangeException(nameof(lookbackDays), "Lookback must be between 14 and 90 complete calendar days.");
         if (serviceLevelPercent is not (90 or 95 or 97 or 99))
@@ -38,25 +40,13 @@ public sealed class MerchantReplenishmentPlanningService(
         if (!await authorization.HasPermissionAsync(scopedBusinessId, Permissions.Products.ManageStock, cancellationToken))
             throw new UnauthorizedAccessException("You do not have permission to manage stock for this business.");
 
-        var branchQuery = db.Branches.AsNoTracking()
-            .Where(x => x.BusinessId == scopedBusinessId && x.IsActive);
-        if (branchId.HasValue)
-        {
-            if (branchId.Value == Guid.Empty)
-                throw new ArgumentException("A valid branch ID is required.", nameof(branchId));
-            var scopedBranchId = BranchId.Create(branchId.Value);
-            branchQuery = branchQuery.Where(x => x.Id == scopedBranchId);
-        }
-
-        var branches = await branchQuery
+        var scopedBranchId = BranchId.Create(branchId);
+        var branches = await db.Branches.AsNoTracking()
+            .Where(x => x.BusinessId == scopedBusinessId && x.Id == scopedBranchId && x.IsActive)
             .Select(x => new { Id = x.Id.Value, x.Name })
             .ToListAsync(cancellationToken);
-        if (branchId.HasValue && branches.Count == 0)
-            throw new KeyNotFoundException("The selected branch is inactive or does not belong to this business.");
         if (branches.Count == 0)
-            throw new KeyNotFoundException("No active branches were found for this business.");
-        if (branches.Count > 20)
-            throw new ArgumentException("Select one branch or reduce the active branch scope to twenty or fewer.");
+            throw new KeyNotFoundException("The selected branch is inactive or does not belong to this business.");
 
         var branchIds = branches.Select(x => x.Id).ToArray();
         var branchNames = branches.ToDictionary(x => x.Id, x => x.Name);
@@ -155,7 +145,7 @@ public sealed class MerchantReplenishmentPlanningService(
         var salesByKeyAndDate = salesRows
             .GroupBy(x => (x.ProductId, x.BranchId, Date: DateOnly.FromDateTime(x.SoldAtUtc)))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Quantity));
-        var stockByKey = lots
+        var eligibleLotStockByKey = lots
             .Where(x => !x.IsBlocked && x.StorageVerifiedAtUtc.HasValue &&
                 x.AvailableQuantity > 0 && (!x.ExpiryDate.HasValue || x.ExpiryDate.Value >= asOfDate))
             .GroupBy(x => (x.ProductId, x.BranchId))
@@ -190,6 +180,9 @@ public sealed class MerchantReplenishmentPlanningService(
                         salesByKeyAndDate.GetValueOrDefault((key.ProductId, key.BranchId, date)));
                 }).ToArray();
 
+            var eligibleLotStock = eligibleLotStockByKey.GetValueOrDefault(key);
+            var aggregateAvailableStock = aggregateStockByKey.GetValueOrDefault(key);
+            var eligibleOnHand = Math.Min(eligibleLotStock, aggregateAvailableStock);
             var supplierScenarios = offers
                 .Where(x => x.ProductId == key.ProductId &&
                     x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
@@ -199,7 +192,7 @@ public sealed class MerchantReplenishmentPlanningService(
                     offer.SupplierBusinessId, offer.IsLocal, offer.UnitPrice, offer.Currency,
                     MerchantReplenishmentCalculator.Calculate(
                         samples, serviceLevelPercent, offer.LeadTimeDays,
-                        stockByKey.GetValueOrDefault(key),
+                        eligibleOnHand,
                         inboundByKey.GetValueOrDefault(key),
                         offer.AvailableUnits,
                         offer.MinimumOrderQuantity, offer.OrderMultipleUnits)))
@@ -214,14 +207,16 @@ public sealed class MerchantReplenishmentPlanningService(
                 (x.IsBlocked || !x.StorageVerifiedAtUtc.HasValue ||
                  x.ExpiryDate.HasValue && x.ExpiryDate.Value < asOfDate)))
                 warnings.Add("Some stock was excluded because it is blocked, unverified, or expired.");
-            if (aggregateStockByKey.GetValueOrDefault(key) > totalLotStockByKey.GetValueOrDefault(key))
+            if (aggregateAvailableStock > totalLotStockByKey.GetValueOrDefault(key))
                 warnings.Add("Aggregate branch inventory exceeds lot-tracked stock; untracked units are excluded from the eligible inventory position.");
+            if (totalLotStockByKey.GetValueOrDefault(key) > aggregateAvailableStock)
+                warnings.Add("Lot-tracked quantities exceed aggregate available branch stock; eligible lot stock was capped to the aggregate to avoid overstatement.");
             warnings.Add("The normal-demand safety-stock approximation is advisory and has not been calibrated by historical service-level backtesting.");
 
             recommendations.Add(new MerchantProductReplenishment(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
                 samples.Length, samples.Count(x => x.UnitsSold > 0),
-                stockByKey.GetValueOrDefault(key), inboundByKey.GetValueOrDefault(key),
+                eligibleOnHand, inboundByKey.GetValueOrDefault(key),
                 supplierScenarios, warnings));
         }
 
