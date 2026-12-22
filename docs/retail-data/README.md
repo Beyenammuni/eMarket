@@ -4,7 +4,7 @@ This fixture captures a **partial, publicly visible catalog sample** from Batman
 
 ## Files
 
-- `batman-sanal-market.public-catalog.json`: 44 public product listing observations with Turkish product names, displayed TRY prices, category labels, conservative availability labels, source page URLs, and observation metadata.
+- `batman-sanal-market.public-catalog.json`: 43 public product listing observations with Turkish product names, displayed TRY prices, category labels, conservative availability labels, source page URLs, and observation metadata.
 
 ## Data semantics
 
