@@ -261,3 +261,55 @@ Remaining gaps before calling this inventory optimization:
 - Existing offers with null terms retain their previous allocation behavior.
 - Validation status: deterministic tests were added for nullable defaults, invalid values, MOQ/pack rounding, and insufficient capacity. Tests/build and migration execution have not been run in this environment.
 - Lead-time-aware reorder points and safety stock are still not implemented. The existing seven-day history and unmeasured backtest results are not sufficient to claim a production service-level policy.
+
+
+## 16. Phase 4C — seller-only lead-time replenishment planning (2026-12-22)
+
+- Added a separate seller planning service and `GET /api/seller/ai/replenishment`; the customer unified-decision route and its service were not changed.
+- The endpoint requires authentication, `Products.ManageStock` permission for the requested business, and active branches are always loaded by that business ID. A supplied branch must belong to the same business. The endpoint requires exactly one active branch per request so a supplier's shared offer capacity is not double-counted across multiple branch recommendations.
+- Demand history uses 14–90 complete UTC calendar days (28 by default), filtered by the selected business, selected branches, and Paid/Processing/Shipped/Delivered orders. Missing product/day rows are explicitly zero-filled.
+- Inventory position uses only available units from non-blocked, storage-verified, non-expired inventory lots, plus outstanding units from accepted/partially received purchase orders belonging to the buyer business and selected destination branches. Aggregate branch stock not represented by lots is surfaced as a warning and excluded rather than silently counted as safe stock.
+- The deterministic calculator estimates average daily demand and sample standard deviation, then computes a continuous-review lead-time reorder point (without an added review-period buffer) and safety stock with a normal-approximation z-score for explicit 90%, 95%, 97%, or 99% target service-level inputs. It respects supplier MOQ and order multiples and reports supplier capacity shortfall rather than silently clipping the suggested quantity.
+- Results are scenario-based per verified supplier offer, currency-matched to the product, and remain advisory. No purchase order is created and no inventory or supplier capacity is mutated.
+- Important limitation: the selected service level is a planning target, not a measured achieved service level. The normal approximation has not been calibrated against historical service-level backtests and may be weak for intermittent/zero-inflated demand. No automatic purchasing is enabled.
+- Tests were added for service-level z-scores, lead time, inbound supply, MOQ/pack rounding, capacity shortfall, zero lead time, and invalid inputs. Subsequent SQL Server query execution, anonymous authentication, missing-permission denial, and cross-business branch rejection coverage is documented in Sections 18–19. A populated end-to-end recommendation scenario against SQL Server remains outstanding.
+
+- Stock reconciliation safeguard: eligible lot quantities are capped to aggregate branch available stock; untracked aggregate units are excluded and mismatches in either direction are surfaced as warnings.
+
+- Further data limitations: demand and stock are aggregated at `ProductId` (not per variant); returns/post-sale adjustments are not deducted from unit demand. The calculation assumes fixed supplier lead time and independent daily demand observations.
+- The CI workflow pull-request base filters were extended for the stacked retail-engine branches. Push triggers were left unchanged to avoid running the full SQL Server test workflow twice for each PR update.
+
+
+## 17. CI findings and corrections (2026-12-22)
+
+- The first full build exposed missing imports for the shared merchant analytics contracts in the Phase 1 analyzer and Phase 3 evaluator. Both source files now import `eMarket.Application.Common.IRepositories` explicitly.
+- The subsequent build completed successfully.
+- The full unit-test run then exposed an incorrect expected value in the existing chronological backtest test: the three training windows produce forecasts of 13, 14, and 28 units (55 total), not 56. The matching expected MAE and WAPE are 7.33 and 34.92%. The test expectations were corrected; the evaluator calculation was not changed.
+- The corrected CI run completed successfully on commit `743718610e084e521af897892b807114f7b05bdf`: solution build succeeded, all 281 unit tests passed, all 3 integration tests passed, vulnerability audit step completed successfully, and the production Docker image build succeeded.
+
+- CI pull-request base filters were propagated to the stacked retail feature branches so each stage can run the same .NET 10/SQL Server workflow when its PR is reviewed.
+
+
+## 18. Phase 4C — endpoint and SQL Server integration coverage (2026-12-22)
+
+- Added `MerchantReplenishmentAuthorizationTests`. The test starts the real minimal-API route mapping with ASP.NET authentication/authorization middleware and verifies an anonymous request receives HTTP 401 before the planner dependency is resolved.
+- Added `MerchantReplenishmentSqlServerQueryTests`. It creates a disposable SQL Server database, applies the real EF Core migrations, inserts a synthetic active branch and branch-inventory row, and invokes the actual planning service.
+- The SQL Server test executes the planner's branch, sales, inventory-lot, aggregate inventory, inbound purchase-order, active-product, and verified supplier-offer query paths. The synthetic inventory row supplies a ProductId to ensure the product and supplier-offer queries execute, but no matching Product or actual sales/lot/PO rows are inserted; therefore the expected recommendation list is empty.
+- The SQL-backed test asserts that a branch belonging to another business is rejected and that a caller without `Products.ManageStock` is denied before planning proceeds.
+- The first SQL-backed run exposed an EF Core SQL Server translation failure from `branchIds.Contains(x.BranchId.Value)`. Because the endpoint intentionally accepts exactly one branch, the service now uses scalar equality against `scopedBranchId` in the four branch-scoped queries. The subsequent SQL Server integration run passed.
+- A populated SQL Server scenario has been added to `MerchantReplenishmentSqlServerQueryTests`: it persists 14 days of paid orders, an active product, verified supplier offer, eligible and blocked lots, accepted and partially received purchase orders, then asserts demand statistics, lead-time demand, reorder point, eligible stock, inbound position, MOQ/order-multiple rounding, and supplier-capacity shortfall. The new scenario is committed but has not yet been executed by CI; compilation and runtime remain unverified.
+
+## 19. Phase 4C — SQL Server query translation and CI verification (2026-12-22)
+
+- The planner's branch-scoped queries compare the single selected branch directly with `scopedBranchId`. This avoids the EF Core SQL Server translation failure from a collection `Contains` over a strongly typed branch ID and matches the endpoint's one-branch-per-request contract.
+- Latest full CI run on commit `fc8bf111ae0f31972fa247e3edb14c5a49ff7d37` passed: solution build, **281 unit tests**, **5 integration tests**, vulnerability audit, and production Docker image build.
+- CI run: https://github.com/Beyenammuni/eMarket/actions/runs/51089877828
+- The SQL Server query test covers translation/execution and the permission/branch-scope rejection paths, but not yet the complete recommendation calculation over populated sales, stock, and supplier data.
+
+## 20. Populated SQL Server replenishment scenario (2026-12-22)
+
+- Extended the disposable SQL Server planner integration test with real domain entities rather than raw test-only rows for sales, products, lots, supplier offers, and purchase orders.
+- The fixture covers 14 complete days of paid sales (4 units/day), an active product, a verified TRY supplier offer (5-day lead time, 9 units available, MOQ 12, order multiple 5), 8 eligible lot units, 7 blocked lot units, 5 accepted inbound units, and 3 outstanding units from a partially received order.
+- Expected calculation: average demand 4 units/day; lead-time demand and reorder point 20; eligible on-hand 8; inbound 8; inventory position 16; raw shortage 4; MOQ/order-multiple suggestion 15; supplier capacity 9; capacity shortfall 6.
+- The test asserts the blocked stock warning and supplier scenario fields. It does not mutate inventory or create a purchase order through the planner.
+- Validation boundary: the change is on the PR branch, but no workflow run or commit status has been reported for the new head yet. Do not treat this test as passing until the .NET/SQL Server CI workflow executes successfully.
