@@ -15,7 +15,7 @@ public sealed class SyntheticSalesGeneratorTests
         var first = generator.Generate(snapshot, from, to, 4201);
         var second = generator.Generate(snapshot, from, to, 4201);
 
-        Assert.Equal(first.Records, second.Records);
+        Assert.Equal(first.Records.ToArray(), second.Records.ToArray());
         Assert.Equal(7, first.Records.Count);
         Assert.All(first.Records, record => Assert.Equal("sku-1-100g", record.ExternalVariantId));
     }
