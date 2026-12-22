@@ -17,6 +17,7 @@ public sealed class SyntheticSalesGeneratorTests
 
         Assert.Equal(first.Records, second.Records);
         Assert.Equal(7, first.Records.Count);
+        Assert.All(first.Records, record => Assert.Equal("sku-1-100g", record.ExternalVariantId));
     }
 
     [Fact]
@@ -32,6 +33,7 @@ public sealed class SyntheticSalesGeneratorTests
         Assert.True(dataset.IsSynthetic);
         Assert.Equal("SyntheticDailySales", dataset.DatasetType);
         Assert.Equal(snapshot.SnapshotId, dataset.SourceSnapshotId);
+        Assert.All(dataset.Records, record => Assert.Equal(119.99m, record.UnitPrice));
         Assert.Contains("not supplied by the source retailer", dataset.Provenance);
         Assert.Contains("TEST DATA ONLY", dataset.Warning);
         Assert.All(dataset.Records, record =>
