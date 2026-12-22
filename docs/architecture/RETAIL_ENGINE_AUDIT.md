@@ -153,3 +153,21 @@ Do not modify payment, checkout, subscription, nutrition-consent, or existing or
 - [GetSmartBasketHandler.cs](../../src/eMarket.Application/Nutrition/Basket/Queries/GetSmartBasket/GetSmartBasketHandler.cs)
 - [GetSmartShoppingListQuery.cs](../../src/eMarket.Application/Nutrition/Recipes/Queries/GetSmartShoppingListQuery.cs)
 - [PAZORA-REVENUE-MODEL.md](../PAZORA-REVENUE-MODEL.md)
+
+
+## 10. Implementation progress — Phase 1
+
+**Status:** Initial implementation committed to `feature/retail-data-quality-phase1`; review is pending.
+
+Added:
+- `src/eMarket.Application/AI/Merchant/MerchantSalesDataQualityAnalyzer.cs`: read-only diagnostics for reporting-period validity, daily aggregate reconciliation, duplicate/out-of-period daily rows, negative metrics, invalid/duplicate product facts, and calendar dates without sales rows.
+- `tests/eMarket.UnitTests/AI/MerchantSalesDataQualityAnalyzerTests.cs`: focused tests for reconciled data, aggregate mismatch, duplicate dates, negative values, out-of-period rows, product-signal validity, and invalid UTC periods.
+
+Important interpretation:
+- Dates without sales rows are informational only. The existing analytics query groups records that exist; it cannot establish whether an absent date means zero demand or missing source data.
+- The analyzer is not yet wired into the merchant API response or automatic purchasing decisions. Integration should be a separately reviewed step after tests pass.
+
+Review:
+- Draft pull request: [#35 — merchant sales data quality diagnostics](https://github.com/Beyenammuni/eMarket/pull/35).
+- No merge to `main` has been performed.
+- GitHub Actions has not reported a test run for the feature-branch commits at the time of this update. Run `dotnet test tests/eMarket.UnitTests/eMarket.UnitTests.csproj` from the local solution before merging.
