@@ -146,7 +146,7 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             var supplierOrderAccepted = SupplierPurchaseOrder.Submit(
                 BusinessId.Create(businessId.Value), branch.Id, supplierBusinessId,
                 offer.Id, Guid.NewGuid(), product.Id, orderedUnits: 5,
-                unitPrice: 8m, currency: "TRY", commissionRate: 0m, offerTimeUtc);
+                unitPrice: 8m, currency: "TRY", commissionRate: 0m, nowUtc: offerTimeUtc);
             supplierOrderAccepted.Accept(offerTimeUtc.AddSeconds(3));
 
             var supplierOrderPartial = SupplierPurchaseOrder.Submit(
