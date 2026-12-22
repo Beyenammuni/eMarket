@@ -63,15 +63,16 @@ public sealed class MerchantReplenishmentCalculatorTests
     [Fact]
     public void Calculate_RejectsUnsupportedServiceLevelAndInsufficientHistory()
     {
-        var samples = Enumerable.Range(0, 10)
+        var completeSamples = Enumerable.Range(0, 28)
             .Select(offset => new ReplenishmentDemandSample(
                 new DateOnly(2026, 11, 1).AddDays(offset), 2))
             .ToArray();
+        var shortSamples = completeSamples.Take(10).ToArray();
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            MerchantReplenishmentCalculator.Calculate(samples, 92, 2, 0, 0, 10));
+            MerchantReplenishmentCalculator.Calculate(completeSamples, 92, 2, 0, 0, 10));
         Assert.Throws<ArgumentException>(() =>
-            MerchantReplenishmentCalculator.Calculate(samples, 95, 2, 0, 0, 10));
+            MerchantReplenishmentCalculator.Calculate(shortSamples, 95, 2, 0, 0, 10));
     }
 
     [Fact]
