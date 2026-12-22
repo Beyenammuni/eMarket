@@ -1,0 +1,155 @@
+# Pazora Retail Decision Engine — Repository Audit
+
+**Audit date:** 2026-12-22  
+**Repository:** [Beyenammuni/eMarket](https://github.com/Beyenammuni/eMarket)  
+**Branch inspected:** `main`  
+**Scope:** Read-only inspection of the existing backend and its retail, merchant analytics, inventory, and nutrition capabilities.
+
+## 1. Repository state and audit boundaries
+
+- The connected GitHub account can access `Beyenammuni/eMarket`; the default branch is `main`.
+- `docs/architecture/RETAIL_ENGINE_AUDIT.md` did not exist when checked.
+- This audit describes the committed GitHub view of `main`. GitHub file access does **not** expose the local working directory, local uncommitted changes, or a trustworthy local `git status`. No claim is made that the developer's local checkout is clean or identical to this remote snapshot.
+- No application source files were modified during this audit. This document is the only intended repository change.
+- Previously reported local modifications must be preserved; do not reset, clean, checkout over, or replace local files as part of the next phase.
+
+## 2. Existing architecture relevant to the engine
+
+The repository is an existing .NET 10 multi-vendor grocery marketplace backend using Clean Architecture, CQRS/MediatR, EF Core, and SQL Server. The root README describes authentication, business/store management, catalog, inventory, cart/orders, subscriptions, payment abstractions, and admin APIs.
+
+The retail engine should remain an application capability inside this solution. It should reuse the existing domain, repositories, authorization, persistence, and API contracts rather than introduce a parallel application or database.
+
+## 3. Existing merchant analytics and operational signals
+
+### Data access
+
+`IMerchantAnalyticsRepository` already exposes:
+- sales summary for a business and optional branch over a UTC period;
+- daily sales;
+- top products;
+- product signals containing available stock, units sold in the last 30 days, and units sold in the previous 30 days.
+
+`MerchantAnalyticsRepository` implements these operations using the existing EF Core context:
+- Sales are restricted to the requested `BusinessId`, optional `BranchId`, date range, and the statuses Paid, Processing, Shipped, and Delivered.
+- Reports reject mixed-currency aggregation rather than adding unlike currencies.
+- Branch requests are checked against an active branch belonging to the requested business.
+- Product signals use active, non-deleted products and branch inventory when a branch is selected.
+
+### Existing application service
+
+`MerchantAiAssistant` loads sales summary, daily sales, top products, and product signals sequentially because they share a scoped EF Core DbContext. It validates reconciled sales facts before building insights and asking the configured AI provider for a Turkish explanation.
+
+### Existing deterministic operational rules
+
+`MerchantOperationalInsightsBuilder` already produces:
+- inventory product facts;
+- out-of-stock and below-14-day-demand alerts;
+- reorder suggestions based on the last 30 days' average demand;
+- slow-mover signals;
+- 30-day versus previous-30-day sales trends.
+
+These are useful baseline rules, not a complete inventory optimization or replenishment engine. The 14-day target is a fixed heuristic, not a service-level or lead-time-aware policy.
+
+## 4. Existing demand forecast and verified limitations
+
+`MerchantDemandForecaster` currently:
+- uses up to the last seven calendar days in the requested reporting period;
+- fills missing sales dates with zero units;
+- computes the average daily units and projects it over seven days;
+- reports sample coverage and explicitly sets `AccuracyMeasured = false`.
+
+The current forecast is a simple aggregate baseline. It is **not** a per-product forecast, does not model trend, seasonality, promotions, stockouts, lead time, or uncertainty intervals, and has no measured backtest accuracy. It must not be presented as a validated predictive model.
+
+Existing unit tests cover seven-day sampling, requested-period boundaries, inventory facts, stock alerts, reorder estimates, and sales-fact reconciliation:
+- `MerchantDemandForecasterTests`
+- `MerchantSalesFactsValidatorTests`
+
+## 5. Existing nutrition and smart-shopping capabilities
+
+The repository already contains a substantial nutrition workflow:
+- `NutritionProductSearchService` exposes nutrition facts, verification/source metadata, allergens, dietary classifications, price, and stock.
+- `GetSmartBasketHandler` calculates basket nutrition and evaluates allergen/dietary compatibility only when the customer has active consent for the relevant personal profile.
+- `GetSmartShoppingListHandler` aggregates recipe ingredients, resolves conservative product matches, checks package-unit compatibility, evaluates allergen/dietary compatibility, considers selected-branch stock, calculates package counts, and keeps totals separated by currency.
+- The shopping-list flow explicitly reports unresolved items and incomplete totals rather than silently inventing matches or prices.
+
+This functionality should be integrated through its existing services and policies. Do not create a second nutrition engine or duplicate consent/safety rules.
+
+## 6. Important constraints and gaps before implementation
+
+1. **Forecast granularity:** the current demand forecast is a single aggregate figure. Replenishment decisions require product-level demand history and forecasts.
+2. **Forecast validation:** accuracy is explicitly unmeasured. A time-based backtest and baseline comparison are required before claiming predictive performance or enabling automatic decisions.
+3. **Inventory semantics:** preserve the distinction between business stock and branch stock, and use available quantity (on-hand less reserved) consistently. Verify variant-level inventory semantics before aggregating branch inventory by product.
+4. **Reorder policy:** replace fixed 14-day coverage only after lead time, review cadence, target service level, pack size/minimum order quantity, and supplier constraints are represented.
+5. **Data quality:** sales history can be sparse or distorted by stockouts, missing product metadata, returns/cancellations, and changes to product identity. These need explicit quality flags before training or recommendations.
+6. **Tenant isolation:** every query, cache key, feature, and result must retain business scope and optional branch scope. Do not rely only on UI filtering.
+7. **Currencies and financial meaning:** never aggregate different currencies. Forecast unit demand separately from revenue, margin, commission, or cash-flow metrics.
+8. **AI boundary:** AI may explain validated facts and recommendations; it must not invent data or be the authority for arithmetic, inventory availability, safety, or financial calculations.
+9. **Existing marketplace/payment constraints:** `PRODUCTION_READINESS.md` documents unresolved multi-vendor order ownership and payment-provider production gates. The retail engine must not bypass those constraints or infer seller ownership from a JWT role alone.
+10. **Local checkout state:** verify local Git status before any local implementation. Do not overwrite or discard any local modifications.
+
+## 7. Recommended implementation plan
+
+Proceed in small, testable increments within the existing solution:
+
+### Phase 0 — local baseline and contract freeze
+- Confirm the local repository path, current branch, and `git status --short` once.
+- Compare only the files listed in this audit that are needed for the first implementation.
+- Record current tests/build results before changing code.
+- Preserve all existing local modifications.
+
+### Phase 1 — retail data-quality layer
+- Define explicit quality diagnostics for missing days, sparse history, stockout-censored demand, invalid timestamps, duplicate records, and product/branch scope.
+- Add tests for each diagnostic.
+- Keep diagnostics separate from source-of-truth sales and inventory records.
+
+### Phase 2 — product-level demand baseline
+- Build daily demand series per product and business/branch from the existing analytics repository.
+- Add a transparent baseline (for example, moving average) with explicit forecast horizon and sample coverage.
+- Keep the current aggregate forecast contract until API/UI consumers are migrated deliberately.
+- Add deterministic unit and integration tests.
+
+### Phase 3 — backtesting and model evaluation
+- Use chronological train/test windows; never randomly mix future observations into training.
+- Compare against a naïve baseline and report MAE, WAPE or another justified metric, with zero-demand handling documented.
+- Store model/version, horizon, evaluation window, and metric definitions.
+- Do not claim accuracy until repeatable evaluation results exist.
+
+### Phase 4 — inventory decision engine
+- Add lead-time-aware reorder point and safety stock only when the required inputs are available and validated.
+- Respect branch available inventory, reservations, pack sizes, supplier minimums, and currency.
+- Produce explainable recommendations with inputs and reasons; keep execution manual initially.
+
+### Phase 5 — API and frontend integration
+- Extend existing merchant analytics contracts and UI rather than creating duplicate dashboards.
+- Show data coverage, forecast horizon, confidence/limitations, and recommendation rationale.
+- Gate advanced capabilities through the existing seller-plan feature entitlement mechanism where appropriate.
+
+### Phase 6 — controlled validation
+- Run unit tests, SQL Server integration tests, tenant-isolation tests, and historical backtests.
+- Start in read-only/advisory mode; no automatic purchasing or stock mutation until operational acceptance criteria are met.
+
+## 8. First implementation task
+
+Start with **Phase 1: data-quality diagnostics for merchant sales and inventory signals**. It is the safest next step because it improves the reliability of every downstream forecast and recommendation without replacing the existing business logic.
+
+Before editing, inspect the local Git status once and compare the current local versions of:
+- `src/eMarket.Application/AI/Merchant/MerchantAiAssistant.cs`
+- `src/eMarket.Application/Common/IRepositories/IMerchantAnalyticsRepository.cs`
+- `src/eMarket.Infrastructure/Persistence/Repositories/MerchantAnalyticsRepository.cs`
+- `tests/eMarket.UnitTests/AI/MerchantDemandForecasterTests.cs`
+
+Do not modify payment, checkout, subscription, nutrition-consent, or existing order-ownership logic as part of this first task.
+
+## 9. Source files reviewed
+
+- [README.md](../../README.md)
+- [PRODUCTION_READINESS.md](../../PRODUCTION_READINESS.md)
+- [MerchantAiAssistant.cs](../../src/eMarket.Application/AI/Merchant/MerchantAiAssistant.cs)
+- [IMerchantAnalyticsRepository.cs](../../src/eMarket.Application/Common/IRepositories/IMerchantAnalyticsRepository.cs)
+- [MerchantAnalyticsRepository.cs](../../src/eMarket.Infrastructure/Persistence/Repositories/MerchantAnalyticsRepository.cs)
+- [MerchantDemandForecasterTests.cs](../../tests/eMarket.UnitTests/AI/MerchantDemandForecasterTests.cs)
+- [MerchantSalesFactsValidatorTests.cs](../../tests/eMarket.UnitTests/AI/MerchantSalesFactsValidatorTests.cs)
+- [NutritionProductSearchService.cs](../../src/eMarket.Application/Nutrition/Services/NutritionProductSearchService.cs)
+- [GetSmartBasketHandler.cs](../../src/eMarket.Application/Nutrition/Basket/Queries/GetSmartBasket/GetSmartBasketHandler.cs)
+- [GetSmartShoppingListQuery.cs](../../src/eMarket.Application/Nutrition/Recipes/Queries/GetSmartShoppingListQuery.cs)
+- [PAZORA-REVENUE-MODEL.md](../PAZORA-REVENUE-MODEL.md)
