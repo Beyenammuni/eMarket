@@ -1,3 +1,5 @@
+using eMarket.Application.Common.IRepositories;
+
 namespace eMarket.Application.AI.Merchant;
 
 public enum MerchantDataQualitySeverity
