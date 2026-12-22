@@ -103,7 +103,8 @@ public sealed class PazoraUnifiedDecisionService(
 
         var producerOffers = offers.Select(x => new LocalProducerOffer(
             x.ProducerBusinessId.Value, x.ProductId.Value, x.AvailableUnits,
-            x.UnitPrice, x.Currency, x.LeadTimeDays, x.IsLocal, x.IsVerified)).ToArray();
+            x.UnitPrice, x.Currency, x.LeadTimeDays, x.IsLocal, x.IsVerified,
+            x.MinimumOrderQuantity, x.OrderMultipleUnits)).ToArray();
 
         var household = new HouseholdPlanningProfile(
             request.Budget, request.Currency, request.PlanningDays,
