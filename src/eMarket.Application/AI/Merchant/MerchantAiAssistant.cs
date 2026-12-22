@@ -45,6 +45,7 @@ public sealed class MerchantAiAssistant(
             facts.Summary,
             facts.TopProducts,
             facts.Forecast,
+            facts.ProductDemandForecasts,
             facts.OperationalInsights,
             aiResult.Content,
             aiResult.Provider,
@@ -109,6 +110,10 @@ public sealed class MerchantAiAssistant(
             businessId, branchId, fromUtc, toUtc, cancellationToken);
         var dailySales = await analyticsRepository.GetDailySalesAsync(
             businessId, branchId, fromUtc, toUtc, cancellationToken);
+        var productDailySales = await analyticsRepository.GetProductDailySalesAsync(
+            businessId, branchId, fromUtc, toUtc, cancellationToken);
+        var productDemandForecasts = MerchantDemandForecaster.BuildProducts(
+            productDailySales, fromUtc, toUtc);
         var topProducts = await analyticsRepository.GetTopProductsAsync(
             businessId, branchId, fromUtc, toUtc, 10, cancellationToken);
         var forecast = MerchantDemandForecaster.Build(dailySales, fromUtc, toUtc);
@@ -124,6 +129,7 @@ public sealed class MerchantAiAssistant(
             summary,
             topProducts,
             forecast,
+            productDemandForecasts,
             operational);
     }
 }
@@ -133,6 +139,7 @@ internal sealed record MerchantAiFacts(
     MerchantSalesSummary Summary,
     IReadOnlyList<MerchantTopProduct> TopProducts,
     MerchantDemandForecast Forecast,
+    IReadOnlyList<MerchantProductDemandForecast> ProductDemandForecasts,
     MerchantOperationalInsights OperationalInsights);
 
 internal sealed record MerchantReportingPeriod(DateTime FromUtc, DateTime ToUtc);
@@ -144,7 +151,7 @@ public sealed record MerchantAiChatResponse(
     DateTime FromUtc,
     DateTime ToUtc);
 
-public static class MerchantDemandForecaster
+public static partial class MerchantDemandForecaster
 {
     private static readonly TimeSpan ForecastWindow = TimeSpan.FromDays(7);
 
@@ -193,10 +200,104 @@ public sealed record MerchantDemandForecast(
     int SampleDays,
     bool AccuracyMeasured);
 
+public sealed record MerchantProductDemandForecast(
+    Guid ProductId,
+    string ProductName,
+    string Method,
+    DateTime ForecastWindowStartUtc,
+    DateTime ForecastWindowEndUtc,
+    decimal AverageDailyUnits,
+    decimal EstimatedUnits,
+    int HistoricalDaysWithSales,
+    int SampleDays,
+    string DataCoverage,
+    bool AccuracyMeasured);
+
+public static partial class MerchantDemandForecaster
+{
+    public static IReadOnlyList<MerchantProductDemandForecast> BuildProducts(
+        IReadOnlyList<MerchantProductDailySales> productDailySales,
+        DateTime fromUtc,
+        DateTime toUtc,
+        int take = 100)
+    {
+        ArgumentNullException.ThrowIfNull(productDailySales);
+
+        if (fromUtc.Kind != DateTimeKind.Utc ||
+            toUtc.Kind != DateTimeKind.Utc ||
+            fromUtc >= toUtc)
+        {
+            throw new ArgumentException("A valid UTC reporting period is required.");
+        }
+
+        if (take is < 1 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(take));
+
+        if (productDailySales.Any(item =>
+                item.ProductId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(item.ProductName) ||
+                item.UnitsSold < 0))
+        {
+            throw new MerchantAnalyticsDataException(
+                "Product demand facts contain an invalid product identity or negative units.");
+        }
+
+        var lastSampleDay = toUtc.AddTicks(-1).Date;
+        var firstPeriodDay = fromUtc.Date;
+        var availableDays = (lastSampleDay - firstPeriodDay).Days + 1;
+        var sampleDays = Math.Min(7, availableDays);
+
+        if (sampleDays <= 0)
+            throw new ArgumentException("The reporting period contains no calendar days.");
+
+        var firstSampleDay = lastSampleDay.AddDays(-(sampleDays - 1));
+        var forecastEnd = toUtc.AddDays(7);
+
+        return productDailySales
+            .Where(item => item.Date.Date >= firstSampleDay &&
+                           item.Date.Date <= lastSampleDay)
+            .GroupBy(item => item.ProductId)
+            .Select(group =>
+            {
+                var byDay = group
+                    .GroupBy(item => item.Date.Date)
+                    .ToDictionary(
+                        day => day.Key,
+                        day => day.Sum(item => item.UnitsSold));
+
+                var dailyUnits = Enumerable.Range(0, sampleDays)
+                    .Select(offset => byDay.GetValueOrDefault(firstSampleDay.AddDays(offset)))
+                    .ToArray();
+                var daysWithSales = dailyUnits.Count(units => units > 0);
+                var totalUnits = dailyUnits.Sum();
+                var averageDailyUnits = (decimal)totalUnits / sampleDays;
+
+                return new MerchantProductDemandForecast(
+                    group.Key,
+                    group.OrderBy(item => item.Date).Last().ProductName,
+                    "Son 7 takvim günündeki ürün bazlı günlük ortalama talep",
+                    toUtc,
+                    forecastEnd,
+                    Math.Round(averageDailyUnits, 2),
+                    Math.Round(averageDailyUnits * 7m, 1),
+                    daysWithSales,
+                    sampleDays,
+                    $"{daysWithSales}/{sampleDays} gün satış kaydı",
+                    false);
+            })
+            .Where(item => item.EstimatedUnits > 0)
+            .OrderByDescending(item => item.EstimatedUnits)
+            .ThenBy(item => item.ProductName, StringComparer.OrdinalIgnoreCase)
+            .Take(take)
+            .ToArray();
+    }
+}
+
 public sealed record MerchantAiInsights(
     MerchantSalesSummary SalesSummary,
     IReadOnlyList<MerchantTopProduct> TopProducts,
     MerchantDemandForecast DemandForecast,
+    IReadOnlyList<MerchantProductDemandForecast> ProductDemandForecasts,
     MerchantOperationalInsights OperationalInsights,
     string Explanation,
     string Provider,
