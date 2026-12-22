@@ -290,20 +290,18 @@ Remaining gaps before calling this inventory optimization:
 - CI pull-request base filters were propagated to the stacked retail feature branches so each stage can run the same .NET 10/SQL Server workflow when its PR is reviewed.
 
 
-## 18. Phase 4C — endpoint authentication integration coverage (2026-12-22)
+## 18. Phase 4C — endpoint and SQL Server integration coverage (2026-12-22)
 
-- Added `MerchantReplenishmentAuthorizationTests` to the integration-test project.
-- The test starts the real minimal-API route mapping with ASP.NET authentication/authorization middleware and verifies an anonymous request receives HTTP 401 before the planner dependency is resolved.
-- The test validates the endpoint authentication gate: an anonymous request receives HTTP 401 before the planner dependency is resolved.
-- Added `MerchantReplenishmentSqlServerQueryTests`, which creates a disposable SQL Server database, applies the real EF Core migrations, inserts an active synthetic branch and branch-inventory row, and invokes the actual planning service. This executes the SQL Server query paths for branch ownership, sales, inventory lots, branch inventory, inbound purchase orders, active products, and verified supplier offers. No matching Product row is inserted, so the expected result is an empty recommendation list.
-- The first SQL-backed run exposed a real EF Core translation failure from `branchIds.Contains(x.BranchId.Value)`. Since the endpoint intentionally accepts exactly one branch, the service now uses scalar equality against `scopedBranchId` in the four branch-scoped queries. The SQL Server integration test then passed.
-- Remaining integration gaps: explicit denial when `Products.ManageStock` is missing; cross-business branch rejection; and populated SQL Server scenarios containing actual orders, inventory lots, accepted/partially received purchase orders, active products, and verified supplier offers. The current query test proves SQL translation/execution with empty source tables plus one synthetic inventory signal; it does not yet prove the complete recommendation result against populated SQL data.
-
+- Added `MerchantReplenishmentAuthorizationTests`. The test starts the real minimal-API route mapping with ASP.NET authentication/authorization middleware and verifies an anonymous request receives HTTP 401 before the planner dependency is resolved.
+- Added `MerchantReplenishmentSqlServerQueryTests`. It creates a disposable SQL Server database, applies the real EF Core migrations, inserts a synthetic active branch and branch-inventory row, and invokes the actual planning service.
+- The SQL Server test executes the planner's branch, sales, inventory-lot, aggregate inventory, inbound purchase-order, active-product, and verified supplier-offer query paths. The synthetic inventory row supplies a ProductId to ensure the product and supplier-offer queries execute, but no matching Product or actual sales/lot/PO rows are inserted; therefore the expected recommendation list is empty.
+- The SQL-backed test asserts that a branch belonging to another business is rejected and that a caller without `Products.ManageStock` is denied before planning proceeds.
+- The first SQL-backed run exposed an EF Core SQL Server translation failure from `branchIds.Contains(x.BranchId.Value)`. Because the endpoint intentionally accepts exactly one branch, the service now uses scalar equality against `scopedBranchId` in the four branch-scoped queries. The subsequent SQL Server integration run passed.
+- Remaining data-level integration gap: a populated SQL Server scenario that persists real orders, eligible/ineligible lots, accepted/partially received purchase orders, active products, and verified supplier offers, then asserts calculated reorder points and supplier scenarios end-to-end.
 
 ## 19. Phase 4C — SQL Server query translation and CI verification (2026-12-22)
 
-- The planner's branch-scoped queries now compare the single selected branch directly with `scopedBranchId`. This avoids the EF Core SQL Server translation failure from a collection `Contains` over a strongly typed branch ID and matches the endpoint's one-branch-per-request contract.
-- The SQL Server integration test applies the repository migrations to a disposable database and executes the planner's branch, order, lot, aggregate inventory, inbound purchase-order, product, and supplier-offer query paths.
-- Latest CI run on commit `6fee8e8090d4e930d1154e2d80bc855210a28c5c` passed: solution build, **281 unit tests**, **5 integration tests**, vulnerability audit, and production Docker image build.
-- CI run: https://github.com/Beyenammuni/eMarket/actions/runs/51089089554
-- The query test deliberately uses no populated order, lot, purchase-order, product, or supplier-offer rows; populated end-to-end replenishment result assertions and explicit permission/tenant-isolation denial tests remain next.
+- The planner's branch-scoped queries compare the single selected branch directly with `scopedBranchId`. This avoids the EF Core SQL Server translation failure from a collection `Contains` over a strongly typed branch ID and matches the endpoint's one-branch-per-request contract.
+- Latest full CI run on commit `fc8bf111ae0f31972fa247e3edb14c5a49ff7d37` passed: solution build, **281 unit tests**, **5 integration tests**, vulnerability audit, and production Docker image build.
+- CI run: https://github.com/Beyenammuni/eMarket/actions/runs/51089877828
+- The SQL Server query test covers translation/execution and the permission/branch-scope rejection paths, but not yet the complete recommendation calculation over populated sales, stock, and supplier data.
