@@ -2,6 +2,11 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using eMarket.Api.Endpoints.Inventory;
+using eMarket.Application.AI.DecisionEngine;
+using eMarket.Application.Common.Interfaces;
+using eMarket.Domain.Businesses;
+using eMarket.Domain.Businesses.ValueObjects;
+using eMarket.Domain.Identity;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -25,6 +30,13 @@ public sealed class MerchantReplenishmentAuthorizationTests
             .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("Test", _ => { });
         builder.Services.AddAuthorization();
 
+        // Minimal API validates handler parameter binding at startup. Register the
+        // concrete dependencies so they are recognized as services, but fail if
+        // authorization ever allows this anonymous request to reach the planner.
+        builder.Services.AddSingleton<ICurrentUser, AnonymousCurrentUser>();
+        builder.Services.AddScoped<MerchantReplenishmentPlanningService>(_ =>
+            throw new InvalidOperationException("The planner must not be resolved for anonymous requests."));
+
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -44,6 +56,17 @@ public sealed class MerchantReplenishmentAuthorizationTests
         {
             await app.DisposeAsync();
         }
+    }
+
+    private sealed class AnonymousCurrentUser : ICurrentUser
+    {
+        public UserId? UserId => null;
+        public BusinessId? BusinessId => null;
+        public string? Email => null;
+        public bool IsAuthenticated => false;
+        public IReadOnlyCollection<string> Roles => Array.Empty<string>();
+        public BusinessRole? BusinessRole => null;
+        public bool IsInRole(string role) => false;
     }
 
     private sealed class TestAuthenticationHandler(
