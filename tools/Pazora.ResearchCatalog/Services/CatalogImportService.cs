@@ -8,6 +8,7 @@ namespace Pazora.ResearchCatalog.Services;
 public sealed class CatalogImportService(TimeProvider? timeProvider = null)
 {
     private const int MaximumProductsPerImport = 50_000;
+    private const int MaximumVariantsPerProduct = 1_000;
     private static readonly JsonSerializerOptions HashJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
@@ -39,6 +40,29 @@ public sealed class CatalogImportService(TimeProvider? timeProvider = null)
             if (!seenIds.Add(item.ExternalId.Trim()))
                 throw new InvalidDataException($"Duplicate external product ID: {item.ExternalId}");
 
+            var variants = new List<PublicCatalogVariantSnapshot>(item.Variants.Count);
+            var seenVariantIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var variant in item.Variants)
+            {
+                ValidateVariant(variant, item.ExternalId);
+
+                if (!seenVariantIds.Add(variant.ExternalId.Trim()))
+                    throw new InvalidDataException($"Duplicate variant ID {variant.ExternalId} for product {item.ExternalId}.");
+
+                variants.Add(new PublicCatalogVariantSnapshot
+                {
+                    ExternalId = variant.ExternalId.Trim(),
+                    Name = variant.Name.Trim(),
+                    Barcode = NormalizeOptional(variant.Barcode),
+                    UnitLabel = NormalizeOptional(variant.UnitLabel),
+                    Price = variant.Price,
+                    CurrencyCode = variant.CurrencyCode.Trim().ToUpperInvariant(),
+                    Availability = variant.Availability,
+                    ProductUrl = NormalizeOptional(variant.ProductUrl)
+                });
+            }
+
             products.Add(new PublicCatalogProductSnapshot
             {
                 ExternalId = item.ExternalId.Trim(),
@@ -51,7 +75,8 @@ public sealed class CatalogImportService(TimeProvider? timeProvider = null)
                 CurrencyCode = item.CurrencyCode.Trim().ToUpperInvariant(),
                 Availability = item.Availability,
                 ProductUrl = NormalizeOptional(item.ProductUrl),
-                ImageUrl = NormalizeOptional(item.ImageUrl)
+                ImageUrl = NormalizeOptional(item.ImageUrl),
+                Variants = variants
             });
         }
 
@@ -106,13 +131,7 @@ public sealed class CatalogImportService(TimeProvider? timeProvider = null)
         if (string.IsNullOrWhiteSpace(item.CategoryPath))
             throw new InvalidDataException($"Product {item.ExternalId} has no category path.");
 
-        if (item.Price < 0)
-            throw new InvalidDataException($"Product {item.ExternalId} has a negative price.");
-
-        if (string.IsNullOrWhiteSpace(item.CurrencyCode) ||
-            item.CurrencyCode.Trim().Length != 3 ||
-            item.CurrencyCode.Any(character => !char.IsAsciiLetter(character)))
-            throw new InvalidDataException($"Product {item.ExternalId} has an invalid ISO-style currency code.");
+        ValidatePriceAndCurrency(item.Price, item.CurrencyCode, $"Product {item.ExternalId}");
 
         if (!Enum.IsDefined(item.Availability))
             throw new InvalidDataException($"Product {item.ExternalId} has an unknown availability value.");
@@ -122,6 +141,42 @@ public sealed class CatalogImportService(TimeProvider? timeProvider = null)
 
         if (!string.IsNullOrWhiteSpace(item.ImageUrl))
             ValidateHttpUrl(item.ImageUrl, $"Image URL for {item.ExternalId}");
+
+        if (item.Variants is null)
+            throw new InvalidDataException($"Variants collection for product {item.ExternalId} cannot be null.");
+
+        if (item.Variants.Count > MaximumVariantsPerProduct)
+            throw new InvalidDataException($"Product {item.ExternalId} exceeds {MaximumVariantsPerProduct} variants.");
+    }
+
+    private static void ValidateVariant(ExternalCatalogVariant variant, string productId)
+    {
+        ArgumentNullException.ThrowIfNull(variant);
+
+        if (string.IsNullOrWhiteSpace(variant.ExternalId))
+            throw new InvalidDataException($"A variant of product {productId} has no source-specific external ID.");
+
+        if (string.IsNullOrWhiteSpace(variant.Name))
+            throw new InvalidDataException($"Variant {variant.ExternalId} of product {productId} has no name.");
+
+        ValidatePriceAndCurrency(variant.Price, variant.CurrencyCode, $"Variant {variant.ExternalId}");
+
+        if (!Enum.IsDefined(variant.Availability))
+            throw new InvalidDataException($"Variant {variant.ExternalId} has an unknown availability value.");
+
+        if (!string.IsNullOrWhiteSpace(variant.ProductUrl))
+            ValidateHttpUrl(variant.ProductUrl, $"Product URL for variant {variant.ExternalId}");
+    }
+
+    private static void ValidatePriceAndCurrency(decimal price, string currencyCode, string itemLabel)
+    {
+        if (price < 0)
+            throw new InvalidDataException($"{itemLabel} has a negative price.");
+
+        if (string.IsNullOrWhiteSpace(currencyCode) ||
+            currencyCode.Trim().Length != 3 ||
+            currencyCode.Trim().Any(character => !char.IsAsciiLetter(character)))
+            throw new InvalidDataException($"{itemLabel} has an invalid ISO-style currency code.");
     }
 
     private static void ValidateHttpUrl(string value, string fieldName)
