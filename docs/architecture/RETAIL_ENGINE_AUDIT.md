@@ -190,3 +190,25 @@ Boundaries:
 - No inventory quantities, purchase orders, stock mutation, checkout, payment, subscription, or nutrition-consent logic was changed.
 - The new repository query has not yet been executed against SQL Server in this environment. Verify EF Core translation and run the full unit/integration test suite locally or in CI before merging.
 - Phase 1 remains in draft PR #35. This Phase 2 branch is based on the Phase 1 branch and its PR should target that branch until Phase 1 is reviewed and merged.
+
+## 12. Implementation progress — Phase 3
+
+**Status:** A deterministic chronological backtesting evaluator and focused unit tests have been added on `feature/retail-demand-backtesting`. Execution remains pending.
+
+Added:
+- `MerchantDemandBacktestEvaluator` evaluates product demand using rolling chronological windows. Training observations always precede the evaluation horizon; no random shuffling or future-data leakage is used.
+- Defaults are seven training days, seven evaluation days, and a seven-day step. The evaluator requires complete UTC calendar-day boundaries and enough history for at least one full train/evaluation window.
+- Metrics include MAE and WAPE for the moving-average forecast, plus a naïve last-observed-day baseline for comparison. WAPE is null when actual evaluation demand is zero rather than dividing by zero.
+- Results are reported per product and in aggregate, with window counts and explicit data limitations.
+- `MerchantDemandBacktestEvaluatorTests` covers chronological evaluation, baseline comparison, zero-actual WAPE handling, invalid date boundaries, insufficient history, and invalid/out-of-range facts.
+
+Important limitations:
+- This evaluator is a pure application-layer component and is not yet exposed through an API or merchant UI.
+- Missing product/day rows are treated as zero demand, matching the current sales-facts source. This assumption can bias metrics if missing rows mean incomplete ingestion.
+- Historical stockout-censored demand, promotions, holidays, product lifecycle changes, and supplier lead times are not modeled.
+- Backtest metrics are not evidence of production accuracy until the tests execute and the evaluator is run against representative, tenant-scoped historical data.
+- No inventory, purchasing, checkout, payment, subscription, or nutrition-consent behavior was changed.
+
+Review:
+- Phase 3 is stacked on Phase 2 and should target `feature/retail-product-demand-forecasting` until the earlier phases are reviewed and merged.
+- Do not mark forecasts as validated or enable automated replenishment based only on this evaluator.
