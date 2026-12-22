@@ -133,5 +133,17 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
         report.IsValid.Should().BeFalse();
         report.Diagnostics.Should().ContainSingle(x =>
             x.Code == "INVALID_REPORTING_PERIOD");
+
+        var nonUtcReport = MerchantSalesDataQualityAnalyzer.Analyze(
+            DateTime.SpecifyKind(fromUtc, DateTimeKind.Unspecified),
+            fromUtc.AddDays(1),
+            new MerchantSalesSummary(0, 0, 0m, 0m, 0),
+            Array.Empty<MerchantDailySales>(),
+            Array.Empty<MerchantTopProduct>(),
+            Array.Empty<MerchantProductSignal>());
+
+        nonUtcReport.IsValid.Should().BeFalse();
+        nonUtcReport.Diagnostics.Should().ContainSingle(x =>
+            x.Code == "INVALID_REPORTING_PERIOD");
     }
 }
