@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\eMarket.Domain\eMarket.Domain.csproj" />
     <ProjectReference Include="..\..\src\eMarket.Infrastructure\eMarket.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\eMarket.SharedKernel\eMarket.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\tools\Pazora.ResearchCatalog\Pazora.ResearchCatalog.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,62 @@
+using System.Globalization;
+using Pazora.ResearchCatalog.Services;
+using Pazora.ResearchCatalog.Storage;
+
+var store = new JsonResearchDataStore();
+
+try
+{
+    if (args.Length == 3 && args[0].Equals("import", StringComparison.OrdinalIgnoreCase))
+    {
+        var import = await store.LoadImportAsync(args[1]);
+        var snapshot = new CatalogImportService().Import(import);
+        var path = await store.SaveSnapshotAsync(snapshot, args[2]);
+
+        Console.WriteLine($"Imported {snapshot.ProductCount} public catalog products.");
+        Console.WriteLine($"Snapshot: {snapshot.SnapshotId}");
+        Console.WriteLine($"SHA-256: {snapshot.ContentSha256}");
+        Console.WriteLine($"Saved outside the store database: {path}");
+        return 0;
+    }
+
+    if (args.Length == 7 && args[0].Equals("generate-sales", StringComparison.OrdinalIgnoreCase))
+    {
+        var snapshot = await store.LoadSnapshotAsync(args[1]);
+        if (!DateOnly.TryParseExact(args[3], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fromDate) ||
+            !DateOnly.TryParseExact(args[4], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var toDate) ||
+            !int.TryParse(args[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seed))
+        {
+            Console.Error.WriteLine("Dates must use yyyy-MM-dd and seed must be an integer.");
+            return 2;
+        }
+
+        if (!args[6].Equals("--confirm-synthetic-only", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("Pass --confirm-synthetic-only to make the simulated nature explicit.");
+            return 2;
+        }
+
+        var dataset = new SyntheticSalesGenerator().Generate(snapshot, fromDate, toDate, seed);
+        var path = await store.SaveSyntheticSalesAsync(dataset, args[2]);
+
+        Console.WriteLine($"Generated {dataset.Records.Count} synthetic daily records.");
+        Console.WriteLine("WARNING: This is simulated test data, not actual retailer sales.");
+        Console.WriteLine($"Saved separately: {path}");
+        return 0;
+    }
+
+    PrintUsage();
+    return 2;
+}
+catch (Exception exception) when (exception is not OperationCanceledException)
+{
+    Console.Error.WriteLine($"Research catalog operation failed: {exception.Message}");
+    return 1;
+}
+
+static void PrintUsage()
+{
+    Console.WriteLine("Pazora Research Catalog (file-based; does not connect to AppDbContext).");
+    Console.WriteLine("Import:         dotnet run --project tools/Pazora.ResearchCatalog -- import <input.json> <research-data-directory>");
+    Console.WriteLine("Generate sales: dotnet run --project tools/Pazora.ResearchCatalog -- generate-sales <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only");
+}

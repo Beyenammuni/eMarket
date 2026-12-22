@@ -1,0 +1,59 @@
+{
+  "source": {
+    "name": "Demo Retail Catalog",
+    "sourceUrl": "https://example.com/catalog",
+    "termsUrl": "https://example.com/terms",
+    "capturedAtUtc": "2026-12-23T00:00:00Z",
+    "captureMethod": "Manually prepared demonstration fixture; not a live retailer extraction"
+  },
+  "products": [
+    {
+      "externalId": "demo-001",
+      "name": "Demo Turkish Coffee 100 g",
+      "categoryPath": "Food / Coffee / Turkish Coffee",
+      "brand": "Demo Brand",
+      "barcode": null,
+      "unitLabel": "100 g",
+      "price": 99.95,
+      "currencyCode": "TRY",
+      "availability": "inStock",
+      "productUrl": "https://example.com/catalog/demo-001",
+      "imageUrl": null,
+      "variants": [
+        {
+          "externalId": "demo-001-100g",
+          "name": "100 g package",
+          "barcode": null,
+          "unitLabel": "100 g",
+          "price": 99.95,
+          "currencyCode": "TRY",
+          "availability": "inStock",
+          "productUrl": "https://example.com/catalog/demo-001-100g"
+        },
+        {
+          "externalId": "demo-001-250g",
+          "name": "250 g package",
+          "barcode": null,
+          "unitLabel": "250 g",
+          "price": 219.90,
+          "currencyCode": "TRY",
+          "availability": "unknown",
+          "productUrl": null
+        }
+      ]
+    },
+    {
+      "externalId": "demo-002",
+      "name": "Demo Surface Cleaner 1 L",
+      "categoryPath": "Home Care / Cleaning",
+      "brand": "Demo Brand",
+      "barcode": null,
+      "unitLabel": "1 L",
+      "price": 79.90,
+      "currencyCode": "TRY",
+      "availability": "unknown",
+      "productUrl": null,
+      "imageUrl": null
+    }
+  ]
+}

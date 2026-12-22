@@ -486,3 +486,6 @@ $RECYCLE.BIN/
 
 .vs/
 TestResults/
+
+# Local, externally collected research datasets (never commit source captures)
+/research-data/

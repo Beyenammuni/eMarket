@@ -1,0 +1,84 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Pazora.ResearchCatalog.Models;
+
+namespace Pazora.ResearchCatalog.Storage;
+
+public sealed class JsonResearchDataStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+    };
+
+    public async Task<string> SaveSnapshotAsync(
+        PublicCatalogSnapshot snapshot,
+        string researchDataDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var directory = Path.Combine(Path.GetFullPath(researchDataDirectory), "public-catalog-snapshots");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, $"{snapshot.SnapshotId}.json");
+        await WriteNewFileAsync(path, snapshot, cancellationToken);
+        return path;
+    }
+
+    public async Task<string> SaveSyntheticSalesAsync(
+        SyntheticDailySalesDataset dataset,
+        string researchDataDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+
+        if (!dataset.IsSynthetic || dataset.DatasetType != "SyntheticDailySales")
+            throw new InvalidDataException("Only explicitly synthetic daily sales datasets can be stored here.");
+
+        if (!Guid.TryParseExact(dataset.DatasetId, "N", out _))
+            throw new InvalidDataException("Synthetic dataset ID must be a GUID in N format.");
+
+        var directory = Path.Combine(Path.GetFullPath(researchDataDirectory), "synthetic-daily-sales");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, $"{dataset.DatasetId}.json");
+        await WriteNewFileAsync(path, dataset, cancellationToken);
+        return path;
+    }
+
+    public async Task<PublicCatalogSnapshot> LoadSnapshotAsync(
+        string snapshotPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(snapshotPath);
+        return await JsonSerializer.DeserializeAsync<PublicCatalogSnapshot>(
+                   stream, JsonOptions, cancellationToken)
+               ?? throw new InvalidDataException("Snapshot JSON did not contain a catalog snapshot.");
+    }
+
+    public async Task<ExternalCatalogImport> LoadImportAsync(
+        string importPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(importPath);
+        return await JsonSerializer.DeserializeAsync<ExternalCatalogImport>(
+                   stream, JsonOptions, cancellationToken)
+               ?? throw new InvalidDataException("Import JSON did not contain a catalog import.");
+    }
+
+    private static async Task WriteNewFileAsync<T>(
+        string path,
+        T value,
+        CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(
+            path,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 81920,
+            options: FileOptions.Asynchronous);
+
+        await JsonSerializer.SerializeAsync(stream, value, JsonOptions, cancellationToken);
+    }
+}
