@@ -198,7 +198,11 @@ public sealed class MerchantReplenishmentPlanningService(
                         offer.MinimumOrderQuantity, offer.OrderMultipleUnits)))
                 .ToArray();
 
-            var warnings = new List<string>();
+            var warnings = new List<string>
+            {
+                "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
+                "Returns and post-sale adjustments are not currently deducted from historical unit demand."
+            };
             if (samples.All(x => x.UnitsSold == 0))
                 warnings.Add("No sales were recorded in the selected complete-day window; zero demand is not proof of zero future demand.");
             if (supplierScenarios.Length == 0)
