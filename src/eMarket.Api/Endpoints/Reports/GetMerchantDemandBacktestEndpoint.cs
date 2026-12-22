@@ -87,7 +87,7 @@ public static class GetMerchantDemandBacktestEndpoint
 
                     return Results.Ok(new
                     {
-                        AccuracyMeasured = true,
+                        AccuracyMeasured = report.ProductsEvaluated > 0,
                         Scope = branchId.HasValue ? "Branch" : "Business",
                         Report = report
                     });
