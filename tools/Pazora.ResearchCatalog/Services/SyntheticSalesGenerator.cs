@@ -29,7 +29,29 @@ public sealed class SyntheticSalesGenerator(TimeProvider? timeProvider = null)
         if (dayCount > MaximumDateRangeDays)
             throw new ArgumentException($"Synthetic generation is limited to {MaximumDateRangeDays} inclusive days.");
 
-        var recordCount = checked(snapshot.Products.Count * dayCount);
+        var saleItems = new List<SyntheticSaleItem>();
+        foreach (var product in snapshot.Products)
+        {
+            if (product.Variants.Count == 0)
+            {
+                saleItems.Add(new SyntheticSaleItem(
+                    product.ExternalId, null, product.Name, null, product.Price, product.CurrencyCode));
+                continue;
+            }
+
+            foreach (var variant in product.Variants)
+            {
+                saleItems.Add(new SyntheticSaleItem(
+                    product.ExternalId,
+                    variant.ExternalId,
+                    product.Name,
+                    variant.Name,
+                    variant.Price,
+                    variant.CurrencyCode));
+            }
+        }
+
+        var recordCount = checked(saleItems.Count * dayCount);
         if (recordCount > MaximumGeneratedRecords)
             throw new ArgumentException($"Generation would create {recordCount} records; the limit is {MaximumGeneratedRecords}.");
 
@@ -39,18 +61,20 @@ public sealed class SyntheticSalesGenerator(TimeProvider? timeProvider = null)
         for (var dayOffset = 0; dayOffset < dayCount; dayOffset++)
         {
             var day = fromDate.AddDays(dayOffset);
-            foreach (var product in snapshot.Products)
+            foreach (var item in saleItems)
             {
                 var quantity = random.Next(0, 9);
                 records.Add(new SyntheticDailySale
                 {
                     Date = day,
-                    ExternalProductId = product.ExternalId,
-                    ProductName = product.Name,
+                    ExternalProductId = item.ProductId,
+                    ExternalVariantId = item.VariantId,
+                    ProductName = item.ProductName,
+                    VariantName = item.VariantName,
                     Quantity = quantity,
-                    UnitPrice = product.Price,
-                    Revenue = decimal.Round(product.Price * quantity, 2, MidpointRounding.AwayFromZero),
-                    CurrencyCode = product.CurrencyCode
+                    UnitPrice = item.Price,
+                    Revenue = decimal.Round(item.Price * quantity, 2, MidpointRounding.AwayFromZero),
+                    CurrencyCode = item.CurrencyCode
                 });
             }
         }
@@ -70,4 +94,12 @@ public sealed class SyntheticSalesGenerator(TimeProvider? timeProvider = null)
             Records = records
         };
     }
+
+    private sealed record SyntheticSaleItem(
+        string ProductId,
+        string? VariantId,
+        string ProductName,
+        string? VariantName,
+        decimal Price,
+        string CurrencyCode);
 }
