@@ -134,11 +134,6 @@ public static class MerchantDemandBacktestEvaluator
         var actualUnits = productResults.Sum(item => item.ActualUnits);
         var forecastUnits = productResults.Sum(item => item.ForecastUnits);
         var baselineUnits = productResults.Sum(item => item.NaiveBaselineUnits);
-        var absoluteErrorTotal = productResults.Sum(item =>
-            item.WapePercent.HasValue
-                ? Math.Abs(item.ForecastUnits - item.ActualUnits)
-                : 0m);
-
         // Aggregate WAPE is computed from per-window absolute errors, not the
         // absolute difference between grand totals. Recalculate it directly.
         var aggregateAbsoluteError = 0m;
