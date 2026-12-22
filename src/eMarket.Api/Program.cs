@@ -136,6 +136,7 @@ builder.Services.AddScoped<ShoppingProductSearchService>();
 builder.Services.AddSingleton<AdaptiveBasketOptimizer>();
 builder.Services.AddSingleton<PazoraUnifiedDecisionEngine>();
 builder.Services.AddScoped<PazoraUnifiedDecisionService>();
+builder.Services.AddScoped<MerchantReplenishmentPlanningService>();
 builder.Services.AddHealthChecks()
 
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
@@ -219,6 +220,7 @@ app.MapAskMerchantAiQuestionEndpoint();
 app.MapGetMerchantSurplusOpportunitiesEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
 app.MapInventoryLotEndpoints();
+app.MapMerchantReplenishmentEndpoints();
 app.MapProducerSupplyOfferEndpoints();
 app.MapSupplierPurchaseOrderEndpoints();
 app.MapB2BPurchaseOrderPaymentEndpoints();
