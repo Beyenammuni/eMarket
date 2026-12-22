@@ -109,7 +109,8 @@ public sealed class CatalogImportService(TimeProvider? timeProvider = null)
         if (item.Price < 0)
             throw new InvalidDataException($"Product {item.ExternalId} has a negative price.");
 
-        if (item.CurrencyCode.Trim().Length != 3 ||
+        if (string.IsNullOrWhiteSpace(item.CurrencyCode) ||
+            item.CurrencyCode.Trim().Length != 3 ||
             item.CurrencyCode.Any(character => !char.IsAsciiLetter(character)))
             throw new InvalidDataException($"Product {item.ExternalId} has an invalid ISO-style currency code.");
 
