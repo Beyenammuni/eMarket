@@ -93,6 +93,16 @@ public sealed class MerchantReplenishmentPlanningService(
             })
             .ToListAsync(cancellationToken);
 
+        var inventoryRows = await db.BranchInventories.AsNoTracking()
+            .Where(x => branchIds.Contains(x.BranchId.Value))
+            .Select(x => new
+            {
+                ProductId = x.ProductId.Value,
+                BranchId = x.BranchId.Value,
+                AvailableUnits = x.Quantity - x.ReservedQuantity
+            })
+            .ToListAsync(cancellationToken);
+
         var inboundRows = await db.SupplierPurchaseOrders.AsNoTracking()
             .Where(x => x.BuyerBusinessId == scopedBusinessId &&
                 branchIds.Contains(x.DestinationBranchId.Value) &&
@@ -110,6 +120,7 @@ public sealed class MerchantReplenishmentPlanningService(
         var productIdValues = salesRows.Select(x => x.ProductId)
             .Concat(lots.Select(x => x.ProductId))
             .Concat(inboundRows.Select(x => x.ProductId))
+            .Concat(inventoryRows.Select(x => x.ProductId))
             .Distinct().ToArray();
         if (productIdValues.Length == 0)
             return new MerchantReplenishmentPlan(businessId, asOfUtc, lookbackDays,
@@ -118,14 +129,12 @@ public sealed class MerchantReplenishmentPlanningService(
         var productIds = productIdValues.Select(ProductId.Create).ToArray();
         var products = await db.Products.AsNoTracking()
             .Where(x => productIds.Contains(x.Id) && !x.IsDeleted && x.Status == ProductStatus.Active)
-            .Select(x => new
-            {
-                ProductId = x.Id.Value,
-                ProductName = x.Name.Value,
-                Currency = x.Price.Currency.ToString()
-            })
             .ToListAsync(cancellationToken);
-        var productById = products.ToDictionary(x => x.ProductId);
+        var productById = products.ToDictionary(x => x.Id.Value, x => new
+        {
+            ProductName = x.Name.Value,
+            Currency = x.Price.Currency.ToString()
+        });
 
         var offers = await db.ProducerSupplyOffers.AsNoTracking()
             .Where(x => productIds.Contains(x.ProductId) && x.IsVerified && x.AvailableUnits > 0)
@@ -154,10 +163,17 @@ public sealed class MerchantReplenishmentPlanningService(
         var inboundByKey = inboundRows
             .GroupBy(x => (x.ProductId, x.BranchId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.OutstandingUnits));
+        var aggregateStockByKey = inventoryRows
+            .GroupBy(x => (x.ProductId, x.BranchId))
+            .ToDictionary(x => x.Key, x => x.Sum(row => row.AvailableUnits));
+        var totalLotStockByKey = lots
+            .GroupBy(x => (x.ProductId, x.BranchId))
+            .ToDictionary(x => x.Key, x => x.Sum(row => row.AvailableQuantity));
 
         var keys = salesRows.Select(x => (x.ProductId, x.BranchId))
             .Concat(lots.Select(x => (x.ProductId, x.BranchId)))
             .Concat(inboundRows.Select(x => (x.ProductId, x.BranchId)))
+            .Concat(inventoryRows.Select(x => (x.ProductId, x.BranchId)))
             .Distinct()
             .Where(x => productById.ContainsKey(x.ProductId))
             .OrderBy(x => x.BranchId).ThenBy(x => x.ProductId);
@@ -198,6 +214,9 @@ public sealed class MerchantReplenishmentPlanningService(
                 (x.IsBlocked || !x.StorageVerifiedAtUtc.HasValue ||
                  x.ExpiryDate.HasValue && x.ExpiryDate.Value < asOfDate)))
                 warnings.Add("Some stock was excluded because it is blocked, unverified, or expired.");
+            if (aggregateStockByKey.GetValueOrDefault(key) > totalLotStockByKey.GetValueOrDefault(key))
+                warnings.Add("Aggregate branch inventory exceeds lot-tracked stock; untracked units are excluded from the eligible inventory position.");
+            warnings.Add("The normal-demand safety-stock approximation is advisory and has not been calibrated by historical service-level backtesting.");
 
             recommendations.Add(new MerchantProductReplenishment(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
