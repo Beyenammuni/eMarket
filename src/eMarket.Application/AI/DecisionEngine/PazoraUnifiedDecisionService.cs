@@ -120,7 +120,7 @@ public sealed class PazoraUnifiedDecisionService(
             .Select(x => new { BranchId = x.BranchId.Value, ProductId = x.ProductId.Value, Available = x.Quantity - x.ReservedQuantity })
             .ToListAsync(cancellationToken);
         var trackedByKey = lots.GroupBy(x => (BranchId: x.BranchId.Value, ProductId: x.ProductId.Value))
-            .ToDictionary(x => x.Key, x => x.Sum(lot => lot.QuantityRemaining));
+            .ToDictionary(x => x.Key, x => x.Sum(lot => lot.AvailableQuantity));
         var aggregateByKey = aggregateRows.GroupBy(x => (x.BranchId, x.ProductId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Available));
         var warnings = result.Warnings.ToList();
