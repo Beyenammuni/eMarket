@@ -278,3 +278,11 @@ Remaining gaps before calling this inventory optimization:
 
 - Further data limitations: demand and stock are aggregated at `ProductId` (not per variant); returns/post-sale adjustments are not deducted from unit demand. The calculation assumes fixed supplier lead time and independent daily demand observations.
 - The CI workflow pull-request base filters were extended for the stacked retail-engine branches. Push triggers were left unchanged to avoid running the full SQL Server test workflow twice for each PR update.
+
+
+## 17. CI findings and corrections (2026-12-22)
+
+- The first full build exposed missing imports for the shared merchant analytics contracts in the Phase 1 analyzer and Phase 3 evaluator. Both source files now import `eMarket.Application.Common.IRepositories` explicitly.
+- The subsequent build completed successfully.
+- The full unit-test run then exposed an incorrect expected value in the existing chronological backtest test: the three training windows produce forecasts of 13, 14, and 28 units (55 total), not 56. The matching expected MAE and WAPE are 7.33 and 34.92%. The test expectations were corrected; the evaluator calculation was not changed.
+- A new CI run is required after this test correction. No green full-suite result is claimed until that run completes.
