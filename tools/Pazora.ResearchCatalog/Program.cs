@@ -48,7 +48,7 @@ try
     PrintUsage();
     return 2;
 }
-catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
+catch (Exception exception) when (exception is not OperationCanceledException)
 {
     Console.Error.WriteLine($"Research catalog operation failed: {exception.Message}");
     return 1;
