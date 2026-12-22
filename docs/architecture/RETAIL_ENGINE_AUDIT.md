@@ -297,14 +297,14 @@ Remaining gaps before calling this inventory optimization:
 - The SQL Server test executes the planner's branch, sales, inventory-lot, aggregate inventory, inbound purchase-order, active-product, and verified supplier-offer query paths. The synthetic inventory row supplies a ProductId to ensure the product and supplier-offer queries execute, but no matching Product or actual sales/lot/PO rows are inserted; therefore the expected recommendation list is empty.
 - The SQL-backed test asserts that a branch belonging to another business is rejected and that a caller without `Products.ManageStock` is denied before planning proceeds.
 - The first SQL-backed run exposed an EF Core SQL Server translation failure from `branchIds.Contains(x.BranchId.Value)`. Because the endpoint intentionally accepts exactly one branch, the service now uses scalar equality against `scopedBranchId` in the four branch-scoped queries. The subsequent SQL Server integration run passed.
-- A populated SQL Server scenario has been added to `MerchantReplenishmentSqlServerQueryTests`: it persists 14 days of paid orders, an active product, verified supplier offer, eligible and blocked lots, accepted and partially received purchase orders, then asserts demand statistics, lead-time demand, reorder point, eligible stock, inbound position, MOQ/order-multiple rounding, and supplier-capacity shortfall. The new scenario is committed but has not yet been executed by CI; compilation and runtime remain unverified.
+- A populated SQL Server scenario in `MerchantReplenishmentSqlServerQueryTests` persists 14 days of paid orders, an active product, a verified supplier offer, eligible and blocked lots, and accepted/partially received purchase orders. It asserts demand statistics, lead-time demand, reorder point, eligible stock, inbound position, MOQ/order-multiple rounding, and supplier-capacity shortfall. The scenario passed in the successful CI run for PR #40 (run 51093778208).
 
 ## 19. Phase 4C — SQL Server query translation and CI verification (2026-12-22)
 
 - The planner's branch-scoped queries compare the single selected branch directly with `scopedBranchId`. This avoids the EF Core SQL Server translation failure from a collection `Contains` over a strongly typed branch ID and matches the endpoint's one-branch-per-request contract.
 - Latest full CI run on commit `fc8bf111ae0f31972fa247e3edb14c5a49ff7d37` passed: solution build, **281 unit tests**, **5 integration tests**, vulnerability audit, and production Docker image build.
 - CI run: https://github.com/Beyenammuni/eMarket/actions/runs/51089877828
-- The SQL Server query test covers translation/execution and the permission/branch-scope rejection paths, but not yet the complete recommendation calculation over populated sales, stock, and supplier data.
+- The subsequent populated SQL Server scenario exercises the full recommendation calculation over persisted sales, stock, supplier offer, and inbound purchase-order data; it passed in PR #40 CI.
 
 ## 20. Populated SQL Server replenishment scenario (2026-12-22)
 
@@ -312,4 +312,13 @@ Remaining gaps before calling this inventory optimization:
 - The fixture covers 14 complete days of paid sales (4 units/day), an active product, a verified TRY supplier offer (5-day lead time, 9 units available, MOQ 12, order multiple 5), 8 eligible lot units, 7 blocked lot units, 5 accepted inbound units, and 3 outstanding units from a partially received order.
 - Expected calculation: average demand 4 units/day; lead-time demand and reorder point 20; eligible on-hand 8; inbound 8; inventory position 16; raw shortage 4; MOQ/order-multiple suggestion 15; supplier capacity 9; capacity shortfall 6.
 - The test asserts the blocked stock warning and supplier scenario fields. It does not mutate inventory or create a purchase order through the planner.
-- Validation boundary: the change is on the PR branch, but no workflow run or commit status has been reported for the new head yet. Do not treat this test as passing until the .NET/SQL Server CI workflow executes successfully.
+- Validation: the populated scenario passed in PR #40 CI run 51093778208, including the SQL Server integration-test step. The same run completed solution build, vulnerability audit, and production Docker image build successfully.
+
+
+## 21. Retail engine integration into main (2026-12-22)
+
+- The six stacked retail-engine pull requests (#35–#40) were merged into `main` in dependency order using merge commits: data quality, product demand baseline, chronological backtesting, inbound supply position, supplier procurement terms, and merchant lead-time replenishment.
+- Final `main` commit: `1ab8573fe41c09d4d208916047fac2c9d0327881`.
+- Each PR head had a successful CI run before merge. The final PR #40 run (51093778208) included the populated SQL Server replenishment scenario and completed build, tests (281 unit and 5 integration), vulnerability audit, and production Docker image build successfully.
+- The default `main` branch was verified to point to the final merge commit. No separate post-merge push workflow run was returned at the time of this update; do not represent that as a post-merge CI result.
+- The replenishment endpoint remains advisory: it does not create purchase orders or mutate stock/capacity. Operational validation with real merchant data and measured forecast performance remain outstanding.
