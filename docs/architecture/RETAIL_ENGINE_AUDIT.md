@@ -288,3 +288,11 @@ Remaining gaps before calling this inventory optimization:
 - The corrected CI run completed successfully on commit `743718610e084e521af897892b807114f7b05bdf`: solution build succeeded, all 281 unit tests passed, all 3 integration tests passed, vulnerability audit step completed successfully, and the production Docker image build succeeded.
 
 - CI pull-request base filters were propagated to the stacked retail feature branches so each stage can run the same .NET 10/SQL Server workflow when its PR is reviewed.
+
+
+## 18. Phase 4C — endpoint authentication integration coverage (2026-12-22)
+
+- Added `MerchantReplenishmentAuthorizationTests` to the integration-test project.
+- The test starts the real minimal-API route mapping with ASP.NET authentication/authorization middleware and verifies an anonymous request receives HTTP 401 before the planner dependency is resolved.
+- This validates the endpoint's authentication gate only. It does **not** yet prove the business-level `Products.ManageStock` permission, cross-tenant isolation, branch ownership behavior, or EF Core SQL Server translation for the planner queries.
+- Those remaining checks require a SQL Server-backed fixture with representative business, branch, order, inventory-lot, supplier-offer, and inbound purchase-order records. Do not describe the planner as fully integration-tested until that fixture runs in CI.
