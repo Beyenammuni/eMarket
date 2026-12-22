@@ -36,6 +36,9 @@ public sealed class JsonResearchDataStore
         if (!dataset.IsSynthetic || dataset.DatasetType != "SyntheticDailySales")
             throw new InvalidDataException("Only explicitly synthetic daily sales datasets can be stored here.");
 
+        if (!Guid.TryParseExact(dataset.DatasetId, "N", out _))
+            throw new InvalidDataException("Synthetic dataset ID must be a GUID in N format.");
+
         var directory = Path.Combine(Path.GetFullPath(researchDataDirectory), "synthetic-daily-sales");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, $"{dataset.DatasetId}.json");
