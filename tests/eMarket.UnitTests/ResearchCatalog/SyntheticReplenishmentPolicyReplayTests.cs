@@ -58,6 +58,27 @@ public sealed class SyntheticReplenishmentPolicyReplayTests
     }
 
     [Fact]
+    public void Evaluate_places_orders_only_on_configured_review_days()
+    {
+        var dataset = CreateDataset([5, 5, 5, 5, 5, 5, 5]);
+        var options = new SyntheticReplenishmentReplayOptions
+        {
+            ForecastDailyDemandUnits = 5,
+            LeadTimeDays = 1,
+            ReviewPeriodDays = 3,
+            InitialInventoryUnits = 0,
+            SupplierCapacityPerOrderUnits = 100,
+            HoldingCostPerUnitPerDay = 0
+        };
+
+        var result = new SyntheticReplenishmentPolicyReplay().Evaluate(dataset, options);
+
+        Assert.Equal(2, result.OrdersPlaced);
+        Assert.Equal(10, result.LostSalesUnits);
+        Assert.Equal(20, result.OutstandingPipelineUnits);
+    }
+
+    [Fact]
     public void Evaluate_demand_multiplier_changes_environment_demand_not_policy_forecast()
     {
         var dataset = CreateDataset([2, 2, 2]);
