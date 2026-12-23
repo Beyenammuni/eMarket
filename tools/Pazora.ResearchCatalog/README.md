@@ -5,7 +5,8 @@ This is an isolated, file-based research utility. It is deliberately not referen
 It maintains two physically separate datasets:
 
 - public-catalog-snapshots/: observed public product details and product variants, source URLs, category paths, prices, availability, capture time, import time, and a SHA-256 content fingerprint.
-- synthetic-daily-sales/: simulated daily quantities and revenue generated for algorithm testing. Every dataset is explicitly marked synthetic and links to the catalog snapshot used as its product/price reference.
+- synthetic-daily-sales/: v1 simulated daily quantities and revenue generated for pipeline testing. Every dataset is explicitly marked synthetic and links to the catalog snapshot used as its product/price reference.
+- synthetic-demand-simulations-v2/: v2 scenario datasets separating latent demand, simulated inventory, realized sales, and lost sales.
 
 ## Input contract
 
@@ -48,7 +49,7 @@ V2 writes a new append-only JSON file under `research-data/synthetic-demand-simu
 - `LostSalesQuantity`: latent demand that could not be fulfilled.
 - `ClosingInventoryQuantity`: available inventory less realized sales.
 
-The default assumptions are deliberately visible in the dataset metadata: baseline mean demand 2 units per item/day, initial inventory 20 units, daily replenishment 5 units, maximum inventory 30 units, a 5% annual linear trend, a generic smooth annual seasonal component, and Sunday-to-Saturday multipliers. Optional per-item/day promotion probability, discount, price elasticity, and category multipliers are configurable through the generator API or the optional JSON configuration argument. The checked-in `sample.synthetic-demand-options-v2.json` documents every default parameter. Promotions and their prices are simulated, not observed.
+The default assumptions are deliberately visible in the dataset metadata: baseline mean demand 2 units per item/day, initial inventory 20 units, daily replenishment 5 units, maximum inventory 30 units, a 5% annual linear trend, a generic smooth annual seasonal component, and Sunday-to-Saturday multipliers. Optional per-item/day promotion probability, discount, price elasticity, and product/category multipliers are configurable through the generator API or the optional JSON configuration argument. The checked-in `sample.synthetic-demand-options-v2.json` documents every default parameter. Promotions and their prices are simulated, not observed.
 
 The source catalog's `inStock`/`outOfStock` field is a single point-in-time observation. V2 intentionally does not reinterpret it as historical inventory or historical stockouts. Inventory is generated only from the explicit simulation parameters.
 
