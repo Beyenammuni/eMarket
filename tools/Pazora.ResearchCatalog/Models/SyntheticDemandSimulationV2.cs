@@ -26,6 +26,7 @@ public sealed record SyntheticDemandSimulationDatasetV2
     public required string Warning { get; init; }
     public required string SourceSnapshotId { get; init; }
     public required int RandomSeed { get; init; }
+    public required string RandomAlgorithm { get; init; }
     public required DateOnly FromDate { get; init; }
     public required DateOnly ToDate { get; init; }
     public required DateTimeOffset GeneratedAtUtc { get; init; }
