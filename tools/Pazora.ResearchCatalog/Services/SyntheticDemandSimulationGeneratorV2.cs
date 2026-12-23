@@ -117,7 +117,7 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
             Warning = "SYNTHETIC SCENARIO ONLY. Demand, inventory, replenishment, promotions and sales are simulated assumptions, not observed retailer activity or historical facts.",
             SourceSnapshotId = snapshot.SnapshotId,
             RandomSeed = randomSeed,
-            RandomAlgorithm = "SplitMix64-v1",
+            RandomAlgorithm = "FNV-1a32 + SplitMix64-v1",
             FromDate = fromDate,
             ToDate = toDate,
             GeneratedAtUtc = _timeProvider.GetUtcNow(),
