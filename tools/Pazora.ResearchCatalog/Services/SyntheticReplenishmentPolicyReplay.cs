@@ -3,7 +3,7 @@ using Pazora.ResearchCatalog.Models;
 namespace Pazora.ResearchCatalog.Services;
 
 /// <summary>
-/// Replays a simple continuous-review (s, S) replenishment policy against explicitly synthetic
+/// Replays a periodic-review (s, S) replenishment policy against explicitly synthetic
 /// latent demand. The policy sees only its configured forecast; it never reads future demand.
 /// </summary>
 public sealed class SyntheticReplenishmentPolicyReplay
@@ -81,7 +81,8 @@ public sealed class SyntheticReplenishmentPolicyReplay
                 options.ForecastDailyDemandUnits * (options.LeadTimeDays + options.ReviewPeriodDays) +
                 options.SafetyStockUnits));
 
-            if (options.PolicyType != SyntheticReplenishmentPolicyType.NoReplenishment &&
+            if (dayIndex % options.ReviewPeriodDays == 0 &&
+                options.PolicyType != SyntheticReplenishmentPolicyType.NoReplenishment &&
                 inventoryPosition <= reorderPoint)
             {
                 var requested = options.PolicyType switch
