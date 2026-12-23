@@ -95,6 +95,26 @@ try
         return 0;
     }
 
+    if (args.Length == 4 && args[0].Equals("compare-replenishment-v2", StringComparison.OrdinalIgnoreCase))
+    {
+        var dataset = await store.LoadSyntheticDemandSimulationV2Async(args[1]);
+        var scenarioSet = await store.LoadSyntheticReplenishmentScenarioSetAsync(args[2]);
+        var result = new SyntheticReplenishmentScenarioRunner().Evaluate(dataset, scenarioSet);
+        var path = await store.SaveSyntheticReplenishmentScenarioComparisonAsync(result, args[3]);
+
+        Console.WriteLine("WARNING: SYNTHETIC SCENARIO COMPARISON ONLY. Not retailer performance evidence.");
+        foreach (var scenario in result.Scenarios)
+        {
+            var metrics = scenario.Result;
+            Console.WriteLine($"{scenario.Name}: fill rate={metrics.FillRatePercent?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}%; " +
+                $"lost={metrics.LostSalesUnits}; stockout days={metrics.StockoutDays}; " +
+                $"orders={metrics.OrdersPlaced}; units={metrics.UnitsOrdered}; " +
+                $"capacity shortfall={metrics.SupplierCapacityShortfallUnits}; holding cost={metrics.HoldingCost}");
+        }
+        Console.WriteLine($"Saved scenario comparison: {path}");
+        return 0;
+    }
+
     PrintUsage();
     return 2;
 }
