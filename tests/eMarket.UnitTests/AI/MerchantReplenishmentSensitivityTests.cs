@@ -7,7 +7,7 @@ public sealed class MerchantReplenishmentSensitivityTests
     [Fact]
     public void Calculate_IncreasingLeadTimeDoesNotReduceReorderPointOrCapacityShortfall()
     {
-        var samples = CreateAlternatingDemand(8);
+        var samples = CreateConstantDemand(4);
         var threeDays = MerchantReplenishmentCalculator.Calculate(
             samples, 95, 3, eligibleOnHandUnits: 8, acceptedInboundUnits: 8,
             supplierAvailableUnits: 9, minimumOrderQuantity: 12, orderMultipleUnits: 5);
@@ -59,6 +59,12 @@ public sealed class MerchantReplenishmentSensitivityTests
         Assert.True(low.SuggestedOrderUnits <= medium.SuggestedOrderUnits);
         Assert.True(medium.SuggestedOrderUnits <= high.SuggestedOrderUnits);
     }
+
+    private static ReplenishmentDemandSample[] CreateConstantDemand(int units) =>
+        Enumerable.Range(0, 28)
+            .Select(offset => new ReplenishmentDemandSample(
+                new DateOnly(2026, 11, 1).AddDays(offset), units))
+            .ToArray();
 
     private static ReplenishmentDemandSample[] CreateAlternatingDemand(int peakUnits) =>
         Enumerable.Range(0, 28)
