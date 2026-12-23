@@ -73,3 +73,16 @@ The source catalog's `inStock`/`outOfStock` field is a single point-in-time obse
 - Do not use synthetic records for actual inventory, procurement, financial reporting, or claims about Batman Sanal Market.
 
 The research-data directory should be kept outside the application database and excluded from source control when it contains collected source data.
+
+
+## Replenishment policy replay (V2 synthetic scenarios)
+
+After generating a V2 simulation dataset, replay a continuous-review `(s, S)` policy against its synthetic latent-demand series:
+
+```powershell
+dotnet run --project tools/Pazora.ResearchCatalog -- replay-simulation-v2 .\\research-data\\synthetic-demand-simulations-v2\\<dataset-id>.json .\\tools\\Pazora.ResearchCatalog\\sample.synthetic-replenishment-replay-options.json .\\research-data\\synthetic-replenishment-replays\\<scenario-id>.json
+```
+
+The replay forecast is an explicit input fixed before the simulation. The policy does not read future latent demand when placing orders. Change `leadTimeDays`, `initialInventoryUnits`, `supplierCapacityPerOrderUnits`, `safetyStockUnits`, or `demandMultiplier` to run controlled scenarios. `demandMultiplier` changes the simulated demand environment but does not change the policy's configured forecast.
+
+Outputs include fill rate, lost sales, stockout days, average/ending inventory, orders, units ordered, supplier-capacity shortfall, holding cost, and outstanding pipeline. Every result is marked `SYNTHETIC SCENARIO ONLY`; these metrics are not commercial accuracy or retailer performance evidence.
