@@ -39,7 +39,7 @@ public sealed class SyntheticReplenishmentPolicyReplay
             LostSalesUnits: totalLost,
             FillRatePercent: totalDemand == 0 ? null : Math.Round((decimal)totalFulfilled / totalDemand * 100m, 2),
             StockoutDays: productResults.Sum(result => result.StockoutDays),
-            AverageOnHandInventoryUnits: productResults.Sum(result => result.DaysSimulated) == 0 ? 0m : Math.Round(productResults.Sum(result => result.AverageOnHandInventoryUnits * result.DaysSimulated) / productResults.Sum(result => result.DaysSimulated), 2),
+            AverageOnHandInventoryUnits: Math.Round(productResults.Sum(result => result.AverageOnHandInventoryUnits), 2),
             EndingOnHandInventoryUnits: productResults.Sum(result => result.EndingOnHandInventoryUnits),
             OrdersPlaced: productResults.Sum(result => result.OrdersPlaced),
             UnitsOrdered: productResults.Sum(result => result.UnitsOrdered),
@@ -172,6 +172,11 @@ public sealed class SyntheticReplenishmentPolicyReplay
         foreach (var product in dataset.Records.GroupBy(record => (record.ExternalProductId, record.ExternalVariantId)))
         {
             var ordered = product.OrderBy(record => record.Date).ToArray();
+            var expectedDays = dataset.ToDate.DayNumber - dataset.FromDate.DayNumber + 1;
+            if (ordered.Length != expectedDays ||
+                ordered[0].Date != dataset.FromDate ||
+                ordered[^1].Date != dataset.ToDate)
+                throw new ArgumentException("Every product/variant must cover the dataset's complete declared date range.", nameof(dataset));
             if (ordered.Any(record => record.LatentDemandQuantity < 0))
                 throw new ArgumentException("Latent demand cannot be negative.", nameof(dataset));
             if (ordered.Select(record => record.Date).Distinct().Count() != ordered.Length)
