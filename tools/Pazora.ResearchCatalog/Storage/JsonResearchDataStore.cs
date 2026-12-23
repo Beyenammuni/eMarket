@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Pazora.ResearchCatalog.Models;
+using Pazora.ResearchCatalog.Services;
 
 namespace Pazora.ResearchCatalog.Storage;
 
@@ -75,6 +76,48 @@ public sealed class JsonResearchDataStore
         return await JsonSerializer.DeserializeAsync<SyntheticDemandSimulationOptions>(
                    stream, JsonOptions, cancellationToken)
                ?? throw new InvalidDataException("Simulation options JSON did not contain options.");
+    }
+
+
+    public async Task<SyntheticDemandSimulationDatasetV2> LoadSyntheticDemandSimulationV2Async(
+        string datasetPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(datasetPath);
+        var dataset = await JsonSerializer.DeserializeAsync<SyntheticDemandSimulationDatasetV2>(
+            stream, JsonOptions, cancellationToken)
+            ?? throw new InvalidDataException("Synthetic simulation JSON did not contain a dataset.");
+        if (!dataset.IsSynthetic || dataset.DatasetType != "SyntheticDemandInventorySimulation" ||
+            dataset.SchemaVersion != 2)
+            throw new InvalidDataException("Only explicitly synthetic demand simulation v2 datasets can be replayed.");
+        return dataset;
+    }
+
+    public async Task<SyntheticReplenishmentReplayOptions> LoadSyntheticReplenishmentReplayOptionsAsync(
+        string optionsPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(optionsPath);
+        return await JsonSerializer.DeserializeAsync<SyntheticReplenishmentReplayOptions>(
+            stream, JsonOptions, cancellationToken)
+            ?? throw new InvalidDataException("Replay options JSON did not contain options.");
+    }
+
+    public async Task<string> SaveSyntheticReplenishmentReplayResultAsync(
+        SyntheticReplenishmentReplayResult result,
+        string outputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (!result.IsSynthetic || !result.Warning.Contains("SYNTHETIC SCENARIO ONLY", StringComparison.Ordinal))
+            throw new InvalidDataException("Only explicitly synthetic replay results can be stored here.");
+
+        var fullPath = Path.GetFullPath(outputPath);
+        var directory = Path.GetDirectoryName(fullPath)
+            ?? throw new InvalidOperationException("Output path must include a directory.");
+        Directory.CreateDirectory(directory);
+        await WriteNewFileAsync(fullPath, result, cancellationToken);
+        return fullPath;
     }
 
     public async Task<PublicCatalogSnapshot> LoadSnapshotAsync(
