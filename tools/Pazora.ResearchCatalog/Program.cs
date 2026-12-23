@@ -45,7 +45,7 @@ try
         return 0;
     }
 
-    if (args.Length == 7 && args[0].Equals("generate-simulation-v2", StringComparison.OrdinalIgnoreCase))
+    if ((args.Length == 7 || args.Length == 8) && args[0].Equals("generate-simulation-v2", StringComparison.OrdinalIgnoreCase))
     {
         var snapshot = await store.LoadSnapshotAsync(args[1]);
         if (!DateOnly.TryParseExact(args[3], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fromDate) ||
@@ -62,8 +62,11 @@ try
             return 2;
         }
 
+        var options = args.Length == 8
+            ? await store.LoadSyntheticDemandSimulationOptionsAsync(args[7])
+            : null;
         var dataset = new SyntheticDemandSimulationGeneratorV2().Generate(
-            snapshot, fromDate, toDate, seed);
+            snapshot, fromDate, toDate, seed, options);
         var path = await store.SaveSyntheticDemandSimulationV2Async(dataset, args[2]);
 
         Console.WriteLine($"Generated {dataset.Records.Count} synthetic v2 demand/inventory records.");
