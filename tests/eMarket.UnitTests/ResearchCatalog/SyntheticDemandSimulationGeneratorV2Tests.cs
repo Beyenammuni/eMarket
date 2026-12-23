@@ -92,6 +92,29 @@ public sealed class SyntheticDemandSimulationGeneratorV2Tests
     }
 
     [Fact]
+    public void Generate_v2_applies_configured_product_demand_multiplier()
+    {
+        var snapshot = new CatalogImportService().Import(CatalogImportServiceTests.CreateImport());
+        var options = new SyntheticDemandSimulationOptions
+        {
+            BaselineDailyDemand = 10,
+            ProductDemandMultipliers = new Dictionary<string, double> { ["sku-1"] = 0 },
+            InitialInventoryUnits = 10,
+            MaximumInventoryUnits = 10,
+            DailyReplenishmentUnits = 0
+        };
+
+        var dataset = new SyntheticDemandSimulationGeneratorV2().Generate(
+            snapshot, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 3), 7, options);
+
+        Assert.All(dataset.Records, record =>
+        {
+            Assert.Equal(0, record.LatentDemandQuantity);
+            Assert.Equal(0, record.RealizedSalesQuantity);
+        });
+    }
+
+    [Fact]
     public void Generate_v2_records_simulated_promotions_and_discounted_revenue()
     {
         var snapshot = new CatalogImportService().Import(CatalogImportServiceTests.CreateImport());
