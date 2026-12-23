@@ -90,5 +90,5 @@ static void PrintUsage()
     Console.WriteLine("Pazora Research Catalog (file-based; does not connect to AppDbContext).");
     Console.WriteLine("Import:         dotnet run --project tools/Pazora.ResearchCatalog -- import <input.json> <research-data-directory>");
     Console.WriteLine("Generate sales v1: dotnet run --project tools/Pazora.ResearchCatalog -- generate-sales <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only");
-    Console.WriteLine("Generate simulation v2: dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only");
+    Console.WriteLine("Generate simulation v2: dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only [options.json]");
 }
