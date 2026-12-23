@@ -23,6 +23,7 @@ The V2 generator deliberately does not reinterpret the catalog's point-in-time a
 - `MerchantDemandBacktestEvaluator` performs rolling chronological evaluation. Training windows precede their forecast windows; it does not randomly shuffle dates.
 - Current default: 7 training days, 7 forecast days, 7-day step.
 - Metrics include MAE and WAPE for the moving-average forecast and a last-observed-day naive baseline. **MAE is currently calculated on each full evaluation-window total (for the default, a 7-day total), not as a daily one-step MAE**; preserve this definition when interpreting or comparing reported values.
+- **Seasonal-naive comparison must be evaluated at daily granularity.** With the current 7-day forecast horizon, summing seven same-weekday-last-week forecasts produces exactly the same 7-day total as the 7-day moving-average forecast. Adding that comparator only to the current window-total metrics would therefore be redundant and could misleadingly appear to add an independent benchmark. Before adding it, expose per-day actuals/forecasts and calculate daily MAE/WAPE (or use a horizon that makes the aggregate forecasts non-equivalent); compare all models on identical dates and products.
 - Zero actual demand yields a null WAPE, not division by zero.
 - The seller endpoint already exists: `GET /api/seller/ai/demand-backtest`.
 - The endpoint requires authentication, `Permissions.Business.View`, and the PRO `MerchantAssistant` feature. It accepts a business, optional branch, and UTC date range of 14–366 days. The default range is 90 days.
