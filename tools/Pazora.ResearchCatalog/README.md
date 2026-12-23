@@ -77,7 +77,7 @@ The research-data directory should be kept outside the application database and 
 
 ## Replenishment policy replay (V2 synthetic scenarios)
 
-After generating a V2 simulation dataset, replay a continuous-review `(s, S)` policy against its synthetic latent-demand series:
+After generating a V2 simulation dataset, replay a periodic-review `(s, S)` policy against its synthetic latent-demand series:
 
 ```powershell
 dotnet run --project tools/Pazora.ResearchCatalog -- replay-simulation-v2 .\\research-data\\synthetic-demand-simulations-v2\\<dataset-id>.json .\\tools\\Pazora.ResearchCatalog\\sample.synthetic-replenishment-replay-options.json .\\research-data\\synthetic-replenishment-replays\\<scenario-id>.json
