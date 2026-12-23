@@ -36,7 +36,7 @@ Version 2 is a separate simulation model. It does not change or overwrite the or
 Generate a v2 scenario:
 
 ```powershell
-dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 .\\research-data\\public-catalog-snapshots\\<snapshot-file>.json .\\research-data 2026-01-01 2026-01-30 4201 --confirm-synthetic-only .\\tools\\Pazora.ResearchCatalog\\sample.synthetic-demand-options-v2.json
+dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 .\research-data\public-catalog-snapshots\<snapshot-file>.json .\research-data 2026-01-01 2026-01-30 4201 --confirm-synthetic-only .\tools\Pazora.ResearchCatalog\sample.synthetic-demand-options-v2.json
 ```
 
 V2 writes a new append-only JSON file under `research-data/synthetic-demand-simulations-v2/`. Its records distinguish:
