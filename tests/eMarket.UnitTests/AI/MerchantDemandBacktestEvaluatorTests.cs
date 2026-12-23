@@ -68,6 +68,32 @@ public sealed class MerchantDemandBacktestEvaluatorTests
     }
 
     [Fact]
+    public void Evaluate_Should_RepeatOnlyTheLastTrainingWeek_ForHorizonsLongerThanSevenDays()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var facts = new List<MerchantProductDailySales>();
+
+        AddDaily(facts, productId, "Coffee", fromUtc, [1, 2, 3, 4, 5, 6, 7]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(7),
+            [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(
+            facts,
+            fromUtc,
+            fromUtc.AddDays(21),
+            trainingDays: 7,
+            horizonDays: 14,
+            stepDays: 14);
+
+        // The 14-day seasonal forecast repeats the seven observed training values:
+        // (1 + 2 + 3 + 4 + 5 + 6 + 7) * 2 = 56.
+        // It must not use actual evaluation values from days 8–14 as inputs.
+        result.SeasonalNaiveBaselineUnits.Should().Be(56m);
+        result.EvaluationWindows.Should().Be(1);
+    }
+
+    [Fact]
     public void Evaluate_Should_MarkSeasonalNaiveUnavailable_WhenTrainingWindowIsShorterThanSevenDays()
     {
         var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
