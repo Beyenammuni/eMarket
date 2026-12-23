@@ -32,6 +32,88 @@ public sealed class MerchantDemandBacktestEvaluatorTests
         result.NaiveBaselineWapePercent.Should().Be(88.89m);
         result.Products[0].NaiveBaselineMae.Should().Be(18.67m);
         result.StockoutCensoringEvaluated.Should().BeFalse();
+
+        // Daily metrics use the same evaluation dates but score every day,
+        // rather than scoring only the seven-day aggregate for each window.
+        result.DailyMeanAbsoluteError.Should().Be(1.05m);
+        result.DailyWapePercent.Should().Be(34.92m);
+        result.NaiveBaselineDailyMeanAbsoluteError.Should().Be(2.67m);
+        result.NaiveBaselineDailyWapePercent.Should().Be(88.89m);
+    }
+
+    [Fact]
+    public void Evaluate_Should_CompareSeasonalNaiveAtDailyAndWindowGranularity()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var facts = new List<MerchantProductDailySales>();
+
+        AddDaily(facts, productId, "Coffee", fromUtc, [1, 1, 1, 1, 1, 1, 7]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(7), [2, 2, 2, 2, 2, 2, 2]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(14), [4, 4, 4, 4, 4, 4, 4]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(21), [3, 3, 3, 3, 3, 3, 3]);
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(
+            facts, fromUtc, fromUtc.AddDays(28));
+
+        result.SeasonalNaiveBaselineAvailable.Should().BeTrue();
+        result.SeasonalNaiveBaselineUnits.Should().Be(55m);
+        result.SeasonalNaiveBaselineMae.Should().Be(7.33m);
+        result.SeasonalNaiveBaselineWapePercent.Should().Be(34.92m);
+        result.SeasonalNaiveDailyMeanAbsoluteError.Should().Be(1.52m);
+        result.SeasonalNaiveDailyWapePercent.Should().Be(50.79m);
+
+        result.Products[0].SeasonalNaiveBaselineUnits.Should().Be(55m);
+        result.Products[0].SeasonalNaiveDailyMeanAbsoluteError.Should().Be(1.52m);
+    }
+
+    [Fact]
+    public void Evaluate_Should_RepeatOnlyTheLastTrainingWeek_ForHorizonsLongerThanSevenDays()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var facts = new List<MerchantProductDailySales>();
+
+        AddDaily(facts, productId, "Coffee", fromUtc, [1, 2, 3, 4, 5, 6, 7]);
+        AddDaily(facts, productId, "Coffee", fromUtc.AddDays(7),
+            [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(
+            facts,
+            fromUtc,
+            fromUtc.AddDays(21),
+            trainingDays: 7,
+            horizonDays: 14,
+            stepDays: 14);
+
+        // The 14-day seasonal forecast repeats the seven observed training values:
+        // (1 + 2 + 3 + 4 + 5 + 6 + 7) * 2 = 56.
+        // It must not use actual evaluation values from days 8–14 as inputs.
+        result.SeasonalNaiveBaselineUnits.Should().Be(56m);
+        result.EvaluationWindows.Should().Be(1);
+    }
+
+    [Fact]
+    public void Evaluate_Should_MarkSeasonalNaiveUnavailable_WhenTrainingWindowIsShorterThanSevenDays()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var facts = new[]
+        {
+            new MerchantProductDailySales(productId, "Tea", fromUtc, 4)
+        };
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(
+            facts,
+            fromUtc,
+            fromUtc.AddDays(10),
+            trainingDays: 3,
+            horizonDays: 7,
+            stepDays: 7);
+
+        result.SeasonalNaiveBaselineAvailable.Should().BeFalse();
+        result.SeasonalNaiveBaselineUnits.Should().BeNull();
+        result.SeasonalNaiveDailyMeanAbsoluteError.Should().BeNull();
     }
 
     [Fact]
@@ -48,7 +130,9 @@ public sealed class MerchantDemandBacktestEvaluatorTests
             facts, fromUtc, fromUtc.AddDays(14));
 
         result.WapePercent.Should().BeNull();
+        result.DailyWapePercent.Should().BeNull();
         result.Products[0].WapePercent.Should().BeNull();
+        result.Products[0].DailyWapePercent.Should().BeNull();
         result.ActualUnits.Should().Be(0m);
         result.ForecastUnits.Should().Be(5m);
     }
