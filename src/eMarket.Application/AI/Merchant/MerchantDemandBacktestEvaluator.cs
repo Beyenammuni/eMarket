@@ -129,7 +129,10 @@ public static class MerchantDemandBacktestEvaluator
 
                         if (seasonalBaselineAvailable)
                         {
-                            var priorWeekUnits = dailyUnits.GetValueOrDefault(evaluationDay.AddDays(-7));
+                            // Repeat the last complete training week for horizons longer than seven days.
+                            // Never read actual values from an earlier day in the evaluation window.
+                            var seasonalTrainingDay = window.ForecastStartUtc.AddDays((offset % 7) - 7);
+                            var priorWeekUnits = dailyUnits.GetValueOrDefault(seasonalTrainingDay);
                             seasonalForecast += priorWeekUnits;
                             var seasonalDailyError = Math.Abs(priorWeekUnits - actualDailyUnits);
                             seasonalDailyErrors.Add(seasonalDailyError);
