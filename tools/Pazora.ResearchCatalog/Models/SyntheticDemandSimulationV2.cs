@@ -12,6 +12,8 @@ public sealed record SyntheticDemandSimulationOptions
     public double PromotionProbabilityPerDay { get; init; }
     public double PromotionDiscountRate { get; init; } = 0.10;
     public double PromotionPriceElasticity { get; init; } = 1.0;
+    public IReadOnlyDictionary<string, double> ProductDemandMultipliers { get; init; }
+        = new Dictionary<string, double>(StringComparer.Ordinal);
     public IReadOnlyDictionary<string, double> CategoryDemandMultipliers { get; init; }
         = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
 }
