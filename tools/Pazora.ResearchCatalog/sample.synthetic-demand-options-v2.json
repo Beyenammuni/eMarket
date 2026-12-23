@@ -9,5 +9,6 @@
   "promotionProbabilityPerDay": 0.0,
   "promotionDiscountRate": 0.10,
   "promotionPriceElasticity": 1.0,
+  "productDemandMultipliers": {},
   "categoryDemandMultipliers": {}
 }
