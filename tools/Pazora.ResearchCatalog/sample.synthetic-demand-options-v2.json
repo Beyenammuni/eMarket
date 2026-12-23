@@ -1,0 +1,14 @@
+{
+  "baselineDailyDemand": 2.0,
+  "initialInventoryUnits": 20,
+  "dailyReplenishmentUnits": 5,
+  "maximumInventoryUnits": 30,
+  "annualTrendRate": 0.05,
+  "annualSeasonalityAmplitude": 0.15,
+  "weekdayMultipliers": [0.90, 0.95, 1.00, 1.00, 1.05, 1.15, 1.10],
+  "promotionProbabilityPerDay": 0.0,
+  "promotionDiscountRate": 0.10,
+  "promotionPriceElasticity": 1.0,
+  "productDemandMultipliers": {},
+  "categoryDemandMultipliers": {}
+}
