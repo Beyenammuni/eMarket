@@ -46,6 +46,27 @@ public sealed class JsonResearchDataStore
         return path;
     }
 
+    public async Task<string> SaveSyntheticDemandSimulationV2Async(
+        SyntheticDemandSimulationDatasetV2 dataset,
+        string researchDataDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+
+        if (!dataset.IsSynthetic || dataset.DatasetType != "SyntheticDemandInventorySimulation" ||
+            dataset.SchemaVersion != 2)
+            throw new InvalidDataException("Only explicitly synthetic v2 demand simulation datasets can be stored here.");
+
+        if (!Guid.TryParseExact(dataset.DatasetId, "N", out _))
+            throw new InvalidDataException("Synthetic dataset ID must be a GUID in N format.");
+
+        var directory = Path.Combine(Path.GetFullPath(researchDataDirectory), "synthetic-demand-simulations-v2");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, $"{dataset.DatasetId}.json");
+        await WriteNewFileAsync(path, dataset, cancellationToken);
+        return path;
+    }
+
     public async Task<PublicCatalogSnapshot> LoadSnapshotAsync(
         string snapshotPath,
         CancellationToken cancellationToken = default)
