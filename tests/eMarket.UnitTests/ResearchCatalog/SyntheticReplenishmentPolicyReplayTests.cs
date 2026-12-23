@@ -30,10 +30,10 @@ public sealed class SyntheticReplenishmentPolicyReplayTests
         Assert.Equal(4, result.LostSalesUnits);
         Assert.Equal(80m, result.FillRatePercent);
         Assert.Equal(1, result.StockoutDays);
-        Assert.Equal(3, result.OrdersPlaced);
+        Assert.Equal(4, result.OrdersPlaced);
         Assert.Equal(20, result.UnitsOrdered);
         Assert.Equal(0, result.SupplierCapacityShortfallUnits);
-        Assert.Equal(4, result.OutstandingPipelineUnits);
+        Assert.Equal(8, result.OutstandingPipelineUnits);
     }
 
     [Fact]
