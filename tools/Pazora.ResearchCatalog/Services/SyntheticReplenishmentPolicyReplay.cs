@@ -81,9 +81,15 @@ public sealed class SyntheticReplenishmentPolicyReplay
                 options.ForecastDailyDemandUnits * (options.LeadTimeDays + options.ReviewPeriodDays) +
                 options.SafetyStockUnits));
 
-            if (inventoryPosition <= reorderPoint)
+            if (options.PolicyType != SyntheticReplenishmentPolicyType.NoReplenishment &&
+                inventoryPosition <= reorderPoint)
             {
-                var requested = Math.Max(0, orderUpToLevel - inventoryPosition);
+                var requested = options.PolicyType switch
+                {
+                    SyntheticReplenishmentPolicyType.OrderUpToLevel => Math.Max(0, orderUpToLevel - inventoryPosition),
+                    SyntheticReplenishmentPolicyType.FixedOrderQuantity => options.FixedOrderQuantityUnits,
+                    _ => 0
+                };
                 var ordered = Math.Min(requested, options.SupplierCapacityPerOrderUnits);
                 if (ordered > 0)
                 {
@@ -154,6 +160,11 @@ public sealed class SyntheticReplenishmentPolicyReplay
         if (!double.IsFinite(options.ForecastDailyDemandUnits) || options.ForecastDailyDemandUnits is < 0 or > 100_000 ||
             !double.IsFinite(options.DemandMultiplier) || options.DemandMultiplier is < 0 or > 100)
             throw new ArgumentException("Forecast and demand multiplier must be finite and nonnegative.", nameof(options));
+        if (!Enum.IsDefined(options.PolicyType))
+            throw new ArgumentOutOfRangeException(nameof(options.PolicyType));
+        if (options.PolicyType == SyntheticReplenishmentPolicyType.FixedOrderQuantity &&
+            options.FixedOrderQuantityUnits < 1)
+            throw new ArgumentOutOfRangeException(nameof(options.FixedOrderQuantityUnits));
         if (options.HoldingCostPerUnitPerDay < 0)
             throw new ArgumentOutOfRangeException(nameof(options.HoldingCostPerUnitPerDay));
 
@@ -173,8 +184,18 @@ public sealed class SyntheticReplenishmentPolicyReplay
     }
 }
 
+public enum SyntheticReplenishmentPolicyType
+{
+    OrderUpToLevel = 0,
+    FixedOrderQuantity = 1,
+    NoReplenishment = 2
+}
+
 public sealed record SyntheticReplenishmentReplayOptions
 {
+    public SyntheticReplenishmentPolicyType PolicyType { get; init; } = SyntheticReplenishmentPolicyType.OrderUpToLevel;
+    public int FixedOrderQuantityUnits { get; init; } = 5;
+
     /// <summary>Forecast supplied to the policy before replay; it is not derived from future latent demand.</summary>
     public double ForecastDailyDemandUnits { get; init; } = 2;
     public int LeadTimeDays { get; init; } = 3;
