@@ -23,16 +23,25 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
         options ??= new SyntheticDemandSimulationOptions();
         Validate(snapshot, fromDate, toDate, options);
 
-        var items = snapshot.Products.SelectMany(product =>
-            product.Variants.Count == 0
-                ? [new SimulationItem(product.ExternalId, null, product.Name, null, product.CategoryPath,
-                    product.Price, product.CurrencyCode)]
-                : product.Variants.Select(variant => new SimulationItem(
-                    product.ExternalId, variant.ExternalId, product.Name, variant.Name, product.CategoryPath,
-                    variant.Price, variant.CurrencyCode))).ToArray();
+        var items = new List<SimulationItem>();
+        foreach (var product in snapshot.Products)
+        {
+            if (product.Variants.Count == 0)
+            {
+                items.Add(new SimulationItem(product.ExternalId, null, product.Name, null,
+                    product.CategoryPath, product.Price, product.CurrencyCode));
+                continue;
+            }
+
+            foreach (var variant in product.Variants)
+            {
+                items.Add(new SimulationItem(product.ExternalId, variant.ExternalId, product.Name,
+                    variant.Name, product.CategoryPath, variant.Price, variant.CurrencyCode));
+            }
+        }
 
         var dayCount = toDate.DayNumber - fromDate.DayNumber + 1;
-        var recordCount = checked(items.Length * dayCount);
+        var recordCount = checked(items.Count * dayCount);
         if (recordCount > MaximumGeneratedRecords)
             throw new ArgumentException($"Generation would create {recordCount} records; the limit is {MaximumGeneratedRecords}.");
 
