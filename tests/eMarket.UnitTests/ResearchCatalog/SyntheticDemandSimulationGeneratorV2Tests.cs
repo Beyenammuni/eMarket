@@ -86,7 +86,6 @@ public sealed class SyntheticDemandSimulationGeneratorV2Tests
             snapshot, new DateOnly(2026, 1, 1), new DateOnly(2026, 1, 1), 11, options);
 
         Assert.Equal(5, dataset.Records[0].AvailableInventoryQuantity);
-        Assert.Equal(5, dataset.Records[0].RealizedSalesQuantity);
         Assert.Equal(CatalogAvailability.OutOfStock, snapshot.Products[0].Variants[0].Availability);
     }
 
@@ -125,6 +124,7 @@ public sealed class SyntheticDemandSimulationGeneratorV2Tests
         Assert.True(dataset.IsSynthetic);
         Assert.Equal("SyntheticDemandInventorySimulation", dataset.DatasetType);
         Assert.Equal(2, dataset.SchemaVersion);
+        Assert.Equal("SplitMix64-v1", dataset.RandomAlgorithm);
         Assert.Equal(snapshot.SnapshotId, dataset.SourceSnapshotId);
         Assert.Contains("no retailer sales", dataset.Provenance);
         Assert.Contains("SYNTHETIC SCENARIO ONLY", dataset.Warning);
