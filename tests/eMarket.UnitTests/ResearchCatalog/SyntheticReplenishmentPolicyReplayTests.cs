@@ -99,6 +99,37 @@ public sealed class SyntheticReplenishmentPolicyReplayTests
     }
 
     [Fact]
+    public void Evaluate_reports_portfolio_average_inventory_as_sum_of_product_averages()
+    {
+        var oneProduct = CreateDataset([4, 4, 4, 4]);
+        var secondProduct = oneProduct.Records
+            .Select(record => record with
+            {
+                ExternalProductId = "sku-2",
+                ProductName = "Second item"
+            });
+        var dataset = oneProduct with
+        {
+            Records = oneProduct.Records.Concat(secondProduct).ToArray()
+        };
+        var options = new SyntheticReplenishmentReplayOptions
+        {
+            ForecastDailyDemandUnits = 4,
+            LeadTimeDays = 2,
+            ReviewPeriodDays = 1,
+            InitialInventoryUnits = 4,
+            SupplierCapacityPerOrderUnits = 100
+        };
+
+        var result = new SyntheticReplenishmentPolicyReplay().Evaluate(dataset, options);
+
+        Assert.Equal(2, result.ProductCount);
+        Assert.Equal(
+            result.Products.Sum(product => product.AverageOnHandInventoryUnits),
+            result.AverageOnHandInventoryUnits);
+    }
+
+    [Fact]
     public void Evaluate_rejects_non_synthetic_datasets()
     {
         var dataset = CreateDataset([1]) with { IsSynthetic = false };
