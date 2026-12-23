@@ -1,3 +1,4 @@
+using System.Text;
 using Pazora.ResearchCatalog.Models;
 
 namespace Pazora.ResearchCatalog.Services;
@@ -234,9 +235,9 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
         {
             uint hash = 2166136261;
             var identity = $"{seed}|{item.ProductId}|{item.VariantId ?? "<product>"}";
-            foreach (var character in identity)
+            foreach (var value in Encoding.UTF8.GetBytes(identity))
             {
-                hash ^= character;
+                hash ^= value;
                 hash *= 16777619;
             }
             return (int)hash;
