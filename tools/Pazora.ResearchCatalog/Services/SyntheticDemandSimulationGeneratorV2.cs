@@ -66,8 +66,10 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
                 var unitPrice = decimal.Round(
                     item.BasePrice * (decimal)(1d - discount), 2, MidpointRounding.AwayFromZero);
 
+                var productMultiplier = options.ProductDemandMultipliers.TryGetValue(
+                    item.ProductId, out var configuredProductMultiplier) ? configuredProductMultiplier : 1d;
                 var categoryMultiplier = options.CategoryDemandMultipliers.TryGetValue(
-                    item.CategoryPath, out var configuredMultiplier) ? configuredMultiplier : 1d;
+                    item.CategoryPath, out var configuredCategoryMultiplier) ? configuredCategoryMultiplier : 1d;
                 var weekdayMultiplier = options.WeekdayMultipliers[(int)date.DayOfWeek];
                 var trendMultiplier = 1d + options.AnnualTrendRate * offset / 365d;
                 var seasonalMultiplier = 1d + options.AnnualSeasonalityAmplitude *
@@ -75,7 +77,7 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
                 var priceMultiplier = promotion
                     ? Math.Pow(1d - discount, -options.PromotionPriceElasticity)
                     : 1d;
-                var meanDemand = options.BaselineDailyDemand * categoryMultiplier *
+                var meanDemand = options.BaselineDailyDemand * productMultiplier * categoryMultiplier *
                     weekdayMultiplier * trendMultiplier * seasonalMultiplier * priceMultiplier;
                 var latentDemand = SamplePoisson(ref random, meanDemand);
                 var realizedSales = Math.Min(latentDemand, availableInventory);
@@ -161,9 +163,27 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
             throw new ArgumentOutOfRangeException(nameof(options.PromotionDiscountRate));
         if (options.PromotionPriceElasticity < 0 || !double.IsFinite(options.PromotionPriceElasticity))
             throw new ArgumentOutOfRangeException(nameof(options.PromotionPriceElasticity));
+        if (options.ProductDemandMultipliers.Any(pair =>
+                string.IsNullOrWhiteSpace(pair.Key) || pair.Value < 0 || !double.IsFinite(pair.Value)))
+            throw new ArgumentException("Product demand multipliers require non-empty product IDs and finite nonnegative values.");
         if (options.CategoryDemandMultipliers.Any(pair =>
                 string.IsNullOrWhiteSpace(pair.Key) || pair.Value < 0 || !double.IsFinite(pair.Value)))
             throw new ArgumentException("Category demand multipliers require non-empty categories and finite nonnegative values.");
+
+        var maximumProductMultiplier = Math.Max(1d, options.ProductDemandMultipliers.Values.DefaultIfEmpty(1d).Max());
+        var maximumCategoryMultiplier = Math.Max(1d, options.CategoryDemandMultipliers.Values.DefaultIfEmpty(1d).Max());
+        var maximumWeekdayMultiplier = options.WeekdayMultipliers.Max();
+        var maximumTrendMultiplier = 1d + Math.Max(0d, options.AnnualTrendRate) *
+            (MaximumDateRangeDays - 1) / 365d;
+        var maximumSeasonalMultiplier = 1d + options.AnnualSeasonalityAmplitude;
+        var maximumPromotionMultiplier = options.PromotionProbabilityPerDay > 0
+            ? Math.Pow(1d - options.PromotionDiscountRate, -options.PromotionPriceElasticity)
+            : 1d;
+        var maximumMeanDemand = options.BaselineDailyDemand * maximumProductMultiplier *
+            maximumCategoryMultiplier * maximumWeekdayMultiplier * maximumTrendMultiplier *
+            maximumSeasonalMultiplier * maximumPromotionMultiplier;
+        if (!double.IsFinite(maximumMeanDemand) || maximumMeanDemand > 100)
+            throw new ArgumentException("The configured maximum expected demand exceeds the supported Poisson limit of 100 units per item/day.");
         var count = checked(snapshot.Products.Sum(product => Math.Max(1, product.Variants.Count)) *
                             (toDate.DayNumber - fromDate.DayNumber + 1));
         if (count > MaximumGeneratedRecords)
