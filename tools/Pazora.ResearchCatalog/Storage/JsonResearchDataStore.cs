@@ -67,6 +67,16 @@ public sealed class JsonResearchDataStore
         return path;
     }
 
+    public async Task<SyntheticDemandSimulationOptions> LoadSyntheticDemandSimulationOptionsAsync(
+        string optionsPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(optionsPath);
+        return await JsonSerializer.DeserializeAsync<SyntheticDemandSimulationOptions>(
+                   stream, JsonOptions, cancellationToken)
+               ?? throw new InvalidDataException("Simulation options JSON did not contain options.");
+    }
+
     public async Task<PublicCatalogSnapshot> LoadSnapshotAsync(
         string snapshotPath,
         CancellationToken cancellationToken = default)
