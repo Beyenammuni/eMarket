@@ -80,7 +80,8 @@ public sealed class SyntheticDemandSimulationGeneratorV2Tests
             DailyReplenishmentUnits = 0,
             MaximumInventoryUnits = 5,
             AnnualTrendRate = 0,
-            AnnualSeasonalityAmplitude = 0
+            AnnualSeasonalityAmplitude = 0,
+            WeekdayMultipliers = [1, 1, 1, 1, 1, 1, 1]
         };
 
         var dataset = new SyntheticDemandSimulationGeneratorV2().Generate(
