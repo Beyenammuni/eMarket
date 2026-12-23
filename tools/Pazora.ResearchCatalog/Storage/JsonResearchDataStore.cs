@@ -103,6 +103,16 @@ public sealed class JsonResearchDataStore
             ?? throw new InvalidDataException("Replay options JSON did not contain options.");
     }
 
+    public async Task<SyntheticReplenishmentScenarioSet> LoadSyntheticReplenishmentScenarioSetAsync(
+        string scenarioSetPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(scenarioSetPath);
+        return await JsonSerializer.DeserializeAsync<SyntheticReplenishmentScenarioSet>(
+            stream, JsonOptions, cancellationToken)
+            ?? throw new InvalidDataException("Scenario set JSON did not contain a scenario set.");
+    }
+
     public async Task<string> SaveSyntheticReplenishmentReplayResultAsync(
         SyntheticReplenishmentReplayResult result,
         string outputPath,
@@ -111,6 +121,24 @@ public sealed class JsonResearchDataStore
         ArgumentNullException.ThrowIfNull(result);
         if (!result.IsSynthetic || !result.Warning.Contains("SYNTHETIC SCENARIO ONLY", StringComparison.Ordinal))
             throw new InvalidDataException("Only explicitly synthetic replay results can be stored here.");
+
+        var fullPath = Path.GetFullPath(outputPath);
+        var directory = Path.GetDirectoryName(fullPath)
+            ?? throw new InvalidOperationException("Output path must include a directory.");
+        Directory.CreateDirectory(directory);
+        await WriteNewFileAsync(fullPath, result, cancellationToken);
+        return fullPath;
+    }
+
+    public async Task<string> SaveSyntheticReplenishmentScenarioComparisonAsync(
+        SyntheticReplenishmentScenarioComparisonResult result,
+        string outputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (!result.IsSynthetic ||
+            !result.Warning.Contains("SYNTHETIC SCENARIO COMPARISON ONLY", StringComparison.Ordinal))
+            throw new InvalidDataException("Only explicitly synthetic scenario comparisons can be stored here.");
 
         var fullPath = Path.GetFullPath(outputPath);
         var directory = Path.GetDirectoryName(fullPath)
