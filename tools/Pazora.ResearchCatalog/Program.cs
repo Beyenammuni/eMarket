@@ -45,6 +45,37 @@ try
         return 0;
     }
 
+    if ((args.Length == 7 || args.Length == 8) && args[0].Equals("generate-simulation-v2", StringComparison.OrdinalIgnoreCase))
+    {
+        var snapshot = await store.LoadSnapshotAsync(args[1]);
+        if (!DateOnly.TryParseExact(args[3], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fromDate) ||
+            !DateOnly.TryParseExact(args[4], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var toDate) ||
+            !int.TryParse(args[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seed))
+        {
+            Console.Error.WriteLine("Dates must use yyyy-MM-dd and seed must be an integer.");
+            return 2;
+        }
+
+        if (!args[6].Equals("--confirm-synthetic-only", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("Pass --confirm-synthetic-only to make the simulated nature explicit.");
+            return 2;
+        }
+
+        var options = args.Length == 8
+            ? await store.LoadSyntheticDemandSimulationOptionsAsync(args[7])
+            : null;
+        var dataset = new SyntheticDemandSimulationGeneratorV2().Generate(
+            snapshot, fromDate, toDate, seed, options);
+        var path = await store.SaveSyntheticDemandSimulationV2Async(dataset, args[2]);
+
+        Console.WriteLine($"Generated {dataset.Records.Count} synthetic v2 demand/inventory records.");
+        Console.WriteLine("WARNING: Demand, inventory, replenishment, promotions and sales are simulated assumptions.");
+        Console.WriteLine($"Dataset: {dataset.DatasetId}");
+        Console.WriteLine($"Saved separately: {path}");
+        return 0;
+    }
+
     PrintUsage();
     return 2;
 }
@@ -58,5 +89,6 @@ static void PrintUsage()
 {
     Console.WriteLine("Pazora Research Catalog (file-based; does not connect to AppDbContext).");
     Console.WriteLine("Import:         dotnet run --project tools/Pazora.ResearchCatalog -- import <input.json> <research-data-directory>");
-    Console.WriteLine("Generate sales: dotnet run --project tools/Pazora.ResearchCatalog -- generate-sales <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only");
+    Console.WriteLine("Generate sales v1: dotnet run --project tools/Pazora.ResearchCatalog -- generate-sales <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only");
+    Console.WriteLine("Generate simulation v2: dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only [options.json]");
 }
