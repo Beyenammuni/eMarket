@@ -4,7 +4,7 @@
 
 ## Scope
 
-`SyntheticReplenishmentPolicyReplay` replays a continuous-review `(s, S)` policy against the latent-demand series in a V2 synthetic dataset. It is deliberately separate from the V2 generator's fixed daily replenishment assumption.
+`SyntheticReplenishmentPolicyReplay` replays a periodic-review `(s, S)` policy against the latent-demand series in a V2 synthetic dataset. It is deliberately separate from the V2 generator's fixed daily replenishment assumption.
 
 For each product/variant and each day:
 
