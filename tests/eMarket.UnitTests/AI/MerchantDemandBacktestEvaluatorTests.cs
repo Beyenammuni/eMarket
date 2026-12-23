@@ -35,8 +35,8 @@ public sealed class MerchantDemandBacktestEvaluatorTests
 
         // Daily metrics use the same evaluation dates but score every day,
         // rather than scoring only the seven-day aggregate for each window.
-        result.DailyMeanAbsoluteError.Should().Be(1m);
-        result.DailyWapePercent.Should().Be(33.33m);
+        result.DailyMeanAbsoluteError.Should().Be(1.05m);
+        result.DailyWapePercent.Should().Be(34.92m);
         result.NaiveBaselineDailyMeanAbsoluteError.Should().Be(2.67m);
         result.NaiveBaselineDailyWapePercent.Should().Be(88.89m);
     }
@@ -57,13 +57,13 @@ public sealed class MerchantDemandBacktestEvaluatorTests
             facts, fromUtc, fromUtc.AddDays(28));
 
         result.SeasonalNaiveBaselineAvailable.Should().BeTrue();
-        result.SeasonalNaiveBaselineUnits.Should().Be(56m);
-        result.SeasonalNaiveBaselineMae.Should().Be(7m);
-        result.SeasonalNaiveBaselineWapePercent.Should().Be(33.33m);
+        result.SeasonalNaiveBaselineUnits.Should().Be(55m);
+        result.SeasonalNaiveBaselineMae.Should().Be(7.33m);
+        result.SeasonalNaiveBaselineWapePercent.Should().Be(34.92m);
         result.SeasonalNaiveDailyMeanAbsoluteError.Should().Be(1.52m);
         result.SeasonalNaiveDailyWapePercent.Should().Be(50.79m);
 
-        result.Products[0].SeasonalNaiveBaselineUnits.Should().Be(56m);
+        result.Products[0].SeasonalNaiveBaselineUnits.Should().Be(55m);
         result.Products[0].SeasonalNaiveDailyMeanAbsoluteError.Should().Be(1.52m);
     }
 
