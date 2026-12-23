@@ -33,3 +33,19 @@ The evaluator rejects non-synthetic datasets and non-contiguous product-day seri
 This replay is an explicitly synthetic policy experiment, not evidence of retailer performance. The latent demand is visible to the evaluator only as the simulated environment outcome; the policy receives only the configured forecast. Supplier lead time is deterministic, capacity is a per-order limit, and the policy is a simple `(s, S)` rule. The current model does not represent stochastic delivery delays, supplier calendars, minimum order quantities, order costs, perishability, substitutions, returns, or multi-echelon inventory.
 
 For real-world validation, replace the synthetic demand series with authorized, time-stamped sales and inventory/receipt data, reconstruct historical inventory position and purchase-order arrival dates, and run the same policy replay strictly out of sample.
+
+
+## 7. Controlled replenishment policy comparison
+
+The ResearchCatalog comparison runner replays a single immutable V2 demand dataset through multiple named configurations. The included matrix compares:
+- No replenishment (zero-order baseline).
+- Fixed order quantity `(s, Q)` baseline.
+- Order-up-to `(s, S)` policy.
+- Longer supplier lead time.
+- Higher initial inventory.
+- Demand surge while holding the policy forecast fixed.
+- Constrained supplier capacity.
+
+Every policy sees the same latent-demand sequence for each comparison. The demand multiplier changes the environment, not the configured forecast. The evaluator reports fill rate, lost sales, stockout days, average/ending on-hand inventory, purchase orders, units ordered, supplier-capacity shortfall, holding cost, and outstanding pipeline.
+
+The comparison is a deterministic replay of synthetic inputs. It is suitable for checking code behavior and sensitivity, not for claiming optimality or commercial benefit. A fair real-data evaluation must freeze the policy configurations before the holdout period and replay actual demand and receipt history chronologically.
