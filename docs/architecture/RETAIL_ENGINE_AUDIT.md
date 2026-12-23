@@ -329,9 +329,9 @@ Remaining gaps before calling this inventory optimization:
 
 - Extended `MerchantDemandBacktestEvaluator` without changing the existing window-total `MeanAbsoluteError`, `WapePercent`, last-observed-day baseline, or their definitions.
 - Added daily MAE/WAPE for the seven-day moving-average forecast and last-observed-day baseline. Daily MAE scores each product-day observation in every chronological evaluation window; daily WAPE divides the sum of daily absolute errors by the sum of actual units over those same product-day observations.
-- Added a seasonal-naive baseline that predicts each evaluation day using the observed units for the same weekday seven days earlier. It is evaluated on exactly the same product-days and rolling windows as the other methods.
+- Added a seasonal-naive baseline that predicts each evaluation day using the corresponding weekday from the final complete training week, repeating that seven-day pattern for horizons longer than seven days. It is evaluated on exactly the same product-days and rolling windows as the other methods; it never reads actuals from within the evaluation window.
 - Added both window-total and daily MAE/WAPE for seasonal naive. The window-total comparison is retained for consistency, but daily metrics are required to distinguish models when the horizon is seven days.
 - Seasonal-naive metrics are explicitly unavailable when the training window is shorter than seven days; the evaluator does not reach outside the training window to obtain prior-week observations.
-- Added unit tests for daily metric calculations, seasonal-naive window and daily metrics, short-training-window behavior, and zero-actual WAPE handling.
+- Added unit tests for daily metric calculations, seasonal-naive window and daily metrics, short-training-window behavior, horizons longer than seven days (future-leakage guard), and zero-actual WAPE handling.
 - This is an implementation change only. No real merchant data was supplied or evaluated by this change, and it does not establish commercial forecast accuracy. Historical stockout-censored demand remains uncorrected.
 - Validation status: CI for the implementation branch is required before treating this change as verified.
