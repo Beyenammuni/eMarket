@@ -39,7 +39,7 @@ public sealed class SyntheticReplenishmentPolicyReplay
             LostSalesUnits: totalLost,
             FillRatePercent: totalDemand == 0 ? null : Math.Round((decimal)totalFulfilled / totalDemand * 100m, 2),
             StockoutDays: productResults.Sum(result => result.StockoutDays),
-            AverageOnHandInventoryUnits: productResults.Length == 0 ? 0m : Math.Round(productResults.Average(result => result.AverageOnHandInventoryUnits), 2),
+            AverageOnHandInventoryUnits: productResults.Sum(result => result.DaysSimulated) == 0 ? 0m : Math.Round(productResults.Sum(result => result.AverageOnHandInventoryUnits * result.DaysSimulated) / productResults.Sum(result => result.DaysSimulated), 2),
             EndingOnHandInventoryUnits: productResults.Sum(result => result.EndingOnHandInventoryUnits),
             OrdersPlaced: productResults.Sum(result => result.OrdersPlaced),
             UnitsOrdered: productResults.Sum(result => result.UnitsOrdered),
@@ -151,8 +151,8 @@ public sealed class SyntheticReplenishmentPolicyReplay
         if (options.InitialInventoryUnits < 0 || options.SafetyStockUnits < 0 ||
             options.SupplierCapacityPerOrderUnits < 1)
             throw new ArgumentException("Inventory and safety stock must be nonnegative; supplier capacity must be positive.", nameof(options));
-        if (!double.IsFinite(options.ForecastDailyDemandUnits) || options.ForecastDailyDemandUnits < 0 ||
-            !double.IsFinite(options.DemandMultiplier) || options.DemandMultiplier < 0)
+        if (!double.IsFinite(options.ForecastDailyDemandUnits) || options.ForecastDailyDemandUnits is < 0 or > 100_000 ||
+            !double.IsFinite(options.DemandMultiplier) || options.DemandMultiplier is < 0 or > 100)
             throw new ArgumentException("Forecast and demand multiplier must be finite and nonnegative.", nameof(options));
         if (options.HoldingCostPerUnitPerDay < 0)
             throw new ArgumentOutOfRangeException(nameof(options.HoldingCostPerUnitPerDay));
