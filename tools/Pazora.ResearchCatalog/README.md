@@ -36,7 +36,7 @@ Version 2 is a separate simulation model. It does not change or overwrite the or
 Generate a v2 scenario:
 
 ```powershell
-dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 .\\research-data\\public-catalog-snapshots\\<snapshot-file>.json .\\research-data 2026-01-01 2026-01-30 4201 --confirm-synthetic-only
+dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 .\\research-data\\public-catalog-snapshots\\<snapshot-file>.json .\\research-data 2026-01-01 2026-01-30 4201 --confirm-synthetic-only .\\tools\\Pazora.ResearchCatalog\\sample.synthetic-demand-options-v2.json
 ```
 
 V2 writes a new append-only JSON file under `research-data/synthetic-demand-simulations-v2/`. Its records distinguish:
@@ -48,7 +48,7 @@ V2 writes a new append-only JSON file under `research-data/synthetic-demand-simu
 - `LostSalesQuantity`: latent demand that could not be fulfilled.
 - `ClosingInventoryQuantity`: available inventory less realized sales.
 
-The default assumptions are deliberately visible in the dataset metadata: baseline mean demand 2 units per item/day, initial inventory 20 units, daily replenishment 5 units, maximum inventory 30 units, a 5% annual linear trend, a generic smooth annual seasonal component, and Sunday-to-Saturday multipliers. Optional promotion probability, discount, price elasticity, and category multipliers are configurable through the generator API. Promotions and their prices are simulated, not observed.
+The default assumptions are deliberately visible in the dataset metadata: baseline mean demand 2 units per item/day, initial inventory 20 units, daily replenishment 5 units, maximum inventory 30 units, a 5% annual linear trend, a generic smooth annual seasonal component, and Sunday-to-Saturday multipliers. Optional promotion probability, discount, price elasticity, and category multipliers are configurable through the generator API or the optional JSON configuration argument. The checked-in `sample.synthetic-demand-options-v2.json` documents every default parameter. Promotions and their prices are simulated, not observed.
 
 The source catalog's `inStock`/`outOfStock` field is a single point-in-time observation. V2 intentionally does not reinterpret it as historical inventory or historical stockouts. Inventory is generated only from the explicit simulation parameters.
 
@@ -59,7 +59,7 @@ The source catalog's `inStock`/`outOfStock` field is a single point-in-time obse
 - A single public catalog snapshot cannot identify actual demand rates, price elasticity, promotion response, historical availability, replenishment policies, or lost sales.
 - The default parameters are illustrative starting values, not fitted estimates. They must be calibrated using authorized historical transaction and inventory data before any real-world forecasting evaluation.
 - Do not report model accuracy on V2 as real-world forecasting accuracy. Use real held-out historical sales for that claim.
-- The same snapshot, date range, options, and seed produce the same ordered records. Dataset IDs and generation timestamps are metadata and naturally differ between separate runs.
+- The same snapshot, date range, options, and seed produce the same ordered records using the versioned `SplitMix64-v1` pseudo-random algorithm. Dataset IDs and generation timestamps are metadata and naturally differ between separate runs.
 - The current version uses a Poisson demand assumption and a single daily inventory bucket per product variant. It does not model customer-level behavior, supplier lead times, intraday stock movements, substitutions, or returns.
 
 ## Safety boundary
