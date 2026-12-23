@@ -48,7 +48,7 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
         var records = new List<SyntheticDemandSimulationRecordV2>(recordCount);
         foreach (var item in items)
         {
-            var random = new Random(CreateStableSeed(randomSeed, item));
+            var random = new StableRandom(CreateStableSeed(randomSeed, item));
             var closingInventory = options.InitialInventoryUnits;
 
             for (var offset = 0; offset < dayCount; offset++)
@@ -77,7 +77,7 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
                     : 1d;
                 var meanDemand = options.BaselineDailyDemand * categoryMultiplier *
                     weekdayMultiplier * trendMultiplier * seasonalMultiplier * priceMultiplier;
-                var latentDemand = SamplePoisson(random, meanDemand);
+                var latentDemand = SamplePoisson(ref random, meanDemand);
                 var realizedSales = Math.Min(latentDemand, availableInventory);
                 var lostSales = latentDemand - realizedSales;
                 closingInventory = availableInventory - realizedSales;
@@ -117,6 +117,7 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
             Warning = "SYNTHETIC SCENARIO ONLY. Demand, inventory, replenishment, promotions and sales are simulated assumptions, not observed retailer activity or historical facts.",
             SourceSnapshotId = snapshot.SnapshotId,
             RandomSeed = randomSeed,
+            RandomAlgorithm = "SplitMix64-v1",
             FromDate = fromDate,
             ToDate = toDate,
             GeneratedAtUtc = _timeProvider.GetUtcNow(),
@@ -169,7 +170,7 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
             throw new ArgumentException($"Generation would create {count} records; the limit is {MaximumGeneratedRecords}.");
     }
 
-    private static int SamplePoisson(Random random, double mean)
+    private static int SamplePoisson(ref StableRandom random, double mean)
     {
         if (mean <= 0)
             return 0;
@@ -186,6 +187,25 @@ public sealed class SyntheticDemandSimulationGeneratorV2(TimeProvider? timeProvi
         } while (product > threshold);
 
         return count - 1;
+    }
+
+    private struct StableRandom
+    {
+        private ulong _state;
+
+        public StableRandom(int seed) => _state = unchecked((ulong)(long)seed);
+
+        public double NextDouble()
+        {
+            unchecked
+            {
+                var value = _state += 0x9E3779B97F4A7C15UL;
+                value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9UL;
+                value = (value ^ (value >> 27)) * 0x94D049BB133111EBUL;
+                value ^= value >> 31;
+                return (value >> 11) * (1d / 9007199254740992d);
+            }
+        }
     }
 
     private static int CreateStableSeed(int seed, SimulationItem item)
