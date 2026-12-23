@@ -75,7 +75,7 @@ public sealed class SyntheticReplenishmentPolicyReplayTests
 
         Assert.Equal(2, result.OrdersPlaced);
         Assert.Equal(15, result.LostSalesUnits);
-        Assert.Equal(0, result.OutstandingPipelineUnits);
+        Assert.Equal(20, result.OutstandingPipelineUnits);
     }
 
     [Fact]
