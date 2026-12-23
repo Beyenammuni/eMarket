@@ -8,7 +8,7 @@
 
 For each product/variant and each day:
 
-1. Receive purchase orders whose simulated lead time has elapsed.
+1. Receive purchase orders whose simulated lead time has elapsed. An order placed on day `t` with lead time `L` is received at the start of day `t + L`, before that day's replenishment decision and demand fulfilment.
 2. Compute inventory position as on-hand stock plus outstanding pipeline.
 3. If inventory position is at or below the reorder point, place an order toward the order-up-to level.
 4. Cap each purchase order at the configured supplier capacity and record any unfilled order quantity as supplier-capacity shortfall.
