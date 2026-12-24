@@ -148,6 +148,24 @@ public sealed class JsonResearchDataStore
         return fullPath;
     }
 
+    public async Task<string> SaveSyntheticStockoutCensoringReportAsync(
+        SyntheticStockoutCensoringReport report,
+        string outputPath,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        if (!report.IsSynthetic ||
+            !report.Warning.Contains("SYNTHETIC CENSORING EXPERIMENT ONLY", StringComparison.Ordinal))
+            throw new InvalidDataException("Only explicitly synthetic stockout-censoring reports can be stored here.");
+
+        var fullPath = Path.GetFullPath(outputPath);
+        var directory = Path.GetDirectoryName(fullPath)
+            ?? throw new InvalidOperationException("Output path must include a directory.");
+        Directory.CreateDirectory(directory);
+        await WriteNewFileAsync(fullPath, report, cancellationToken);
+        return fullPath;
+    }
+
     public async Task<PublicCatalogSnapshot> LoadSnapshotAsync(
         string snapshotPath,
         CancellationToken cancellationToken = default)
