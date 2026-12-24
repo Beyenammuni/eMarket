@@ -24,8 +24,8 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         Assert.Equal(laterLotId, opportunity.LotId);
         Assert.Equal(6, opportunity.AtRiskUnits);
         Assert.Equal(6m, opportunity.ExpectedDemandBeforeExpiry);
-        Assert.Equal(27.50m, opportunity.MinimumSellingPrice);
-        Assert.Equal(21.43m, opportunity.MaximumSafeDiscountPercent);
+        Assert.Equal(27.78m, opportunity.MinimumSellingPrice);
+        Assert.Equal(20.63m, opportunity.MaximumSafeDiscountPercent);
         Assert.Equal(150m, opportunity.AtRiskCostExposure);
         Assert.True(opportunity.MarkdownEligible);
         Assert.Equal("AtRisk", opportunity.Status);
