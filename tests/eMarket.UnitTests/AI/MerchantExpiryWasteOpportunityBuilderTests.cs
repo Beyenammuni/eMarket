@@ -31,6 +31,28 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         Assert.Equal("AtRisk", opportunity.Status);
     }
 
+
+    [Fact]
+    public void Build_does_not_count_expired_early_lot_units_as_demand_cover_for_later_lots()
+    {
+        var productId = Guid.NewGuid();
+        var asOfDate = new DateOnly(2026, 12, 24);
+        var earlyLotId = Guid.NewGuid();
+        var laterLotId = Guid.NewGuid();
+        var candidates = new[]
+        {
+            Candidate(earlyLotId, productId, "LOT-EARLY-LARGE", asOfDate.AddDays(2), 10, 30, 20m, "TRY", true),
+            Candidate(laterLotId, productId, "LOT-LATER", asOfDate.AddDays(10), 10, 30, 20m, "TRY", true)
+        };
+
+        var result = MerchantExpiryWasteOpportunityBuilder.Build(candidates, asOfDate);
+
+        var early = Assert.Single(result.Where(item => item.LotId == earlyLotId));
+        var later = Assert.Single(result.Where(item => item.LotId == laterLotId));
+        Assert.Equal(7, early.AtRiskUnits);
+        Assert.Equal(2, later.AtRiskUnits);
+    }
+
     [Fact]
     public void Build_does_not_recommend_markdown_without_matching_lot_cost()
     {
