@@ -334,4 +334,18 @@ Remaining gaps before calling this inventory optimization:
 - Seasonal-naive metrics are explicitly unavailable when the training window is shorter than seven days; the evaluator does not reach outside the training window to obtain prior-week observations.
 - Added unit tests for daily metric calculations, seasonal-naive window and daily metrics, short-training-window behavior, horizons longer than seven days (future-leakage guard), and zero-actual WAPE handling.
 - This is an implementation change only. No real merchant data was supplied or evaluated by this change, and it does not establish commercial forecast accuracy. Historical stockout-censored demand remains uncorrected.
-- Validation status: CI for the implementation branch is required before treating this change as verified.
+- Validation status: PR #45 (`https://github.com/Beyenammuni/eMarket/pull/45`) was merged on 2026-12-23. Its pull-request CI run 51346114303 completed successfully. This verifies the implementation and its automated tests; it does not establish real-merchant forecast accuracy.
+
+
+## 23. Synthetic replenishment policy replay merged (2026-12-24)
+
+- PR #47, [Compare periodic replenishment policies and baselines](https://github.com/Beyenammuni/eMarket/pull/47), was reviewed and squash-merged into `main`.
+- Merge commit: `879e99df79b20df286ad673474e922b4be335ab2`.
+- The PR changed 11 files and added a separate research-only replay path under `tools/Pazora.ResearchCatalog`; it does not alter production replenishment behavior or create purchase orders.
+- `SyntheticReplenishmentPolicyReplay` compares periodic-review order-up-to `(s,S)`, fixed-order-quantity `(s,Q)`, and no-replenishment policies against the same V2 synthetic latent-demand sequence. Scenario comparisons vary lead time, initial stock, demand multiplier, and per-order supplier capacity.
+- Reported outcomes include fill rate, lost sales, stockout days, average/ending on-hand inventory, orders, units ordered, supplier-capacity shortfall, holding cost, and outstanding pipeline.
+- The replay explicitly rejects non-synthetic datasets and incomplete product-day histories. Its policy uses a fixed configured forecast and does not inspect future latent demand when placing orders.
+- PR-head CI run 51361438568 completed successfully: build, test (including SQL Server migration and lot-lifecycle integration), informational vulnerability audit, and production container build all passed.
+- The post-merge push CI run 51571300162 was queued when this audit update was prepared; it must be checked separately before claiming post-merge CI success.
+- Scope limitations: this is a controlled synthetic simulator, not a historical merchant replay. It currently does not model MOQ/order multiples, per-order fixed costs, stochastic lead-time delays, perishability/expiry, returns, substitutions, or multi-echelon inventory. Average portfolio inventory is the sum of per-product average inventories, not a per-SKU normalized average.
+- No actual merchant data was introduced by this PR. Commercial fill rate, forecast accuracy, waste reduction, and cost benefit remain unmeasured.
