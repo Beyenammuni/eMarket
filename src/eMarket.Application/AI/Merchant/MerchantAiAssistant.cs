@@ -137,9 +137,10 @@ public sealed class MerchantAiAssistant(
         var signals = await analyticsRepository.GetProductSignalsAsync(
             businessId, branchId, toUtc, cancellationToken);
 
-        MerchantSalesFactsValidator.Validate(summary, dailySales, topProducts);
         var dataQuality = MerchantSalesDataQualityAnalyzer.Analyze(
             fromUtc, toUtc, summary, dailySales, topProducts, signals);
+        if (dataQuality.IsValid)
+            MerchantSalesFactsValidator.Validate(summary, dailySales, topProducts);
 
         var operational = MerchantOperationalInsightsBuilder.Build(signals, branchId);
 
