@@ -166,7 +166,12 @@ public static class MerchantDemandBacktestEvaluator
 
                     // Only completed, earlier evaluation windows can calibrate a later interval.
                     // Current-window actuals are added after the entire window to avoid look-ahead.
-                    calibrationResiduals.AddRange(windowResiduals);
+                    var calibratedDates = calibrationResiduals.Select(item => item.Date).ToHashSet();
+                    foreach (var residual in windowResiduals)
+                    {
+                        if (calibratedDates.Add(residual.Date))
+                            calibrationResiduals.Add(residual);
+                    }
 
                     var absoluteError = Math.Abs(forecast - actual);
                     var baselineAbsoluteError = Math.Abs(naiveForecast - actual);
