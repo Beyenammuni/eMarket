@@ -190,7 +190,7 @@ The latest backend commits added product-level daily-sales diagnostics to `Merch
 
 ### Follow-up correction — variant-level expiry scope (2026-12-24)
 
-The expiry-waste endpoint now excludes lots with a `VariantId`. Current demand signals and product prices are product-level, not variant-level; applying a product-wide sales rate or price to a specific variant could misstate sell-through and markdown safety. The endpoint reports the count of excluded variant lots. Variant-aware recommendations must wait until variant-level sales history and variant-level selling prices are available and validated.
+The expiry-waste endpoint now excludes variant lots and base lots for any product that has variants. Current demand signals and product prices are product-level, not variant-level; applying a product-wide sales rate or price to one variant or to the base product stock of a variant-bearing product could misstate sell-through and markdown safety. The response reports the total count of all excluded lots, and the inventory UI explains the scope. Variant-aware recommendations must wait until variant-level sales history and variant-level selling prices are available and validated.
 
 The latest backend main commit `fecc20f5acba6ea4770bbcfb708b586fff6d47ee` passed CI run `51575922583`, including build, tests, vulnerability audit, and production container build. The frontend merge commit `da8f2d3ae37b30cb85c854442c0ce0e5a9b5b318` passed frontend CI run `51576208114`.
 
