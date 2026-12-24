@@ -63,8 +63,12 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
             [expired, unverified], asOfDate);
 
         Assert.Equal(2, result.Count);
-        Assert.Contains(result, item => item.Status == "Expired" && !item.MarkdownEligible);
-        Assert.Contains(result, item => item.Status == "StorageReviewRequired" && !item.MarkdownEligible);
+        var expiredOpportunity = Assert.Single(result.Where(item => item.Status == "Expired"));
+        Assert.False(expiredOpportunity.MarkdownEligible);
+        Assert.Equal(60m, expiredOpportunity.AtRiskCostExposure);
+        var unverifiedOpportunity = Assert.Single(result.Where(item => item.Status == "StorageReviewRequired"));
+        Assert.False(unverifiedOpportunity.MarkdownEligible);
+        Assert.Equal(80m, unverifiedOpportunity.AtRiskCostExposure);
     }
 
 
