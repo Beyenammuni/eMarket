@@ -1,0 +1,95 @@
+using eMarket.Application.AI.Merchant;
+
+namespace eMarket.UnitTests.AI;
+
+public sealed class MerchantExpiryWasteOpportunityBuilderTests
+{
+    [Fact]
+    public void Build_allocates_expected_demand_by_FEFO_and_calculates_cost_safe_markdown_ceiling()
+    {
+        var productId = Guid.NewGuid();
+        var earliestLotId = Guid.NewGuid();
+        var laterLotId = Guid.NewGuid();
+        var asOfDate = new DateOnly(2026, 12, 24);
+        var candidates = new[]
+        {
+            Candidate(earliestLotId, productId, "LOT-EARLY", asOfDate.AddDays(2), 2, 30, 25m, "TRY", true),
+            Candidate(laterLotId, productId, "LOT-LATE", asOfDate.AddDays(5), 10, 30, 25m, "TRY", true)
+        };
+
+        var result = MerchantExpiryWasteOpportunityBuilder.Build(
+            candidates, asOfDate, maximumExpiryHorizonDays: 30, minimumMarginPercent: 10m);
+
+        var opportunity = Assert.Single(result);
+        Assert.Equal(laterLotId, opportunity.LotId);
+        Assert.Equal(6, opportunity.AtRiskUnits);
+        Assert.Equal(6m, opportunity.ExpectedDemandBeforeExpiry);
+        Assert.Equal(27.50m, opportunity.MinimumSellingPrice);
+        Assert.Equal(21.43m, opportunity.MaximumSafeDiscountPercent);
+        Assert.Equal(150m, opportunity.AtRiskCostExposure);
+        Assert.True(opportunity.MarkdownEligible);
+        Assert.Equal("AtRisk", opportunity.Status);
+    }
+
+    [Fact]
+    public void Build_does_not_recommend_markdown_without_matching_lot_cost()
+    {
+        var productId = Guid.NewGuid();
+        var candidate = Candidate(
+            Guid.NewGuid(), productId, "LOT-NOCOST",
+            new DateOnly(2026, 12, 25), 5, 0, null, null, true);
+
+        var result = MerchantExpiryWasteOpportunityBuilder.Build(
+            [candidate], new DateOnly(2026, 12, 24));
+
+        var opportunity = Assert.Single(result);
+        Assert.Equal(5, opportunity.AtRiskUnits);
+        Assert.False(opportunity.MarkdownEligible);
+        Assert.Null(opportunity.MaximumSafeDiscountPercent);
+        Assert.Contains("unit cost is missing", opportunity.MarkdownReason);
+    }
+
+    [Fact]
+    public void Build_never_suggests_markdown_for_expired_or_unverified_lots()
+    {
+        var productId = Guid.NewGuid();
+        var asOfDate = new DateOnly(2026, 12, 24);
+        var expired = Candidate(Guid.NewGuid(), productId, "LOT-EXPIRED",
+            asOfDate.AddDays(-1), 3, 0, 20m, "TRY", true);
+        var unverified = Candidate(Guid.NewGuid(), productId, "LOT-UNVERIFIED",
+            asOfDate.AddDays(1), 4, 0, 20m, "TRY", false);
+
+        var result = MerchantExpiryWasteOpportunityBuilder.Build(
+            [expired, unverified], asOfDate);
+
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, item => item.Status == "Expired" && !item.MarkdownEligible);
+        Assert.Contains(result, item => item.Status == "StorageReviewRequired" && !item.MarkdownEligible);
+    }
+
+    private static MerchantExpiryLotCandidate Candidate(
+        Guid lotId,
+        Guid productId,
+        string lotCode,
+        DateOnly expiryDate,
+        int availableUnits,
+        int unitsLast30Days,
+        decimal? unitCost,
+        string? costCurrency,
+        bool storageVerified)
+        => new(
+            lotId,
+            productId,
+            "Milk 1L",
+            lotCode,
+            new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc),
+            expiryDate,
+            availableUnits,
+            IsBlocked: false,
+            StorageVerified: storageVerified,
+            UnitCost: unitCost,
+            CostCurrency: costCurrency,
+            CurrentUnitPrice: 35m,
+            CurrentCurrency: "TRY",
+            UnitsLast30Days: unitsLast30Days);
+}
