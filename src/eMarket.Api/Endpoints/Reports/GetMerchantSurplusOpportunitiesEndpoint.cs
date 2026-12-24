@@ -118,15 +118,24 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                     var allExpiringLots = await db.InventoryLots.AsNoTracking()
                         .Where(x => x.BranchId == branch.Id && x.ExpiryDate.HasValue)
                         .ToListAsync(cancellationToken);
-                    var variantLotsExcluded = allExpiringLots.Count(x => x.VariantId.HasValue);
-                    // Sales and current price facts are product-level, not variant-level.
-                    // Exclude variant lots rather than applying an unverified product-level proxy.
-                    var lots = allExpiringLots.Where(x => !x.VariantId.HasValue).ToArray();
-                    var productIds = lots.Select(x => x.ProductId).Distinct().ToArray();
+                    var productIds = allExpiringLots.Select(x => x.ProductId).Distinct().ToArray();
                     var products = await db.Products.AsNoTracking()
+                        .Include(x => x.Variants)
                         .Where(x => x.BusinessId == businessScope && productIds.Contains(x.Id))
                         .ToListAsync(cancellationToken);
                     var productsById = products.ToDictionary(x => x.Id);
+                    var productsWithVariants = products
+                        .Where(product => product.Variants.Count > 0)
+                        .Select(product => product.Id)
+                        .ToHashSet();
+
+                    // Sales and current price facts are product-level, not variant-level.
+                    // Exclude variant lots and base lots for products that have variants.
+                    var variantLotsExcluded = allExpiringLots.Count(x =>
+                        x.VariantId.HasValue || productsWithVariants.Contains(x.ProductId));
+                    var lots = allExpiringLots
+                        .Where(x => !x.VariantId.HasValue && !productsWithVariants.Contains(x.ProductId))
+                        .ToArray();
 
                     var candidates = lots
                         .Where(lot => productsById.ContainsKey(lot.ProductId))
