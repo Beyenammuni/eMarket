@@ -79,6 +79,21 @@ try
     }
 
 
+    if (args.Length == 3 && args[0].Equals("evaluate-stockout-censoring-v2", StringComparison.OrdinalIgnoreCase))
+    {
+        var dataset = await store.LoadSyntheticDemandSimulationV2Async(args[1]);
+        var result = new SyntheticStockoutCensoringEvaluator().Evaluate(dataset);
+        var path = await store.SaveSyntheticStockoutCensoringReportAsync(result, args[2]);
+
+        Console.WriteLine("WARNING: SYNTHETIC CENSORING EXPERIMENT ONLY. Not retailer observations.");
+        Console.WriteLine($"Latent demand: {result.LatentDemandUnits}; realized sales: {result.RealizedSalesUnits}; lost sales: {result.LostSalesUnits}");
+        Console.WriteLine($"Censored product-days: {result.CensoredProductDays}/{result.ProductDays} ({result.CensoredProductDayPercent?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}%)");
+        Console.WriteLine($"Observed-sales forecast WAPE against latent demand: {result.ObservedSalesForecastWapeAgainstLatentDemandPercent?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}%");
+        Console.WriteLine($"Latent-demand oracle WAPE: {result.LatentDemandOracleForecastWapePercent?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}%");
+        Console.WriteLine($"Saved censoring report: {path}");
+        return 0;
+    }
+
     if (args.Length == 4 && args[0].Equals("replay-simulation-v2", StringComparison.OrdinalIgnoreCase))
     {
         var dataset = await store.LoadSyntheticDemandSimulationV2Async(args[1]);
@@ -129,5 +144,6 @@ static void PrintUsage()
     Console.WriteLine("Pazora Research Catalog (file-based; does not connect to AppDbContext).");
     Console.WriteLine("Import:         dotnet run --project tools/Pazora.ResearchCatalog -- import <input.json> <research-data-directory>");
     Console.WriteLine("Generate sales v1: dotnet run --project tools/Pazora.ResearchCatalog -- generate-sales <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only");
+    Console.WriteLine("Evaluate stockout censoring: dotnet run --project tools.Pazora.ResearchCatalog -- evaluate-stockout-censoring-v2 <synthetic-v2-dataset.json> <report.json>");
     Console.WriteLine("Generate simulation v2: dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only [options.json]");
 }
