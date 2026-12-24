@@ -186,3 +186,10 @@ The backend main run `51575084775` for commit `0902200f37fca2010bee24bc57c000f7a
 ### Follow-up correction — product-level quality gating (2026-12-24)
 
 The latest backend commits added product-level daily-sales diagnostics to `MerchantSalesDataQualityAnalyzer`: duplicate product/day rows, invalid product identity or negative units, dates outside the requested period, and reconciliation of product-level units to the sales summary. `MerchantAiAssistant.LoadFactsAsync` now passes these facts into the analyzer and calculates neither forecasts nor operational insights when Error-severity diagnostics exist; it also avoids the LLM explanation through the existing invalid-report guard. Unit tests were added in `MerchantSalesDataQualityAnalyzerTests`. This still cannot identify missing zero-sales product-days or inventory-censored demand without source availability history.
+
+
+### Follow-up correction — variant-level expiry scope (2026-12-24)
+
+The expiry-waste endpoint now excludes lots with a `VariantId`. Current demand signals and product prices are product-level, not variant-level; applying a product-wide sales rate or price to a specific variant could misstate sell-through and markdown safety. The endpoint reports the count of excluded variant lots. Variant-aware recommendations must wait until variant-level sales history and variant-level selling prices are available and validated.
+
+The latest backend main commit is `fdaf816bb487e12abf3495a484562ff81f56225d`; its CI run `51575194440` was queued when this update was prepared. Re-check the run before claiming the latest backend commit passed.
