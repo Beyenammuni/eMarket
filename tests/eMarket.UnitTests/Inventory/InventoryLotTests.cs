@@ -110,7 +110,7 @@ public sealed class InventoryLotTests
 
         var lot = InventoryLot.Receive(
             BranchId.New(), ProductId.New(), null,
-            "LOT-COST-001", now, now.AddDays(10).Date, 4, "Refrigerated",
+            "LOT-COST-001", now, DateOnly.FromDateTime(now).AddDays(10), 4, "Refrigerated",
             25.50m, "try");
 
         Assert.Equal(25.50m, lot.UnitCost);
