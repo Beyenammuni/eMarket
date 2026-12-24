@@ -1,4 +1,4 @@
-> **Current verified snapshot — 2026-12-24.** The current backend implementation code snapshot is `fecc20f5acba6ea4770bbcfb708b586fff6d47ee` (followed by documentation-only commits `e76556e` and `011a716)); the current frontend snapshot is `6d1162c433580fef774558458001747e25c99b87`. GitHub inspection does not expose the developer's local working tree or prove that local changes are committed.
+> **Current verified snapshot — 2026-12-24.** The current backend implementation code snapshot is `fecc20f5acba6ea4770bbcfb708b586fff6d47ee`; later commits are documentation-only updates, including `e76556e`, `011a716`, and `eae0a46. the current frontend snapshot is `6d1162c433580fef774558458001747e25c99b87`. GitHub inspection does not expose the developer's local working tree or prove that local changes are committed.
 >
 > **Current CI status:** backend mainline code run `51575922583` completed successfully, including build, unit/integration tests (SQL Server migration and lot lifecycle coverage), informational vulnerability audit, and production-container build. Frontend run `51576305940` completed successfully for the current frontend main commit. The documentation-only backend commits were pushed after the verified code run; they do not change application code.
 >
@@ -9,7 +9,7 @@
 > **Real-data boundary:** no authorized merchant sales/inventory dataset has been evaluated. The CSV templates under `docs/research/templates/` cover daily sales, availability snapshots, lots, purchase orders, and unavailable demand. Actual forecast accuracy, real stockout-censored demand, achieved service levels, optimized markdown performance, and measured waste/cost benefit remain unmeasured until a real dataset or pilot is available.
 >
 >
-**Audit date:** 2026-12-22  
+**Initial audit date:** 2026-12-22  
 **Repository:** [Beyenammuni/eMarket](https://github.com/Beyenammuni/eMarket)  
 **Branch inspected:** `main`  
 **Scope:** Read-only inspection of the existing backend and its retail, merchant analytics, inventory, and nutrition capabilities.
