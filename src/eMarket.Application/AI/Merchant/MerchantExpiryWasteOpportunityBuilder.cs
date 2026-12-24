@@ -33,16 +33,54 @@ public static class MerchantExpiryWasteOpportunityBuilder
             .OrderBy(group => group.Key))
         {
             var dailySalesRate = productLots.First().UnitsLast30Days / 30m;
-            decimal priorEligibleLotUnits = 0m;
-
-            foreach (var lot in productLots
-                .Where(candidate => candidate.ExpiryDate.HasValue)
+            var orderedLots = productLots
+                .Where(candidate => candidate.ExpiryDate.HasValue && candidate.AvailableUnits > 0)
                 .OrderBy(candidate => candidate.ExpiryDate)
                 .ThenBy(candidate => candidate.ReceivedAtUtc)
-                .ThenBy(candidate => candidate.LotId))
+                .ThenBy(candidate => candidate.LotId)
+                .ToArray();
+
+            var eligibleLots = orderedLots
+                .Where(lot =>
+                {
+                    var days = lot.ExpiryDate!.Value.DayNumber - asOfDate.DayNumber;
+                    return days >= 0 &&
+                           days <= maximumExpiryHorizonDays &&
+                           !lot.IsBlocked &&
+                           lot.StorageVerified;
+                })
+                .ToArray();
+
+            var remainingByLot = eligibleLots.ToDictionary(
+                lot => lot.LotId,
+                lot => (decimal)lot.AvailableUnits);
+
+            if (eligibleLots.Length > 0)
+            {
+                var lastExpiryDate = eligibleLots.Max(lot => lot.ExpiryDate!.Value);
+                for (var date = asOfDate; date <= lastExpiryDate; date = date.AddDays(1))
+                {
+                    var demandRemaining = dailySalesRate;
+                    foreach (var lot in eligibleLots)
+                    {
+                        if (lot.ExpiryDate!.Value < date || demandRemaining <= 0m)
+                            continue;
+
+                        var remaining = remainingByLot[lot.LotId];
+                        if (remaining <= 0m)
+                            continue;
+
+                        var sold = Math.Min(remaining, demandRemaining);
+                        remainingByLot[lot.LotId] = remaining - sold;
+                        demandRemaining -= sold;
+                    }
+                }
+            }
+
+            foreach (var lot in orderedLots)
             {
                 var daysUntilExpiry = lot.ExpiryDate!.Value.DayNumber - asOfDate.DayNumber;
-                if (daysUntilExpiry > maximumExpiryHorizonDays || lot.AvailableUnits == 0)
+                if (daysUntilExpiry > maximumExpiryHorizonDays)
                     continue;
 
                 decimal? knownCostExposure = lot.UnitCost.HasValue
@@ -69,13 +107,11 @@ public static class MerchantExpiryWasteOpportunityBuilder
 
                 var sellingDays = daysUntilExpiry + 1;
                 var expectedDemandBeforeExpiry = dailySalesRate * sellingDays;
-                var demandAvailableForThisLot = Math.Max(0m, expectedDemandBeforeExpiry - priorEligibleLotUnits);
-                var expectedUnitsSoldFromThisLot = (int)Math.Min(
+                var remainingUnits = remainingByLot.GetValueOrDefault(lot.LotId, lot.AvailableUnits);
+                var atRiskUnits = Math.Min(
                     lot.AvailableUnits,
-                    decimal.Floor(demandAvailableForThisLot));
-                var atRiskUnits = Math.Max(0, lot.AvailableUnits - expectedUnitsSoldFromThisLot);
+                    (int)decimal.Ceiling(remainingUnits));
 
-                priorEligibleLotUnits += lot.AvailableUnits;
                 if (atRiskUnits == 0)
                     continue;
 
@@ -97,6 +133,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
                         lot.UnitCost!.Value / (1m - minimumMarginPercent / 100m),
                         2,
                         MidpointRounding.AwayFromZero);
+
                     if (lot.CurrentUnitPrice > 0m && floorPrice.Value < lot.CurrentUnitPrice)
                     {
                         maximumSafeDiscountPercent = decimal.Round(
@@ -105,13 +142,13 @@ public static class MerchantExpiryWasteOpportunityBuilder
                             MidpointRounding.AwayFromZero);
                         markdownEligible = maximumSafeDiscountPercent.HasValue && maximumSafeDiscountPercent.Value > 0m;
                         markdownReason = markdownEligible
-                            ? "A cost-backed maximum discount is available. This is a margin-preserving ceiling, not an optimized discount or a predicted sell-through lift."
-                            : "No positive markdown is available above the configured margin floor.";
+                            ? "A cost-backed maximum discount is available. This is a gross-margin-preserving ceiling, not an optimized discount or a predicted sell-through lift."
+                            : "No positive markdown is available above the configured gross-margin floor.";
                     }
                     else
                     {
                         maximumSafeDiscountPercent = 0m;
-                        markdownReason = "The current selling price is at or below the configured cost-plus-margin floor; a markdown would breach that floor.";
+                        markdownReason = "The current selling price is at or below the configured gross-margin floor; a markdown would breach that floor.";
                     }
                 }
                 else
