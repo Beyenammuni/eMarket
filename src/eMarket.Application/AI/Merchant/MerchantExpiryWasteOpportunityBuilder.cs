@@ -103,7 +103,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
                             (lot.CurrentUnitPrice - floorPrice.Value) / lot.CurrentUnitPrice * 100m,
                             2,
                             MidpointRounding.AwayFromZero);
-                        markdownEligible = maximumSafeDiscountPercent > 0m;
+                        markdownEligible = maximumSafeDiscountPercent.HasValue && maximumSafeDiscountPercent.Value > 0m;
                         markdownReason = markdownEligible
                             ? "A cost-backed maximum discount is available. This is a margin-preserving ceiling, not an optimized discount or a predicted sell-through lift."
                             : "No positive markdown is available above the configured margin floor.";
