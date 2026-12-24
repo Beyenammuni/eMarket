@@ -137,7 +137,7 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
         var report = MerchantSalesDataQualityAnalyzer.Analyze(
             fromUtc,
             fromUtc.AddDays(2),
-            new MerchantSalesSummary(0, 3, 0m, 0m, 0),
+            new MerchantSalesSummary(0, 4, 0m, 0m, 0),
             Array.Empty<MerchantDailySales>(),
             new[]
             {
