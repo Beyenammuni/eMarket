@@ -94,8 +94,8 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
 
                 var marginFloor = minimumMarginPercent ?? 0m;
                 var expiryHorizon = maximumExpiryHorizonDays ?? 30;
-                if (marginFloor is < 0m or > 100m || expiryHorizon is < 1 or > 90)
-                    return Results.BadRequest(new { Error = "Minimum margin must be 0–100% and expiry horizon must be 1–90 days." });
+                if (marginFloor is < 0m or >= 100m || expiryHorizon is < 1 or > 90)
+                    return Results.BadRequest(new { Error = "Minimum gross margin must be 0–less than 100% and expiry horizon must be 1–90 days." });
 
                 var businessScope = BusinessId.Create(businessId);
                 if (!await businessAuthorization.HasPermissionAsync(
