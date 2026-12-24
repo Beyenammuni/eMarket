@@ -33,7 +33,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
             .OrderBy(group => group.Key))
         {
             var dailySalesRate = productLots.First().UnitsLast30Days / 30m;
-            var priorEligibleLotUnits = 0;
+            decimal priorEligibleLotUnits = 0m;
 
             foreach (var lot in productLots
                 .Where(candidate => candidate.ExpiryDate.HasValue)
@@ -70,12 +70,12 @@ public static class MerchantExpiryWasteOpportunityBuilder
                 var sellingDays = daysUntilExpiry + 1;
                 var expectedDemandBeforeExpiry = dailySalesRate * sellingDays;
                 var demandAvailableForThisLot = Math.Max(0m, expectedDemandBeforeExpiry - priorEligibleLotUnits);
-                var expectedUnitsSoldFromThisLot = Math.Min(
+                var expectedUnitsSoldFromThisLot = (int)Math.Min(
                     lot.AvailableUnits,
-                    (int)decimal.Floor(demandAvailableForThisLot));
+                    decimal.Floor(demandAvailableForThisLot));
                 var atRiskUnits = Math.Max(0, lot.AvailableUnits - expectedUnitsSoldFromThisLot);
 
-                priorEligibleLotUnits = checked(priorEligibleLotUnits + lot.AvailableUnits);
+                priorEligibleLotUnits += lot.AvailableUnits;
                 if (atRiskUnits == 0)
                     continue;
 
