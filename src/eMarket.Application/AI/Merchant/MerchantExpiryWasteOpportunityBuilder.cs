@@ -81,7 +81,9 @@ public static class MerchantExpiryWasteOpportunityBuilder
 
                 decimal? floorPrice = null;
                 decimal? maximumSafeDiscountPercent = null;
-                decimal? atRiskCostExposure = null;
+                decimal? atRiskCostExposure = lot.UnitCost.HasValue
+                    ? decimal.Round(lot.UnitCost.Value * atRiskUnits, 2, MidpointRounding.AwayFromZero)
+                    : null;
                 var markdownEligible = false;
                 string markdownReason;
 
@@ -91,8 +93,6 @@ public static class MerchantExpiryWasteOpportunityBuilder
                         lot.UnitCost!.Value * (1m + minimumMarginPercent / 100m),
                         2,
                         MidpointRounding.AwayFromZero);
-                    atRiskCostExposure = decimal.Round(lot.UnitCost.Value * atRiskUnits, 2, MidpointRounding.AwayFromZero);
-
                     if (lot.CurrentUnitPrice > 0m && floorPrice.Value < lot.CurrentUnitPrice)
                     {
                         maximumSafeDiscountPercent = decimal.Round(
@@ -112,7 +112,9 @@ public static class MerchantExpiryWasteOpportunityBuilder
                 }
                 else
                 {
-                    markdownReason = "Lot-specific unit cost is missing or its currency does not match the selling price. Record a verified cost before calculating a safe markdown.";
+                    markdownReason = lot.UnitCost.HasValue
+                        ? "The recorded lot cost currency does not match the selling price currency. A markdown floor cannot be calculated until the currencies are reconciled."
+                        : "Lot-specific unit cost is missing. Record a verified cost before calculating a safe markdown.";
                 }
 
                 opportunities.Add(CreateOpportunity(
