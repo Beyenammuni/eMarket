@@ -45,11 +45,15 @@ public static class MerchantExpiryWasteOpportunityBuilder
                 if (daysUntilExpiry > maximumExpiryHorizonDays || lot.AvailableUnits == 0)
                     continue;
 
+                var knownCostExposure = lot.UnitCost.HasValue
+                    ? decimal.Round(lot.UnitCost.Value * lot.AvailableUnits, 2, MidpointRounding.AwayFromZero)
+                    : null;
+
                 if (daysUntilExpiry < 0)
                 {
                     opportunities.Add(CreateOpportunity(
                         lot, daysUntilExpiry, dailySalesRate, lot.AvailableUnits,
-                        "Expired", false, null, null, null, null,
+                        "Expired", false, null, null, null, knownCostExposure,
                         "This lot is past its expiry date. Do not discount or sell it; block it and follow the applicable food-safety disposal procedure."));
                     continue;
                 }
@@ -58,7 +62,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
                 {
                     opportunities.Add(CreateOpportunity(
                         lot, daysUntilExpiry, dailySalesRate, lot.AvailableUnits,
-                        "StorageReviewRequired", false, null, null, null, null,
+                        "StorageReviewRequired", false, null, null, null, knownCostExposure,
                         "This lot is not eligible for sale. Resolve the block or complete storage verification before considering any markdown."));
                     continue;
                 }
