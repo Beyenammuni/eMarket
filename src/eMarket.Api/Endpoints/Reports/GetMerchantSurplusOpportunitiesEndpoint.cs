@@ -115,9 +115,13 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                     var signals = await analyticsRepository.GetProductSignalsAsync(
                         businessId, branchId, asOfUtc, cancellationToken);
                     var salesByProduct = signals.ToDictionary(item => item.ProductId);
-                    var lots = await db.InventoryLots.AsNoTracking()
+                    var allExpiringLots = await db.InventoryLots.AsNoTracking()
                         .Where(x => x.BranchId == branch.Id && x.ExpiryDate.HasValue)
                         .ToListAsync(cancellationToken);
+                    var variantLotsExcluded = allExpiringLots.Count(x => x.VariantId.HasValue);
+                    // Sales and current price facts are product-level, not variant-level.
+                    // Exclude variant lots rather than applying an unverified product-level proxy.
+                    var lots = allExpiringLots.Where(x => !x.VariantId.HasValue).ToArray();
                     var productIds = lots.Select(x => x.ProductId).Distinct().ToArray();
                     var products = await db.Products.AsNoTracking()
                         .Where(x => x.BusinessId == businessScope && productIds.Contains(x.Id))
@@ -162,6 +166,7 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                         IsExpiryAware = true,
                         IsMeasuredWasteReduction = false,
                         IsDiscountOptimized = false,
+                        VariantLotsExcluded = variantLotsExcluded,
                         Opportunities = opportunities
                     });
                 }
