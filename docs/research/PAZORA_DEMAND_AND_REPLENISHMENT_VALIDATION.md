@@ -118,3 +118,39 @@ The replay reports fill rate, lost sales, stockout days, average/ending inventor
 PR-head CI run 51361438568 passed build, tests (including SQL Server migration and lot-lifecycle integration), informational vulnerability audit, and production container build. The post-merge CI run was still queued at the time of this document update.
 
 Important limitations: the replay is not connected to actual merchant transactions and is not the production planner. It does not yet model MOQ/order multiples, fixed ordering costs, stochastic delivery delays, perishable inventory/expiry, returns, substitutions, or multi-echelon supply. No commercial or scientific superiority claim can be made from these synthetic scenarios.
+
+
+## 8. Uncertainty and stockout-censoring diagnostics
+
+### Observed-sales prediction interval
+
+The chronological backtest now computes an expanding-window empirical central 80% interval for daily observed sales. For each forecast window, the lower and upper residual offsets are the empirical 10th and 90th percentiles of completed earlier out-of-sample daily residuals for that product. At least seven prior residuals are required. Current-window actuals are added to the calibration pool only after the entire window has been evaluated, and prior-window residual dates at or after the current forecast origin are excluded.
+
+The report includes the number of product-day interval evaluations, realized coverage, and average interval width. Coverage is measured, not assumed to be 80%. This is an empirical diagnostic rather than a formal coverage guarantee; small calibration samples, nonstationarity, and serial dependence can reduce reliability.
+
+Crucially, this interval describes **realized sales**, not latent demand. When stock is unavailable, realized sales are censored and this interval does not recover the unobserved units.
+
+### Synthetic stockout-censoring experiment
+
+`SyntheticStockoutCensoringEvaluator` operates only on V2 synthetic datasets where latent demand and lost sales are known by construction. It reports:
+- Product-days with positive simulated lost sales.
+- Latent demand, realized sales, and lost-sales units.
+- Lost sales as a share of latent demand.
+- Chronological forecast error when training on realized sales but scoring against future latent demand.
+- A latent-demand-history oracle comparator, explicitly marked as non-deployable.
+
+A deterministic unit-test fixture verifies the arithmetic: 7 of 21 product-days are censored, 33 of 105 latent-demand units are lost, and the realized-sales-trained moving average has 47.14% WAPE against latent demand while the latent-demand oracle has 0% WAPE on that fixture. These values validate the test fixture only; they are not a general simulation result or merchant evidence.
+
+### Real merchant stockout evaluation — still blocked by source data
+
+The current production sales repository has no historical product/branch availability timeline or persisted failed-demand attempts. Current `BranchInventory.UpdatedAt` is only the last update timestamp and cannot reconstruct past stock levels. Current inventory lots and order-lot allocations do not provide a complete daily history of sellable availability. Therefore the production endpoint continues to return `stockoutCensoringEvaluated = false`, and zero realized sales must not be interpreted as zero demand.
+
+To enable real evaluation, the next production-data capability must capture append-only branch/product sellable-availability transitions (including lot eligibility, storage verification, expiry, receipts, sales, cancellations, and stock adjustments) and, where legally/operationally appropriate, quantities requested but unavailable at checkout. Historical data before capture begins cannot be reconstructed unless the merchant can supply archived inventory/receipt exports.
+
+Acceptance criteria for real evaluation:
+1. Validate branch/product/variant scope and business isolation.
+2. Reconstruct sellable availability through time, not only current stock.
+3. Mark product-days with any unavailable interval as censored; preserve the distinction between observed sales and unknown lost demand.
+4. Exclude or explicitly model censored observations during training and evaluation; never replace unknown lost demand with zero.
+5. Compare observed-sales forecasts against a censoring-aware method on identical chronological holdout windows.
+6. Report censored coverage, lost-demand bounds/estimates, interval coverage, and sensitivity to assumptions.
