@@ -177,6 +177,7 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
             fromUtc.AddDays(1),
             new MerchantSalesSummary(0, 0, 0m, 0m, 0),
             Array.Empty<MerchantDailySales>(),
+            Array.Empty<MerchantProductDailySales>(),
             Array.Empty<MerchantTopProduct>(),
             Array.Empty<MerchantProductSignal>());
 
