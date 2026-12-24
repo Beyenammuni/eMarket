@@ -1164,8 +1164,10 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("ProductId");
                     b.HasIndex("ProductId", "VariantId");
                     b.ToTable("InventoryLots", null, t =>
-                        t.HasCheckConstraint("CK_InventoryLots_Quantities", "[QuantityReceived] > 0 AND [QuantityRemaining] >= 0 AND [ReservedQuantity] >= 0 AND [ReservedQuantity] <= [QuantityRemaining] AND [QuantityRemaining] <= [QuantityReceived]");
-                        t.HasCheckConstraint("CK_InventoryLots_Cost", "([UnitCost] IS NULL AND [CostCurrency] IS NULL) OR ([UnitCost] >= 0 AND [CostCurrency] IS NOT NULL AND LEN([CostCurrency]) = 3)"));
+                        {
+                            t.HasCheckConstraint("CK_InventoryLots_Quantities", "[QuantityReceived] > 0 AND [QuantityRemaining] >= 0 AND [ReservedQuantity] >= 0 AND [ReservedQuantity] <= [QuantityRemaining] AND [QuantityRemaining] <= [QuantityReceived]");
+                            t.HasCheckConstraint("CK_InventoryLots_Cost", "([UnitCost] IS NULL AND [CostCurrency] IS NULL) OR ([UnitCost] >= 0 AND [CostCurrency] IS NOT NULL AND LEN([CostCurrency]) = 3)");
+                        });
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.BranchInventory", b =>
