@@ -1,6 +1,6 @@
 # Pazora Demand and Replenishment Validation
 
-**Status date:** 2026-12-23  
+**Status date:** 2026-12-24  
 **Repository:** `Beyenammuni/eMarket`  
 **Purpose:** Separate implemented capabilities, reproducible synthetic experiments, and evidence that still requires authorized merchant data.
 
@@ -154,3 +154,23 @@ Acceptance criteria for real evaluation:
 4. Exclude or explicitly model censored observations during training and evaluation; never replace unknown lost demand with zero.
 5. Compare observed-sales forecasts against a censoring-aware method on identical chronological holdout windows.
 6. Report censored coverage, lost-demand bounds/estimates, interval coverage, and sensitivity to assumptions.
+
+
+## 9. Expiry-aware waste exposure and cost-backed markdown ceiling (2026-12-24)
+
+The current backend now includes `MerchantExpiryWasteOpportunityBuilder` and the seller endpoint `GET /api/seller/inventory/expiry-waste-opportunities`. The inventory UI in `eMarket.Web/src/Pages/inventory/InventoryPage.tsx` displays the lot-level results.
+
+- Inventory lots now persist nullable `UnitCost` and `CostCurrency`; migration: `20261224120000_AddInventoryLotCost`.
+- The builder estimates expected demand through each lot's expiry date from the latest 30-day observed product sales rate and applies FEFO ordering to estimate at-risk units.
+- It reports known cost exposure for at-risk, expired, blocked, and storage-unverified quantities when unit cost is available.
+- A markdown floor is calculated only when lot cost and current selling-price currencies match. The floor price is `unit cost / (1 - minimum gross margin)`; the returned discount is a maximum cost/margin-safe ceiling, not an optimal discount recommendation.
+- Expired lots must not be sold or discounted. Blocked and storage-unverified lots are not markdown-eligible. Missing or mismatched cost data prevents the markdown ceiling from being calculated.
+- The endpoint requires seller stock-management permission and validates that the active branch belongs to the requested business.
+
+**Research limitations:** the sales-rate projection assumes recent sales continue unchanged until expiry. It does not model demand uncertainty, promotion response, price elasticity, cannibalization, disposal/markdown costs, customer substitution, or actual lot-specific sell-through. The output is an advisory risk estimate, not proof that waste will occur or that a discount will prevent it. `IsMeasuredWasteReduction` and `IsDiscountOptimized` remain false. Controlled experiments with observed prices, markdown exposure, sales and disposal outcomes are needed to estimate incremental benefit.
+
+## 10. Current CI and real-data validation status (2026-12-24)
+
+- PR #47 was merged as `879e99df79b20df286ad673474e922b4be335ab2`; PR-head CI run `51361438568` passed.
+- The post-merge push run `51571300162` was cancelled during restore before build/tests. Several later push runs were cancelled during rapid sequential commits. The latest run observed during this audit was `51574585792` on commit `336fe695d83df122be03b40c7400dd2b88df3037`, still in progress at that moment. Re-check GitHub Actions before stating that the latest main commit passed CI.
+- No authorized merchant dataset has yet been evaluated. The five CSV templates under `docs/research/templates/` cover daily sales, availability snapshots, lots, purchase orders, and unavailable demand. Actual model accuracy, censoring-aware real demand, achieved service level, and waste reduction remain unmeasured.
