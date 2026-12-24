@@ -154,3 +154,31 @@ Acceptance criteria for real evaluation:
 4. Exclude or explicitly model censored observations during training and evaluation; never replace unknown lost demand with zero.
 5. Compare observed-sales forecasts against a censoring-aware method on identical chronological holdout windows.
 6. Report censored coverage, lost-demand bounds/estimates, interval coverage, and sensitivity to assumptions.
+
+
+## 9. Lot expiry, FEFO sell-through, and markdown ceiling
+
+Lot-level `UnitCost` and `CostCurrency` are now captured at supplier receipt from the purchase-order unit-price snapshot or optionally during manual lot receipt. Existing lots have unknown historical cost until a verified cost is supplied.
+
+The expiry-risk builder simulates demand day by day in FEFO order. This matters because leftover units from an earlier lot that expires must not be treated as available to cover demand before a later lot expires. For each in-horizon lot it estimates the remaining units at risk and their recorded acquisition-cost exposure.
+
+If cost currency matches current selling-price currency, the minimum selling price is calculated from the configured gross-margin floor:
+
+`minimumSellingPrice = unitCost / (1 - minimumGrossMarginFraction)`
+
+The maximum discount is the difference between current price and this floor as a percentage of current price. This is a margin-preserving ceiling, not an optimized markdown. The system does not estimate price elasticity, discount-induced demand lift, handling costs, salvage value, or full write-off economics. Expired, blocked, storage-unverified, cost-unknown, or currency-mismatched lots do not receive a markdown recommendation. Variant-scoped lots and base lots for products with variants are excluded until variant-level sales and price facts are available.
+
+The endpoint and inventory UI are advisory only; they do not change prices or stock. Demand rate is based on observed sales, so past stockouts can bias the estimate downward.
+
+## 10. Real merchant validation prerequisites
+
+A reproducible data specification and five header-only CSV templates are now available in `docs/research/REAL_MERCHANT_DATA_REQUIREMENTS.md` and `docs/research/templates/`.
+
+The templates cover:
+- Daily product/branch sales, including explicit zero-sales days.
+- Append-only sellable-availability snapshots.
+- Lot expiry, remaining quantity, storage status, and lot-level cost.
+- Supplier orders and receipts, including lead time and order constraints.
+- Failed or partially fulfilled demand attempts.
+
+No authorized real merchant dataset has been supplied or evaluated. Therefore the real-world backtest, actual stockout-censored demand assessment, uncertainty calibration on merchant data, measured waste reduction, and measured commercial benefit remain outstanding. The synthetic censoring evaluator is a controlled research diagnostic only; it is not evidence from a retailer.
