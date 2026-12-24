@@ -219,7 +219,7 @@ public sealed class MerchantDemandBacktestEvaluatorTests
         var result = MerchantDemandBacktestEvaluator.Evaluate(
             facts, fromUtc, fromUtc.AddDays(24), trainingDays: 7, horizonDays: 7, stepDays: 1);
 
-        result.PredictionInterval80Evaluations.Should().BeGreaterThan(0);
+        result.PredictionInterval80Evaluations.Should().Be(28);
         result.PredictionIntervalMethod.Should().Contain("prior out-of-sample");
     }
 
