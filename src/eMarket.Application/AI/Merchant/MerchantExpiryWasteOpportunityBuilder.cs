@@ -15,7 +15,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
         ArgumentNullException.ThrowIfNull(candidates);
         if (maximumExpiryHorizonDays is < 1 or > 90)
             throw new ArgumentOutOfRangeException(nameof(maximumExpiryHorizonDays));
-        if (minimumMarginPercent is < 0m or > 100m)
+        if (minimumMarginPercent is < 0m or >= 100m)
             throw new ArgumentOutOfRangeException(nameof(minimumMarginPercent));
 
         foreach (var candidate in candidates)
@@ -94,7 +94,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
                 if (costCurrencyMatches)
                 {
                     floorPrice = decimal.Round(
-                        lot.UnitCost!.Value * (1m + minimumMarginPercent / 100m),
+                        lot.UnitCost!.Value / (1m - minimumMarginPercent / 100m),
                         2,
                         MidpointRounding.AwayFromZero);
                     if (lot.CurrentUnitPrice > 0m && floorPrice.Value < lot.CurrentUnitPrice)
