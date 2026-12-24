@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Pazora.ResearchCatalog.Services;
 using Pazora.ResearchCatalog.Storage;
 
@@ -73,6 +75,43 @@ try
         Console.WriteLine("WARNING: Demand, inventory, replenishment, promotions and sales are simulated assumptions.");
         Console.WriteLine($"Dataset: {dataset.DatasetId}");
         Console.WriteLine($"Saved separately: {path}");
+        return 0;
+    }
+
+
+    if (args.Length == 4 && args[0].Equals("replay-simulation-v2", StringComparison.OrdinalIgnoreCase))
+    {
+        var dataset = await store.LoadSyntheticDemandSimulationV2Async(args[1]);
+        var options = await store.LoadSyntheticReplenishmentReplayOptionsAsync(args[2]);
+        var result = new SyntheticReplenishmentPolicyReplay().Evaluate(dataset, options);
+        var path = await store.SaveSyntheticReplenishmentReplayResultAsync(result, args[3]);
+
+        Console.WriteLine("WARNING: SYNTHETIC SCENARIO ONLY. This is not retailer performance evidence.");
+        Console.WriteLine($"Fill rate: {result.FillRatePercent?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}%");
+        Console.WriteLine($"Lost sales: {result.LostSalesUnits}; stockout days: {result.StockoutDays}");
+        Console.WriteLine($"Supplier capacity shortfall: {result.SupplierCapacityShortfallUnits}");
+        Console.WriteLine($"Holding cost: {result.HoldingCost}");
+        Console.WriteLine($"Saved replay report: {path}");
+        return 0;
+    }
+
+    if (args.Length == 4 && args[0].Equals("compare-replenishment-v2", StringComparison.OrdinalIgnoreCase))
+    {
+        var dataset = await store.LoadSyntheticDemandSimulationV2Async(args[1]);
+        var scenarioSet = await store.LoadSyntheticReplenishmentScenarioSetAsync(args[2]);
+        var result = new SyntheticReplenishmentScenarioRunner().Evaluate(dataset, scenarioSet);
+        var path = await store.SaveSyntheticReplenishmentScenarioComparisonAsync(result, args[3]);
+
+        Console.WriteLine("WARNING: SYNTHETIC SCENARIO COMPARISON ONLY. Not retailer performance evidence.");
+        foreach (var scenario in result.Scenarios)
+        {
+            var metrics = scenario.Result;
+            Console.WriteLine($"{scenario.Name}: fill rate={metrics.FillRatePercent?.ToString(CultureInfo.InvariantCulture) ?? "N/A"}%; " +
+                $"lost={metrics.LostSalesUnits}; stockout days={metrics.StockoutDays}; " +
+                $"orders={metrics.OrdersPlaced}; units={metrics.UnitsOrdered}; " +
+                $"capacity shortfall={metrics.SupplierCapacityShortfallUnits}; holding cost={metrics.HoldingCost}");
+        }
+        Console.WriteLine($"Saved scenario comparison: {path}");
         return 0;
     }
 
