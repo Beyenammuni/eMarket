@@ -91,6 +91,10 @@ public static class MerchantDemandBacktestEvaluator
                 var dailyErrors = new List<decimal>();
                 var baselineDailyErrors = new List<decimal>();
                 var seasonalDailyErrors = new List<decimal>();
+                var calibrationResiduals = new List<(DateTime Date, decimal Residual)>();
+                var intervalCoveredDays = 0;
+                var intervalEvaluationDays = 0;
+                var intervalWidthTotal = 0m;
                 decimal totalActual = 0m;
                 decimal totalForecast = 0m;
                 decimal totalBaselineForecast = 0m;
@@ -113,6 +117,15 @@ public static class MerchantDemandBacktestEvaluator
 
                     var actual = 0m;
                     var seasonalForecast = 0m;
+                    var windowResiduals = new List<(DateTime Date, decimal Residual)>();
+                    var calibration = calibrationResiduals
+                        .Where(item => item.Date < window.ForecastStartUtc)
+                        .Select(item => item.Residual)
+                        .OrderBy(value => value)
+                        .ToArray();
+                    var intervalAvailable = calibration.Length >= 7;
+                    var lowerResidual = intervalAvailable ? Quantile(calibration, 0.10m) : 0m;
+                    var upperResidual = intervalAvailable ? Quantile(calibration, 0.90m) : 0m;
 
                     for (var offset = 0; offset < horizonDays; offset++)
                     {
@@ -122,6 +135,17 @@ public static class MerchantDemandBacktestEvaluator
 
                         var dailyError = Math.Abs(averageDailyDemand - actualDailyUnits);
                         var baselineDailyError = Math.Abs(lastDayUnits - actualDailyUnits);
+                        windowResiduals.Add((evaluationDay, actualDailyUnits - averageDailyDemand));
+
+                        if (intervalAvailable)
+                        {
+                            var lowerBound = Math.Max(0m, averageDailyDemand + lowerResidual);
+                            var upperBound = Math.Max(lowerBound, averageDailyDemand + upperResidual);
+                            if (actualDailyUnits >= lowerBound && actualDailyUnits <= upperBound)
+                                intervalCoveredDays++;
+                            intervalWidthTotal += upperBound - lowerBound;
+                            intervalEvaluationDays++;
+                        }
                         dailyErrors.Add(dailyError);
                         baselineDailyErrors.Add(baselineDailyError);
                         aggregateDailyAbsoluteError += dailyError;
@@ -139,6 +163,10 @@ public static class MerchantDemandBacktestEvaluator
                             aggregateSeasonalDailyAbsoluteError += seasonalDailyError;
                         }
                     }
+
+                    // Only completed, earlier evaluation windows can calibrate a later interval.
+                    // Current-window actuals are added after the entire window to avoid look-ahead.
+                    calibrationResiduals.AddRange(windowResiduals);
 
                     var absoluteError = Math.Abs(forecast - actual);
                     var baselineAbsoluteError = Math.Abs(naiveForecast - actual);
@@ -190,7 +218,10 @@ public static class MerchantDemandBacktestEvaluator
                     seasonalBaselineAvailable ? Math.Round(seasonalErrors.Average(), 2) : null,
                     seasonalBaselineAvailable ? CalculateWape(totalSeasonalAbsoluteError, totalActual) : null,
                     seasonalBaselineAvailable ? Math.Round(seasonalDailyErrors.Average(), 2) : null,
-                    seasonalBaselineAvailable ? CalculateWape(seasonalDailyErrors.Sum(), totalActual) : null);
+                    seasonalBaselineAvailable ? CalculateWape(seasonalDailyErrors.Sum(), totalActual) : null,
+                    intervalEvaluationDays,
+                    intervalEvaluationDays == 0 ? null : Math.Round((decimal)intervalCoveredDays / intervalEvaluationDays * 100m, 2),
+                    intervalEvaluationDays == 0 ? null : Math.Round(intervalWidthTotal / intervalEvaluationDays, 2));
             })
             .OrderByDescending(item => item.ActualUnits)
             .ThenBy(item => item.ProductName, StringComparer.OrdinalIgnoreCase)
@@ -238,7 +269,35 @@ public static class MerchantDemandBacktestEvaluator
                 : null,
             seasonalBaselineAvailable
                 ? CalculateWape(aggregateSeasonalDailyAbsoluteError, actualUnits)
-                : null);
+                : null,
+            "Expanding-window empirical 10th–90th percentile of prior out-of-sample daily observed-sales residuals; at least 7 prior residuals are required. This is not a latent-demand interval and stockout censoring is not corrected.",
+            productResults.Sum(item => item.PredictionInterval80Evaluations),
+            productResults.Sum(item => item.PredictionInterval80Evaluations) == 0
+                ? null
+                : Math.Round((decimal)productResults.Sum(item => item.PredictionInterval80CoveragePercent!.Value * item.PredictionInterval80Evaluations) /
+                    productResults.Sum(item => item.PredictionInterval80Evaluations), 2),
+            productResults.Sum(item => item.PredictionInterval80Evaluations) == 0
+                ? null
+                : Math.Round(productResults.Sum(item => item.PredictionInterval80AverageWidthUnits!.Value * item.PredictionInterval80Evaluations) /
+                    productResults.Sum(item => item.PredictionInterval80Evaluations), 2));
+    }
+
+    private static decimal Quantile(IReadOnlyList<decimal> sortedValues, decimal probability)
+    {
+        if (sortedValues.Count == 0)
+            throw new ArgumentException("At least one calibration residual is required.", nameof(sortedValues));
+        if (probability is < 0m or > 1m)
+            throw new ArgumentOutOfRangeException(nameof(probability));
+
+        var position = probability * (sortedValues.Count - 1);
+        var lowerIndex = (int)Math.Floor(position);
+        var upperIndex = (int)Math.Ceiling(position);
+        if (lowerIndex == upperIndex)
+            return sortedValues[lowerIndex];
+
+        var weight = position - lowerIndex;
+        return sortedValues[lowerIndex] +
+               (sortedValues[upperIndex] - sortedValues[lowerIndex]) * weight;
     }
 
     private static decimal? CalculateWape(decimal absoluteError, decimal actual)
@@ -273,7 +332,10 @@ public sealed record MerchantProductDemandBacktestResult(
     decimal? SeasonalNaiveBaselineMae,
     decimal? SeasonalNaiveBaselineWapePercent,
     decimal? SeasonalNaiveDailyMeanAbsoluteError,
-    decimal? SeasonalNaiveDailyWapePercent);
+    decimal? SeasonalNaiveDailyWapePercent,
+    int PredictionInterval80Evaluations,
+    decimal? PredictionInterval80CoveragePercent,
+    decimal? PredictionInterval80AverageWidthUnits);
 
 public sealed record MerchantDemandBacktestReport(
     DateTime FromUtc,
@@ -302,4 +364,8 @@ public sealed record MerchantDemandBacktestReport(
     decimal? SeasonalNaiveBaselineMae,
     decimal? SeasonalNaiveBaselineWapePercent,
     decimal? SeasonalNaiveDailyMeanAbsoluteError,
-    decimal? SeasonalNaiveDailyWapePercent);
+    decimal? SeasonalNaiveDailyWapePercent,
+    string PredictionIntervalMethod,
+    int PredictionInterval80Evaluations,
+    decimal? PredictionInterval80CoveragePercent,
+    decimal? PredictionInterval80AverageWidthUnits);
