@@ -1,5 +1,16 @@
 # Pazora Retail Decision Engine — Repository Audit
 
+> **Current verified snapshot — 2026-12-24 (supersedes earlier progress statements below).** The historical sections in this document record what was true when each phase was implemented; some statements such as “not integrated yet” are intentionally historical and are superseded by this snapshot. The current committed backend snapshot inspected is `336fe695d83df122be03b40c7400dd2b88df3037`; the current frontend snapshot inspected is `50e0b9b7c1ba95178e8bb3879758b89a86d70ca6`. GitHub inspection does not expose the developer's local working tree or prove local changes are committed.
+>
+> **Current status:** PR #47 is merged (merge commit `879e99df79b20df286ad673474e922b4be335ab2`). Its PR-head CI run `51361438568` passed. The post-merge push run `51571300162` was cancelled during restore, before build/tests ran. Subsequent rapid pushes also caused several CI runs to be cancelled; the latest run at this snapshot, `51574585792`, was still in progress. Do not describe post-merge/main CI as passed until a completed successful run is confirmed.
+>
+> **Already implemented on the inspected commits:** merchant sales data-quality diagnostics are called by `MerchantAiAssistant` and returned in insights; the React merchant AI page displays diagnostic severity, codes, affected counts, and missing-day caveats. Backtesting includes daily MAE/WAPE, last-day and seasonal-naive baselines, and an expanding-window empirical observed-sales 80% residual interval; the React panel displays these. A research-only synthetic stockout-censoring evaluator exists. Production stockout censoring remains unavailable because historical sellable-availability snapshots and persisted unavailable-demand attempts are not present.
+>
+> **Expiry/waste support now present:** lot-level unit cost and currency are persisted; `MerchantExpiryWasteOpportunityBuilder` estimates lot-level at-risk units using recent observed sales and FEFO ordering, reports cost exposure, and calculates a cost-backed maximum discount ceiling only when cost and selling currencies match. The price floor is based on a configured gross-margin floor. Expired, blocked, or storage-unverified lots are not eligible for markdown. The endpoint `GET /api/seller/inventory/expiry-waste-opportunities` and the existing inventory UI in `eMarket.Web/src/Pages/inventory/InventoryPage.tsx` expose these opportunities. This is a heuristic risk estimate and margin-preserving ceiling, **not** price-elasticity modelling, optimal discount selection, or measured waste reduction.
+>
+> **Real-data boundary:** no authorized merchant sales/inventory dataset has been evaluated in this audit. The CSV templates under `docs/research/templates/` now cover daily sales, availability snapshots, lots, purchase orders, and unavailable demand. Actual forecast accuracy, stockout-censored demand, achieved service levels, and waste/cost benefit remain unmeasured until a real, authorized dataset is ingested and evaluated.
+
+
 **Audit date:** 2026-12-22  
 **Repository:** [Beyenammuni/eMarket](https://github.com/Beyenammuni/eMarket)  
 **Branch inspected:** `main`  
@@ -364,3 +375,54 @@ Remaining gaps before calling this inventory optimization:
 - The synthetic censoring evaluator does not make production stockout evaluation available. The production schema still has no historical branch/product availability snapshots or persisted failed-demand attempts. Consequently `StockoutCensoringEvaluated` remains false for merchant backtests.
 - Validation state: frontend CI run 51572274770 passed for the backtest and interval UI. Backend CI for the newest stockout-censoring implementation was queued at the time of this audit update; check the latest run before treating the backend change as verified.
 - No authorized merchant sales/inventory dataset was supplied or evaluated. Real-world stockout-censored demand, forecast uncertainty calibration, achieved service levels, and waste/cost benefit remain outstanding.
+
+
+## 25. Current implementation and research-completion snapshot (2026-12-24)
+
+This section consolidates the current implementation after the historical phase log above.
+
+### 25.1 Data quality and merchant UI
+
+- `MerchantSalesDataQualityAnalyzer.Analyze` is called by `MerchantAiAssistant.LoadFactsAsync` using the selected reporting period's sales summary, daily sales, top products, and product signals.
+- Error-severity diagnostics prevent the assistant from generating an LLM explanation; the response still carries the quality report for the UI. The chat path also avoids an LLM call when the report is invalid.
+- `eMarket.Web/src/api/merchant-ai.api.ts` defines the diagnostics contract. `src/Pages/businesses/MerchantAiPage.tsx` renders severity, code, message, affected record count, calendar coverage, and the missing-sales-row caveat.
+- The analyzer currently validates the available sales/product-signal facts. It does not establish inventory freshness, physical-versus-recorded stock reconciliation, complete source ingestion, or historical stockout availability. Missing sales rows are informational because the current source cannot distinguish zero sales from absent data.
+
+### 25.2 Forecast evaluation and uncertainty
+
+- `MerchantDemandBacktestEvaluator` uses rolling chronological train/evaluation windows and reports window-total plus daily MAE/WAPE for moving average and last-day naive; it also reports seasonal-naive metrics on identical product-days.
+- The evaluator adds an expanding-window empirical central 80% residual interval for **observed sales**. It requires at least seven earlier residuals and adds current-window residuals only after that window is evaluated. This is an empirical diagnostic, not a probabilistic guarantee and not an interval for latent demand.
+- `eMarket.Web/src/Pages/businesses/MerchantDemandBacktestPanel.tsx` displays daily baselines, product-level metrics, interval coverage, and width.
+- `SyntheticStockoutCensoringEvaluator` in `tools/Pazora.ResearchCatalog` quantifies censoring only where V2 simulated latent demand is known. Its oracle comparator is non-deployable and must remain labelled synthetic.
+- Production backtests still set `StockoutCensoringEvaluated = false`. Real evaluation requires historical branch/product/variant sellable-availability transitions and, where available, requested-but-unfulfilled demand.
+
+### 25.3 Replenishment and inventory
+
+- Production seller planning is exposed by `GET /api/seller/ai/replenishment` and uses branch-scoped observed demand, eligible lot stock, outstanding accepted/partially received inbound purchase orders, verified supplier offers, lead time, target service-level z-score, MOQ/order multiple, and supplier capacity.
+- The planner is advisory only. A configured target service level is not evidence of achieved service level; the normal approximation has not been calibrated against actual merchant history and can be weak for intermittent demand.
+- PR #47 adds a separate synthetic periodic-review policy replay for no-replenishment, fixed-order-quantity, and order-up-to policies. It is a research simulator, not the production planner and not evidence of commercial benefit.
+
+### 25.4 Expiry, cost exposure, and markdown ceiling
+
+- `InventoryLot` persists lot-level unit cost and currency. The corresponding migration is `20261224120000_AddInventoryLotCost`.
+- `MerchantExpiryWasteOpportunityBuilder` estimates sell-through to expiry using the recent 30-day sales rate and FEFO ordering, then reports at-risk units and known cost exposure.
+- When lot cost and current selling-price currency match, it calculates a minimum selling price consistent with the configured gross-margin floor and a maximum safe discount ceiling. Missing or mismatched costs prevent a markdown calculation. Expired, blocked, and storage-unverified lots are not markdown-eligible.
+- `GET /api/seller/inventory/expiry-waste-opportunities` is branch- and business-authorized. The inventory UI calls it and shows lot risk, cost exposure, and the maximum safe discount. The existing general surplus endpoint/page remains a separate non-expiry-aware heuristic.
+- This does not optimize a discount, estimate price elasticity or incremental sell-through, prove actual waste, or measure waste reduction. Those claims require controlled price/quantity observations and a holdout or pilot design.
+
+### 25.5 Real-data readiness and blockers
+
+Templates are available under `docs/research/templates/`:
+- `merchant-daily-sales.csv`
+- `merchant-availability-snapshots.csv`
+- `merchant-lots.csv`
+- `merchant-purchase-orders.csv`
+- `merchant-unavailable-demand.csv`
+
+A real-data run must preserve business/branch/product/variant scope, UTC timestamps, currency, source provenance, and authorization. It must validate duplicates, missing periods, returns/cancellations, inventory snapshots, receipts, and unavailable quantities before metrics are calculated. Customer-identifying fields must be excluded or pseudonymized.
+
+**Not complete:** real merchant backtest, real stockout-censoring evaluation, calibrated forecast intervals, achieved service-level validation, optimized markdown policy, and measured waste/cost improvement. These cannot be completed from the public catalog or synthetic datasets. They require an authorized merchant dataset or a participating store pilot.
+
+### 25.6 CI status boundary
+
+PR-head CI for #47 passed (`51361438568`). Its post-merge push run (`51571300162`) was cancelled during restore before build/test steps. The main push run for snapshot `d66592d44b3cc6e2fff00dcf66cd133116a29666` (`51574459945`) was also cancelled. A later main run `51574585792` on commit `336fe695d83df122be03b40c7400dd2b88df3037` was in progress when this snapshot was prepared. Check the workflow result before claiming the latest main tree passed CI.
