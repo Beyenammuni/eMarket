@@ -364,3 +364,36 @@ Remaining gaps before calling this inventory optimization:
 - The synthetic censoring evaluator does not make production stockout evaluation available. The production schema still has no historical branch/product availability snapshots or persisted failed-demand attempts. Consequently `StockoutCensoringEvaluated` remains false for merchant backtests.
 - Validation state: frontend CI run 51572274770 passed for the backtest and interval UI. Backend CI for the newest stockout-censoring implementation was queued at the time of this audit update; check the latest run before treating the backend change as verified.
 - No authorized merchant sales/inventory dataset was supplied or evaluated. Real-world stockout-censored demand, forecast uncertainty calibration, achieved service levels, and waste/cost benefit remain outstanding.
+
+
+## 25. Product-level data quality, lot cost, and expiry-risk decisions (2026-12-24)
+
+### Product-level data quality gating
+- `MerchantSalesDataQualityAnalyzer` now validates product-level daily sales in addition to aggregate daily facts: duplicate product/date rows, empty product IDs, missing product names, negative units, dates outside the requested period, and reconciliation with total sales-summary units.
+- `MerchantAiAssistant.LoadFactsAsync` evaluates quality before building demand forecasts or operational insights. When Error-severity diagnostics exist, it does not run those calculations and the assistant/chat paths do not invoke the LLM for the invalid facts.
+- Tests cover the new product-level validation and invalid-period behavior.
+
+### Lot-level acquisition cost
+- `InventoryLot` now stores nullable `UnitCost` and `CostCurrency`.
+- Supplier purchase-order receipt writes the order's unit-price snapshot and currency onto the received lot. Manual lot receipt accepts optional cost metadata.
+- Existing lots remain null-cost after migration; the system does not invent historical lot cost.
+- Migration: `20261224120000_AddInventoryLotCost.cs`. It adds nullable columns and a check constraint; it does not update a live database by itself.
+
+### Expiry and markdown ceiling
+- `MerchantExpiryWasteOpportunityBuilder` simulates daily FEFO depletion across eligible lots. It uses the product's last-30-day observed sales rate and allows an earlier lot to expire before later lots consume subsequent days' demand.
+- It estimates remaining at-risk units and cost exposure for each expiring lot.
+- When lot cost and selling-price currency match, it calculates the minimum selling price for a configured gross-margin floor using `unitCost / (1 - minimumGrossMargin)`, then reports the maximum discount that stays above that floor.
+- Expired and storage-unverified/blocked lots never receive markdown recommendations. Missing cost or currency mismatch also blocks the markdown ceiling.
+- Endpoint: `GET /api/seller/inventory/expiry-waste-opportunities`.
+- `InventoryPage.tsx` captures/displays lot cost and shows expiry-risk opportunities. It explains that observed-sales rates can be biased downward by stockouts and that no price or stock is changed automatically.
+- Variant lots and base lots belonging to products with variants are excluded because current demand and price facts are not separated at variant level. The response reports the excluded lot count.
+
+### Scientific and commercial limits
+- This is a deterministic FEFO sell-through estimate based on a 30-day observed-sales rate, not a probabilistic demand forecast.
+- The markdown value is a gross-margin-preserving ceiling, not an optimized discount. Price elasticity, markdown-induced demand lift, handling cost, salvage value, and write-off economics are not yet modeled. The endpoint explicitly reports `IsDiscountOptimized = false` and `IsMeasuredWasteReduction = false`.
+- The production backtest still reports `StockoutCensoringEvaluated = false`; no historical branch/product availability timeline or unavailable-demand event history exists in the current production schema.
+- `docs/research/REAL_MERCHANT_DATA_REQUIREMENTS.md` and five header-only CSV templates were added. No real merchant dataset was provided or evaluated.
+
+### Validation state
+- Latest mainline backend run: `51575922583`. Build, unit/integration tests (including SQL Server migration and lot lifecycle integration), and informational vulnerability audit passed. The production-container build step remained in progress at the time of this update; do not mark the whole workflow green until that step completes.
+- Latest frontend CI run `51575949125` passed.
