@@ -1,6 +1,6 @@
 # Pazora Demand and Replenishment Validation
 
-**Status date:** 2026-12-23  
+**Status date:** 2026-12-24  
 **Repository:** `Beyenammuni/eMarket`  
 **Purpose:** Separate implemented capabilities, reproducible synthetic experiments, and evidence that still requires authorized merchant data.
 
@@ -154,3 +154,52 @@ Acceptance criteria for real evaluation:
 4. Exclude or explicitly model censored observations during training and evaluation; never replace unknown lost demand with zero.
 5. Compare observed-sales forecasts against a censoring-aware method on identical chronological holdout windows.
 6. Report censored coverage, lost-demand bounds/estimates, interval coverage, and sensitivity to assumptions.
+
+
+## 9. Expiry-aware waste exposure and cost-backed markdown ceiling (2026-12-24)
+
+The current backend now includes `MerchantExpiryWasteOpportunityBuilder` and the seller endpoint `GET /api/seller/inventory/expiry-waste-opportunities`. The inventory UI in `eMarket.Web/src/Pages/inventory/InventoryPage.tsx` displays the lot-level results.
+
+- Inventory lots now persist nullable `UnitCost` and `CostCurrency`; migration: `20261224120000_AddInventoryLotCost`.
+- The builder estimates expected demand through each lot's expiry date from the latest 30-day observed product sales rate and applies FEFO ordering to estimate at-risk units.
+- It reports known cost exposure for at-risk, expired, blocked, and storage-unverified quantities when unit cost is available.
+- A markdown floor is calculated only when lot cost and current selling-price currencies match. The floor price is `unit cost / (1 - minimum gross margin)`; the returned discount is a maximum cost/margin-safe ceiling, not an optimal discount recommendation.
+- Expired lots must not be sold or discounted. Blocked and storage-unverified lots are not markdown-eligible. Missing or mismatched cost data prevents the markdown ceiling from being calculated.
+- The endpoint requires seller stock-management permission and validates that the active branch belongs to the requested business.
+
+**Research limitations:** the sales-rate projection assumes recent sales continue unchanged until expiry. It does not model demand uncertainty, promotion response, price elasticity, cannibalization, disposal/markdown costs, customer substitution, or actual lot-specific sell-through. The output is an advisory risk estimate, not proof that waste will occur or that a discount will prevent it. `IsMeasuredWasteReduction` and `IsDiscountOptimized` remain false. Controlled experiments with observed prices, markdown exposure, sales and disposal outcomes are needed to estimate incremental benefit.
+
+## 10. Current CI and real-data validation status (2026-12-24)
+
+- PR #47 was merged as `879e99df79b20df286ad673474e922b4be335ab2`; PR-head CI run `51361438568` passed.
+- The post-merge push run `51571300162` was cancelled during restore before build/tests. Several later push runs were cancelled during rapid sequential commits. The latest run observed during this audit was `51574585792` on commit `336fe695d83df122be03b40c7400dd2b88df3037`, still in progress at that moment. Re-check GitHub Actions before stating that the latest main commit passed CI.
+- No authorized merchant dataset has yet been evaluated. The five CSV templates under `docs/research/templates/` cover daily sales, availability snapshots, lots, purchase orders, and unavailable demand. Actual model accuracy, censoring-aware real demand, achieved service level, and waste reduction remain unmeasured.
+
+
+### Follow-up correction — FEFO simulation and latest CI (2026-12-24)
+
+The expiry builder was further corrected to simulate daily demand depletion through successive expiry dates. A lot that expires earlier is no longer counted as available demand cover after its expiry date. The regression test `Build_does_not_count_expired_early_lot_units_as_demand_cover_for_later_lots` verifies this boundary. This remains a deterministic sales-rate simulation, not a calibrated expiry-demand forecast.
+
+The latest backend main run `51575922583` completed successfully after a previous test-fixture failure was corrected on main. The frontend run `51574614596` for the latest UI commit completed successfully. Do not infer backend CI success from the frontend run or PR #47's earlier successful CI.
+
+
+### Follow-up correction — product-level quality gating (2026-12-24)
+
+The latest backend commits added product-level daily-sales diagnostics to `MerchantSalesDataQualityAnalyzer`: duplicate product/day rows, invalid product identity or negative units, dates outside the requested period, and reconciliation of product-level units to the sales summary. `MerchantAiAssistant.LoadFactsAsync` now passes these facts into the analyzer and calculates neither forecasts nor operational insights when Error-severity diagnostics exist; it also avoids the LLM explanation through the existing invalid-report guard. Unit tests were added in `MerchantSalesDataQualityAnalyzerTests`. This still cannot identify missing zero-sales product-days or inventory-censored demand without source availability history.
+
+
+### Follow-up correction — variant-level expiry scope (2026-12-24)
+
+The expiry-waste endpoint now excludes lots with a `VariantId`. Current demand signals and product prices are product-level, not variant-level; applying a product-wide sales rate or price to a specific variant could misstate sell-through and markdown safety. The endpoint reports the count of excluded variant lots. Variant-aware recommendations must wait until variant-level sales history and variant-level selling prices are available and validated.
+
+The latest backend main commit `fecc20f5acba6ea4770bbcfb708b586fff6d47ee` passed CI run `51575922583`, including build, tests, vulnerability audit, and production container build. The frontend merge commit `da8f2d3ae37b30cb85c854442c0ce0e5a9b5b318` passed frontend CI run `51576208114`.
+
+
+### Follow-up correction — forecast missing-day assumption (2026-12-24)
+
+The production sales query emits observed sales rows; the current forecast and backtest zero-fill absent product/day rows. The data-quality analyzer reports missing aggregate calendar-day rows as informational because it cannot distinguish true zero sales from missing source data. Therefore the zero-fill assumption is a known limitation, not evidence of confirmed zero demand. For a research-grade merchant evaluation, use the daily-sales export template with explicit zero-sales product-days and document the source's completeness guarantees; otherwise mark those product-days unknown and do not interpret the forecast metrics as fully validated.
+
+
+### Final CI verification — 2026-12-24
+
+Backend commit `fecc20f5acba6ea4770bbcfb708b586fff6d47ee` passed GitHub Actions run `51575922583`: build, unit/integration tests (including SQL Server migration and lot lifecycle integration), vulnerability audit, and production container build succeeded. Frontend merge commit `da8f2d3ae37b30cb85c854442c0ce0e5a9b5b318` passed run `51576208114` including type-check and production build.
