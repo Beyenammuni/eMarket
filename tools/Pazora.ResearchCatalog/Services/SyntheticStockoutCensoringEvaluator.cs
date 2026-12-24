@@ -28,9 +28,9 @@ public sealed class SyntheticStockoutCensoringEvaluator
                 stepDays))
             .ToArray();
 
-        var latentDemand = productResults.Sum(result => result.LatentDemandUnits);
-        var realizedSales = productResults.Sum(result => result.RealizedSalesUnits);
-        var lostSales = productResults.Sum(result => result.LostSalesUnits);
+        var latentDemand = productResults.Sum(result => result.PublicResult.LatentDemandUnits);
+        var realizedSales = productResults.Sum(result => result.PublicResult.RealizedSalesUnits);
+        var lostSales = productResults.Sum(result => result.PublicResult.LostSalesUnits);
         var productDays = productResults.Sum(result => result.Days);
         var censoredProductDays = productResults.Sum(result => result.CensoredProductDays);
         var evaluationDays = productResults.Sum(result => result.EvaluationDays);
