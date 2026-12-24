@@ -17,9 +17,15 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
             new MerchantDailySales(fromUtc, 1, 2, 20m),
             new MerchantDailySales(fromUtc.AddDays(2), 1, 3, 30m)
         };
+        var productId = Guid.NewGuid();
+        var productDailySales = new[]
+        {
+            new MerchantProductDailySales(productId, "Milk", fromUtc, 2),
+            new MerchantProductDailySales(productId, "Milk", fromUtc.AddDays(2), 3)
+        };
         var topProducts = new[]
         {
-            new MerchantTopProduct(Guid.NewGuid(), "Milk", 5, 50m)
+            new MerchantTopProduct(productId, "Milk", 5, 50m)
         };
         var signals = new[]
         {
@@ -27,7 +33,7 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
         };
 
         var report = MerchantSalesDataQualityAnalyzer.Analyze(
-            fromUtc, toUtc, summary, dailySales, topProducts, signals);
+            fromUtc, toUtc, summary, dailySales, productDailySales, topProducts, signals);
 
         report.IsValid.Should().BeTrue();
         report.CalendarDays.Should().Be(3);
@@ -47,6 +53,7 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
             fromUtc.AddDays(2),
             new MerchantSalesSummary(1, 5, 50m, 0m, 1),
             new[] { new MerchantDailySales(fromUtc, 1, 4, 50m) },
+            Array.Empty<MerchantProductDailySales>(),
             Array.Empty<MerchantTopProduct>(),
             Array.Empty<MerchantProductSignal>());
 
@@ -69,6 +76,7 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
                 new MerchantDailySales(fromUtc, 0, 0, 0m),
                 new MerchantDailySales(fromUtc, 0, -1, 0m)
             },
+            Array.Empty<MerchantProductDailySales>(),
             Array.Empty<MerchantTopProduct>(),
             Array.Empty<MerchantProductSignal>());
 
@@ -86,6 +94,7 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
             fromUtc.AddDays(2),
             new MerchantSalesSummary(1, 1, 10m, 0m, 1),
             new[] { new MerchantDailySales(fromUtc.AddDays(2), 1, 1, 10m) },
+            Array.Empty<MerchantProductDailySales>(),
             Array.Empty<MerchantTopProduct>(),
             Array.Empty<MerchantProductSignal>());
 
@@ -104,6 +113,7 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
             fromUtc.AddDays(1),
             new MerchantSalesSummary(0, 0, 0m, 0m, 0),
             Array.Empty<MerchantDailySales>(),
+            Array.Empty<MerchantProductDailySales>(),
             Array.Empty<MerchantTopProduct>(),
             new[]
             {
@@ -116,6 +126,33 @@ public sealed class MerchantSalesDataQualityAnalyzerTests
         report.Diagnostics.Should().Contain(x => x.Code == "INVALID_PRODUCT_SIGNAL_IDENTITY");
         report.Diagnostics.Should().Contain(x => x.Code == "NEGATIVE_PRODUCT_SIGNAL_VALUE");
         report.Diagnostics.Should().Contain(x => x.Code == "DUPLICATE_PRODUCT_SIGNAL_ID");
+    }
+
+
+    [Fact]
+    public void Analyze_Should_Flag_Duplicate_Invalid_And_Unreconciled_ProductDailySales()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var report = MerchantSalesDataQualityAnalyzer.Analyze(
+            fromUtc,
+            fromUtc.AddDays(2),
+            new MerchantSalesSummary(0, 3, 0m, 0m, 0),
+            Array.Empty<MerchantDailySales>(),
+            new[]
+            {
+                new MerchantProductDailySales(productId, "Milk", fromUtc, 2),
+                new MerchantProductDailySales(productId, "Milk", fromUtc, 2),
+                new MerchantProductDailySales(Guid.Empty, " ", fromUtc.AddDays(3), -1)
+            },
+            Array.Empty<MerchantTopProduct>(),
+            Array.Empty<MerchantProductSignal>());
+
+        report.IsValid.Should().BeFalse();
+        report.Diagnostics.Should().Contain(x => x.Code == "DUPLICATE_PRODUCT_DAILY_SALES_DATE");
+        report.Diagnostics.Should().Contain(x => x.Code == "INVALID_PRODUCT_DAILY_SALES_FACT");
+        report.Diagnostics.Should().Contain(x => x.Code == "PRODUCT_DAILY_SALES_OUTSIDE_REPORTING_PERIOD");
+        report.Diagnostics.Should().Contain(x => x.Code == "PRODUCT_DAILY_SALES_SUMMARY_MISMATCH");
     }
 
     [Fact]
