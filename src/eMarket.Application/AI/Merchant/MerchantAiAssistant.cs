@@ -26,6 +26,15 @@ public sealed class MerchantAiAssistant(
         }
 
         var facts = await LoadFactsAsync(businessId, branchId, fromUtc, toUtc, cancellationToken);
+        if (!facts.DataQuality.IsValid)
+        {
+            return new MerchantAiInsights(
+                facts.Summary, facts.TopProducts, facts.Forecast, facts.ProductDemandForecasts,
+                facts.OperationalInsights, facts.DataQuality,
+                "Veri kalitesi hataları nedeniyle yapay zekâ açıklaması üretilmedi. Önce kaynak satış verilerini düzeltin.",
+                "not-run", "not-run");
+        }
+
         var aiResult = await aiProvider.GenerateAsync(
             new AiCompletionRequest(
                 """
@@ -47,6 +56,7 @@ public sealed class MerchantAiAssistant(
             facts.Forecast,
             facts.ProductDemandForecasts,
             facts.OperationalInsights,
+            facts.DataQuality,
             aiResult.Content,
             aiResult.Provider,
             aiResult.Model);
@@ -68,6 +78,13 @@ public sealed class MerchantAiAssistant(
             throw new ArgumentException("A valid UTC reporting period is required.");
 
         var facts = await LoadFactsAsync(businessId, branchId, fromUtc, toUtc, cancellationToken);
+        if (!facts.DataQuality.IsValid)
+        {
+            return new MerchantAiChatResponse(
+                "Veri kalitesi hataları nedeniyle bu analiz güvenilir biçimde yanıtlanamıyor. Lütfen satış verilerini kontrol edin.",
+                "not-run", "not-run", fromUtc, toUtc);
+        }
+
         var prompt = JsonSerializer.Serialize(new
         {
             Question = question.Trim(),
@@ -121,6 +138,8 @@ public sealed class MerchantAiAssistant(
             businessId, branchId, toUtc, cancellationToken);
 
         MerchantSalesFactsValidator.Validate(summary, dailySales, topProducts);
+        var dataQuality = MerchantSalesDataQualityAnalyzer.Analyze(
+            fromUtc, toUtc, summary, dailySales, topProducts, signals);
 
         var operational = MerchantOperationalInsightsBuilder.Build(signals, branchId);
 
@@ -130,7 +149,8 @@ public sealed class MerchantAiAssistant(
             topProducts,
             forecast,
             productDemandForecasts,
-            operational);
+            operational,
+            dataQuality);
     }
 }
 
@@ -140,7 +160,8 @@ internal sealed record MerchantAiFacts(
     IReadOnlyList<MerchantTopProduct> TopProducts,
     MerchantDemandForecast Forecast,
     IReadOnlyList<MerchantProductDemandForecast> ProductDemandForecasts,
-    MerchantOperationalInsights OperationalInsights);
+    MerchantOperationalInsights OperationalInsights,
+    MerchantSalesDataQualityReport DataQuality);
 
 internal sealed record MerchantReportingPeriod(DateTime FromUtc, DateTime ToUtc);
 
@@ -299,6 +320,7 @@ public sealed record MerchantAiInsights(
     MerchantDemandForecast DemandForecast,
     IReadOnlyList<MerchantProductDemandForecast> ProductDemandForecasts,
     MerchantOperationalInsights OperationalInsights,
+    MerchantSalesDataQualityReport DataQuality,
     string Explanation,
     string Provider,
     string Model);
