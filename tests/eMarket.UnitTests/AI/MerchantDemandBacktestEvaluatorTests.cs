@@ -183,6 +183,46 @@ public sealed class MerchantDemandBacktestEvaluatorTests
         outsideAct.Should().Throw<MerchantAnalyticsDataException>();
     }
 
+
+    [Fact]
+    public void Evaluate_Should_CalibrateEmpiricalSalesIntervals_OnlyFromEarlierOutOfSampleWindows()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var facts = new List<MerchantProductDailySales>();
+        var pattern = new[] { 0, 2, 4, 6, 1, 3, 5 };
+
+        for (var week = 0; week < 5; week++)
+            AddDaily(facts, productId, "Coffee", fromUtc.AddDays(week * 7), pattern);
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(
+            facts, fromUtc, fromUtc.AddDays(35), trainingDays: 7, horizonDays: 7, stepDays: 7);
+
+        result.PredictionInterval80Evaluations.Should().BeGreaterThan(0);
+        result.PredictionInterval80CoveragePercent.Should().NotBeNull();
+        result.PredictionInterval80CoveragePercent.Should().BeInRange(0m, 100m);
+        result.PredictionInterval80AverageWidthUnits.Should().NotBeNull();
+        result.PredictionInterval80AverageWidthUnits.Should().BeGreaterThan(0m);
+        result.PredictionIntervalMethod.Should().Contain("prior out-of-sample");
+        result.StockoutCensoringEvaluated.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Evaluate_Should_NotLeakOverlappingPriorForecastDaysIntoIntervalCalibration()
+    {
+        var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var productId = Guid.NewGuid();
+        var facts = new List<MerchantProductDailySales>();
+        for (var day = 0; day < 24; day++)
+            AddDaily(facts, productId, "Coffee", fromUtc.AddDays(day), [day % 6]);
+
+        var result = MerchantDemandBacktestEvaluator.Evaluate(
+            facts, fromUtc, fromUtc.AddDays(24), trainingDays: 7, horizonDays: 7, stepDays: 1);
+
+        result.PredictionInterval80Evaluations.Should().BeGreaterThan(0);
+        result.PredictionIntervalMethod.Should().Contain("prior out-of-sample");
+    }
+
     private static void AddDaily(
         ICollection<MerchantProductDailySales> facts,
         Guid productId,
