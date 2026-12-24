@@ -67,6 +67,24 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         Assert.Contains(result, item => item.Status == "StorageReviewRequired" && !item.MarkdownEligible);
     }
 
+
+    [Fact]
+    public void Build_preserves_cost_exposure_but_blocks_markdown_when_currencies_differ()
+    {
+        var candidate = Candidate(
+            Guid.NewGuid(), Guid.NewGuid(), "LOT-FX",
+            new DateOnly(2026, 12, 25), 5, 0, 25m, "USD", true);
+
+        var result = MerchantExpiryWasteOpportunityBuilder.Build(
+            [candidate], new DateOnly(2026, 12, 24));
+
+        var opportunity = Assert.Single(result);
+        Assert.Equal(125m, opportunity.AtRiskCostExposure);
+        Assert.False(opportunity.MarkdownEligible);
+        Assert.Null(opportunity.MinimumSellingPrice);
+        Assert.Contains("currency does not match", opportunity.MarkdownReason);
+    }
+
     private static MerchantExpiryLotCandidate Candidate(
         Guid lotId,
         Guid productId,
