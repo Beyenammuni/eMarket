@@ -99,11 +99,22 @@ Record the exact business/branch scope, UTC range, evaluation-window count, prod
 ## 5. Remaining work and acceptance criteria
 
 1. **Run on actual sales:** obtain authorized transaction history with product ID, order-created date, and quantity. Verify date coverage, duplicates, returns/cancellations, and ingestion completeness. The public catalog cannot supply this.
-2. **Strengthen baselines:** add a seasonal-naive comparator (same weekday from the prior week) alongside the current last-day naive baseline. Compare every model on identical rolling windows.
+2. **Baselines implemented:** the seasonal-naive comparator (same weekday from the final complete training week) and daily MAE/WAPE for moving-average, last-day naive, and seasonal-naive forecasts are implemented in `MerchantDemandBacktestEvaluator`. PR #45 was merged and its CI run 51346114303 passed. Compare all models on identical rolling product-day windows. This is implementation verification, not proof that any model is more accurate on merchant data.
 3. **Interpret stockouts:** acquire historical on-hand/availability and inbound receipt history. Sales-only data are censored when stock is unavailable; zero sales must not automatically be interpreted as zero latent demand.
 4. **Validate replenishment:** evaluate stockout rate, fill rate/service level, excess inventory, and capacity shortfall on a chronological holdout or replay using actual historical inventory and receipts. A requested service-level percentage is not evidence that the achieved service level met that target.
 5. **Publish the experiment report:** document dataset provenance, data cleaning, train/test windows, baseline definitions, metrics, scenario assumptions, confidence/uncertainty, and limitations. Separate observed, derived, and simulated values in every table.
 
 ## 6. Current conclusion
 
-The software now contains a product-level moving-average forecast, a chronological backtest evaluator and seller API, and an advisory lead-time replenishment calculator. Synthetic sensitivity examples can verify expected calculator behavior. **Actual merchant forecast accuracy, actual service-level performance, and real-world replenishment benefit remain unmeasured until authorized historical sales and inventory data are evaluated.**
+The software now contains a product-level moving-average forecast, chronological backtesting with daily and window-total moving-average/last-day/seasonal-naive metrics, a seller backtest API, and an advisory lead-time replenishment calculator. The separate `Pazora.ResearchCatalog` tool also contains a synthetic periodic-review policy replay and scenario comparison for no-replenishment, fixed-quantity, and order-up-to policies (PR #47, merged 2026-12-24; PR-head CI passed). These synthetic replays verify deterministic policy behavior and sensitivity only. **Actual merchant forecast accuracy, achieved service level, historical replenishment performance, and real-world waste/cost benefit remain unmeasured until authorized historical sales, inventory, and receipt data are evaluated.**
+
+
+## 7. Synthetic replenishment policy replay (implemented; not merchant evidence)
+
+PR #47 was merged into `main` on 2026-12-24 (merge commit `879e99df79b20df286ad673474e922b4be335ab2`). The research-only `Pazora.ResearchCatalog` tool can replay a fixed-forecast periodic-review policy against explicitly synthetic V2 latent demand and compare no-replenishment, fixed-order-quantity, and order-up-to scenarios on the same dataset.
+
+The replay reports fill rate, lost sales, stockout days, average/ending inventory, orders, units ordered, supplier-capacity shortfall, holding cost, and outstanding pipeline. It rejects non-synthetic inputs and missing product-days. The policy does not read future latent demand to make order decisions.
+
+PR-head CI run 51361438568 passed build, tests (including SQL Server migration and lot-lifecycle integration), informational vulnerability audit, and production container build. The post-merge CI run was still queued at the time of this document update.
+
+Important limitations: the replay is not connected to actual merchant transactions and is not the production planner. It does not yet model MOQ/order multiples, fixed ordering costs, stochastic delivery delays, perishable inventory/expiry, returns, substitutions, or multi-echelon supply. No commercial or scientific superiority claim can be made from these synthetic scenarios.
