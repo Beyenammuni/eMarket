@@ -180,4 +180,9 @@ The current backend now includes `MerchantExpiryWasteOpportunityBuilder` and the
 
 The expiry builder was further corrected to simulate daily demand depletion through successive expiry dates. A lot that expires earlier is no longer counted as available demand cover after its expiry date. The regression test `Build_does_not_count_expired_early_lot_units_as_demand_cover_for_later_lots` verifies this boundary. This remains a deterministic sales-rate simulation, not a calibrated expiry-demand forecast.
 
-The backend main run `51574786975` for commit `5b1f9e7f2f12bd02cd647b825972fcc34af582b2` had its first attempt cancelled during container initialization before checkout/build/tests. Its rerun is now in progress at restore. The frontend run `51574614596` for the latest UI commit completed successfully. Do not infer backend CI success from the frontend run or PR #47's earlier successful CI.
+The backend main run `51575084775` for commit `0902200f37fca2010bee24bc57c000f7a9862e9a` was queued when this update was prepared. Earlier rapid-push runs were cancelled before completing tests. The frontend run `51574614596` for the latest UI commit completed successfully. Do not infer backend CI success from the frontend run or PR #47's earlier successful CI.
+
+
+### Follow-up correction — product-level quality gating (2026-12-24)
+
+The latest backend commits added product-level daily-sales diagnostics to `MerchantSalesDataQualityAnalyzer`: duplicate product/day rows, invalid product identity or negative units, dates outside the requested period, and reconciliation of product-level units to the sales summary. `MerchantAiAssistant.LoadFactsAsync` now passes these facts into the analyzer and calculates neither forecasts nor operational insights when Error-severity diagnostics exist; it also avoids the LLM explanation through the existing invalid-report guard. Unit tests were added in `MerchantSalesDataQualityAnalyzerTests`. This still cannot identify missing zero-sales product-days or inventory-censored demand without source availability history.
