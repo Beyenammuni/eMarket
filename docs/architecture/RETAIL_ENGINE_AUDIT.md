@@ -405,7 +405,7 @@ This section consolidates the current implementation after the historical phase 
 ### 25.4 Expiry, cost exposure, and markdown ceiling
 
 - `InventoryLot` persists lot-level unit cost and currency. The corresponding migration is `20261224120000_AddInventoryLotCost`.
-- `MerchantExpiryWasteOpportunityBuilder` estimates sell-through to expiry using the recent 30-day sales rate and FEFO ordering, then reports at-risk units and known cost exposure.
+- `MerchantExpiryWasteOpportunityBuilder` simulates daily demand depletion through successive expiry dates using the recent 30-day sales rate and FEFO ordering, then reports at-risk units and known cost exposure. A regression test verifies that units from an earlier-expiring lot do not mask risk in later lots.
 - When lot cost and current selling-price currency match, it calculates a minimum selling price consistent with the configured gross-margin floor and a maximum safe discount ceiling. Missing or mismatched costs prevent a markdown calculation. Expired, blocked, and storage-unverified lots are not markdown-eligible.
 - `GET /api/seller/inventory/expiry-waste-opportunities` is branch- and business-authorized. The inventory UI calls it and shows lot risk, cost exposure, and the maximum safe discount. The existing general surplus endpoint/page remains a separate non-expiry-aware heuristic.
 - This does not optimize a discount, estimate price elasticity or incremental sell-through, prove actual waste, or measure waste reduction. Those claims require controlled price/quantity observations and a holdout or pilot design.
@@ -425,4 +425,4 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 
 ### 25.6 CI status boundary
 
-PR-head CI for #47 passed (`51361438568`). Its post-merge push run (`51571300162`) was cancelled during restore before build/test steps. The main push run for snapshot `d66592d44b3cc6e2fff00dcf66cd133116a29666` (`51574459945`) was also cancelled. A later main run `51574585792` on commit `336fe695d83df122be03b40c7400dd2b88df3037` was in progress when this snapshot was prepared. Check the workflow result before claiming the latest main tree passed CI.
+PR-head CI for #47 passed (`51361438568`). Its post-merge push run (`51571300162`) was cancelled during restore before build/test steps. Subsequent rapid pushes caused several main CI runs to be cancelled during container initialization. The latest inspected backend commit is `5b1f9e7f2f12bd02cd647b825972fcc34af582b2`; run `51574786975` was cancelled on its first attempt before checkout/build/tests, and its rerun is currently in progress at restore. The latest frontend commit `7d6a4dd051dfe687a9e38233d5e694dffdd23270` has successful CI run `51574614596`. Do not claim latest backend CI success until the rerun completes.
