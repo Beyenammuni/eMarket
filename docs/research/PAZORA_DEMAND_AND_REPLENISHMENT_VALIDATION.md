@@ -192,4 +192,9 @@ The latest backend commits added product-level daily-sales diagnostics to `Merch
 
 The expiry-waste endpoint now excludes lots with a `VariantId`. Current demand signals and product prices are product-level, not variant-level; applying a product-wide sales rate or price to a specific variant could misstate sell-through and markdown safety. The endpoint reports the count of excluded variant lots. Variant-aware recommendations must wait until variant-level sales history and variant-level selling prices are available and validated.
 
-The latest backend main commit is `fdaf816bb487e12abf3495a484562ff81f56225d`; its CI run `51575194440` was queued when this update was prepared. Re-check the run before claiming the latest backend commit passed.
+The latest backend main commit is `fdaf816bb487e12abf3495a484562ff81f56225d`; its CI run `51575194440` was queued/in progress when this update was prepared. Re-check the run before claiming the latest backend commit passed.
+
+
+### Follow-up correction — forecast missing-day assumption (2026-12-24)
+
+The production sales query emits observed sales rows; the current forecast and backtest zero-fill absent product/day rows. The data-quality analyzer reports missing aggregate calendar-day rows as informational because it cannot distinguish true zero sales from missing source data. Therefore the zero-fill assumption is a known limitation, not evidence of confirmed zero demand. For a research-grade merchant evaluation, use the daily-sales export template with explicit zero-sales product-days and document the source's completeness guarantees; otherwise mark those product-days unknown and do not interpret the forecast metrics as fully validated.
