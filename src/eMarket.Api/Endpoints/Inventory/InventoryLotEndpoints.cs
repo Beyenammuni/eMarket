@@ -59,7 +59,8 @@ public static class InventoryLotEndpoints
                     }
 
                     var lot = InventoryLot.Receive(branch.Id, product.Id, request.VariantId,
-                        request.LotCode, DateTime.UtcNow, request.ExpiryDate, request.Quantity, request.StorageCondition);
+                        request.LotCode, DateTime.UtcNow, request.ExpiryDate, request.Quantity, request.StorageCondition,
+                        request.UnitCost, request.CostCurrency);
                     db.InventoryLots.Add(lot);
                     await db.SaveChangesAsync(token);
                 }, ct);
@@ -190,7 +191,7 @@ public static class InventoryLotEndpoints
                     x.VariantId, x.LotCode, x.ReceivedAtUtc, x.ExpiryDate,
                     x.QuantityReceived, x.QuantityRemaining, x.ReservedQuantity,
                     AvailableQuantity = x.QuantityRemaining - x.ReservedQuantity,
-                    x.StorageCondition, x.StorageVerifiedAtUtc, x.IsBlocked, x.BlockReason,
+                    x.StorageCondition, x.UnitCost, x.CostCurrency, x.StorageVerifiedAtUtc, x.IsBlocked, x.BlockReason,
                     x.CreatedAtUtc, x.UpdatedAtUtc
                 }).ToListAsync(ct);
 
@@ -206,7 +207,8 @@ public static class InventoryLotEndpoints
 
 public sealed record ReceiveInventoryLotRequest(
     Guid BusinessId, Guid BranchId, Guid ProductId, string LotCode,
-    int Quantity, DateOnly? ExpiryDate, string? StorageCondition, Guid? VariantId);
+    int Quantity, DateOnly? ExpiryDate, string? StorageCondition, Guid? VariantId,
+    decimal? UnitCost = null, string? CostCurrency = null);
 
 public sealed record VerifyInventoryLotStorageRequest(string? VerificationNote);
 public sealed record BlockInventoryLotRequest(string Reason);
