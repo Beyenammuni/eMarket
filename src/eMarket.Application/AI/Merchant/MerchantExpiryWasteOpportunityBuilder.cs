@@ -45,7 +45,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
                 if (daysUntilExpiry > maximumExpiryHorizonDays || lot.AvailableUnits == 0)
                     continue;
 
-                var knownCostExposure = lot.UnitCost.HasValue
+                decimal? knownCostExposure = lot.UnitCost.HasValue
                     ? decimal.Round(lot.UnitCost.Value * lot.AvailableUnits, 2, MidpointRounding.AwayFromZero)
                     : null;
 
