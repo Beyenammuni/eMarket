@@ -174,3 +174,10 @@ The current backend now includes `MerchantExpiryWasteOpportunityBuilder` and the
 - PR #47 was merged as `879e99df79b20df286ad673474e922b4be335ab2`; PR-head CI run `51361438568` passed.
 - The post-merge push run `51571300162` was cancelled during restore before build/tests. Several later push runs were cancelled during rapid sequential commits. The latest run observed during this audit was `51574585792` on commit `336fe695d83df122be03b40c7400dd2b88df3037`, still in progress at that moment. Re-check GitHub Actions before stating that the latest main commit passed CI.
 - No authorized merchant dataset has yet been evaluated. The five CSV templates under `docs/research/templates/` cover daily sales, availability snapshots, lots, purchase orders, and unavailable demand. Actual model accuracy, censoring-aware real demand, achieved service level, and waste reduction remain unmeasured.
+
+
+### Follow-up correction — FEFO simulation and latest CI (2026-12-24)
+
+The expiry builder was further corrected to simulate daily demand depletion through successive expiry dates. A lot that expires earlier is no longer counted as available demand cover after its expiry date. The regression test `Build_does_not_count_expired_early_lot_units_as_demand_cover_for_later_lots` verifies this boundary. This remains a deterministic sales-rate simulation, not a calibrated expiry-demand forecast.
+
+The backend main run `51574786975` for commit `5b1f9e7f2f12bd02cd647b825972fcc34af582b2` was cancelled during container initialization before checkout/build/tests; a rerun was requested. The frontend run `51574614596` for the latest UI commit completed successfully. Do not infer backend CI success from the frontend run or PR #47's earlier successful CI.
