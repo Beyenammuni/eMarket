@@ -102,3 +102,18 @@ The checked-in scenario set includes three policy comparators:
 - `orderUpToLevel`: the proposed `(s, S)` order-up-to policy.
 
 It also varies supplier lead time, initial inventory, demand multiplier, and per-order supplier capacity. All scenarios use the same dataset and report fill rate, lost sales, stockout days, average/ending inventory, orders, supplier-capacity shortfall, holding cost, and outstanding pipeline. The comparison is synthetic and does not establish retailer performance.
+
+
+## Stockout-censoring evaluation (V2 synthetic only)
+
+Run the evaluator against a generated V2 dataset:
+
+```powershell
+dotnet run --project tools/Pazora.ResearchCatalog -- evaluate-stockout-censoring-v2 .\research-data\synthetic-demand-simulations-v2\<dataset-id>.json .\research-data\synthetic-stockout-censoring\<report-id>.json
+```
+
+The evaluator uses the V2 simulated `LatentDemandQuantity` as known ground truth and compares it with `RealizedSalesQuantity` after inventory constraints. It reports lost units, censored product-days, and the lost-demand share. It also performs chronological rolling evaluation: a forecast trained on realized sales is scored against future latent demand and compared with an oracle diagnostic trained on latent demand history.
+
+The latent-demand oracle is not deployable because real merchants do not observe latent demand during stockouts. Its only purpose is to quantify the forecast distortion caused by sales censoring in a controlled simulation. All output is marked `SYNTHETIC CENSORING EXPERIMENT ONLY`.
+
+This experiment does **not** establish real merchant stockout periods or lost demand. The production sales source still lacks historical product/branch availability snapshots and failed-demand observations. Real-world evaluation requires authorized inventory availability/receipt history or a prospective stock-availability event log; zero realized sales must not be reinterpreted as zero demand.
