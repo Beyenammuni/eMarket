@@ -129,20 +129,48 @@ public sealed class MerchantAiAssistant(
             businessId, branchId, fromUtc, toUtc, cancellationToken);
         var productDailySales = await analyticsRepository.GetProductDailySalesAsync(
             businessId, branchId, fromUtc, toUtc, cancellationToken);
-        var productDemandForecasts = MerchantDemandForecaster.BuildProducts(
-            productDailySales, fromUtc, toUtc);
         var topProducts = await analyticsRepository.GetTopProductsAsync(
             businessId, branchId, fromUtc, toUtc, 10, cancellationToken);
-        var forecast = MerchantDemandForecaster.Build(dailySales, fromUtc, toUtc);
         var signals = await analyticsRepository.GetProductSignalsAsync(
             businessId, branchId, toUtc, cancellationToken);
 
         var dataQuality = MerchantSalesDataQualityAnalyzer.Analyze(
-            fromUtc, toUtc, summary, dailySales, topProducts, signals);
-        if (dataQuality.IsValid)
-            MerchantSalesFactsValidator.Validate(summary, dailySales, topProducts);
+            fromUtc, toUtc, summary, dailySales, productDailySales, topProducts, signals);
 
-        var operational = MerchantOperationalInsightsBuilder.Build(signals, branchId);
+        MerchantDemandForecast forecast;
+        IReadOnlyList<MerchantProductDemandForecast> productDemandForecasts;
+        MerchantOperationalInsights operational;
+
+        if (dataQuality.IsValid)
+        {
+            MerchantSalesFactsValidator.Validate(summary, dailySales, topProducts);
+            forecast = MerchantDemandForecaster.Build(dailySales, fromUtc, toUtc);
+            productDemandForecasts = MerchantDemandForecaster.BuildProducts(
+                productDailySales, fromUtc, toUtc);
+            operational = MerchantOperationalInsightsBuilder.Build(signals, branchId);
+        }
+        else
+        {
+            forecast = new MerchantDemandForecast(
+                "Veri kalitesi hataları nedeniyle hesaplanmadı.",
+                toUtc,
+                toUtc,
+                0m,
+                0,
+                "Veri kalitesi kontrolü başarısız",
+                0,
+                false);
+            productDemandForecasts = Array.Empty<MerchantProductDemandForecast>();
+            operational = new MerchantOperationalInsights(
+                "Unavailable",
+                "Veri kalitesi hataları nedeniyle operasyonel analiz hesaplanmadı.",
+                Array.Empty<MerchantInventoryProduct>(),
+                Array.Empty<MerchantStockAlert>(),
+                Array.Empty<MerchantReorderSuggestion>(),
+                Array.Empty<MerchantSlowMover>(),
+                Array.Empty<MerchantSalesTrend>(),
+                false);
+        }
 
         return new MerchantAiFacts(
             new MerchantReportingPeriod(fromUtc, toUtc),
