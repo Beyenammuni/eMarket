@@ -1,0 +1,11 @@
+﻿dataset,product_id,hours_bin,stores,daily_rows,macro_mean_sales,median_store_sales,macro_mean_discount
+eval,4,0 hours,250,1364,0.664716,0.583333,0.93828
+eval,4,1-4 hours,0,0,,,
+eval,4,5-8 hours,3,15,1.32,1.18,0.952467
+eval,4,9-12 hours,0,0,,,
+eval,4,13-16 hours,0,0,,,
+eval,267,0 hours,105,627,28.797937,29.483333,0.0
+eval,267,1-4 hours,1,5,19.22,19.22,0.0
+eval,267,5-8 hours,0,0,,,
+eval,267,9-12 hours,0,0,,,
+eval,267,13-16 hours,0,0,,,

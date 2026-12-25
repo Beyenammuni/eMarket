@@ -1,0 +1,52 @@
+{
+  "train": {
+    "dataset": "train",
+    "series_count": 49912,
+    "mean": -0.127287,
+    "median": 0.013889,
+    "standard_deviation": 0.746771,
+    "minimum": -20.530337,
+    "maximum": 3.951169,
+    "negative_count": 23405,
+    "negative_percent": 46.8925,
+    "positive_count": 26497,
+    "positive_percent": 53.0874,
+    "equal_count": 10,
+    "extreme_negative_count_at_or_below_P5": 2496,
+    "extreme_positive_count_at_or_above_P95": 2496,
+    "quantiles": {
+      "P5": -0.900626,
+      "P10": -0.565891,
+      "P25": -0.169444,
+      "P50": 0.013889,
+      "P75": 0.108969,
+      "P90": 0.180063,
+      "P95": 0.236201
+    }
+  },
+  "eval": {
+    "dataset": "eval",
+    "series_count": 44126,
+    "mean": -0.082094,
+    "median": 0.038333,
+    "standard_deviation": 0.751226,
+    "minimum": -13.1,
+    "maximum": 13.15,
+    "negative_count": 19829,
+    "negative_percent": 44.9372,
+    "positive_count": 23966,
+    "positive_percent": 54.3127,
+    "equal_count": 331,
+    "extreme_negative_count_at_or_below_P5": 2216,
+    "extreme_positive_count_at_or_above_P95": 2213,
+    "quantiles": {
+      "P5": -1.233333,
+      "P10": -0.72,
+      "P25": -0.241667,
+      "P50": 0.038333,
+      "P75": 0.241667,
+      "P90": 0.45,
+      "P95": 0.62
+    }
+  }
+}
