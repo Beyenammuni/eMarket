@@ -1,0 +1,324 @@
+# Pazora Retail Decision Engine — Repository Audit
+
+**Audit date:** 2026-12-22  
+**Repository:** [Beyenammuni/eMarket](https://github.com/Beyenammuni/eMarket)  
+**Branch inspected:** `main`  
+**Scope:** Read-only inspection of the existing backend and its retail, merchant analytics, inventory, and nutrition capabilities.
+
+## 1. Repository state and audit boundaries
+
+- The connected GitHub account can access `Beyenammuni/eMarket`; the default branch is `main`.
+- `docs/architecture/RETAIL_ENGINE_AUDIT.md` did not exist when checked.
+- This audit describes the committed GitHub view of `main`. GitHub file access does **not** expose the local working directory, local uncommitted changes, or a trustworthy local `git status`. No claim is made that the developer's local checkout is clean or identical to this remote snapshot.
+- No application source files were modified during this audit. This document is the only intended repository change.
+- Previously reported local modifications must be preserved; do not reset, clean, checkout over, or replace local files as part of the next phase.
+
+## 2. Existing architecture relevant to the engine
+
+The repository is an existing .NET 10 multi-vendor grocery marketplace backend using Clean Architecture, CQRS/MediatR, EF Core, and SQL Server. The root README describes authentication, business/store management, catalog, inventory, cart/orders, subscriptions, payment abstractions, and admin APIs.
+
+The retail engine should remain an application capability inside this solution. It should reuse the existing domain, repositories, authorization, persistence, and API contracts rather than introduce a parallel application or database.
+
+## 3. Existing merchant analytics and operational signals
+
+### Data access
+
+`IMerchantAnalyticsRepository` already exposes:
+- sales summary for a business and optional branch over a UTC period;
+- daily sales;
+- top products;
+- product signals containing available stock, units sold in the last 30 days, and units sold in the previous 30 days.
+
+`MerchantAnalyticsRepository` implements these operations using the existing EF Core context:
+- Sales are restricted to the requested `BusinessId`, optional `BranchId`, date range, and the statuses Paid, Processing, Shipped, and Delivered.
+- Reports reject mixed-currency aggregation rather than adding unlike currencies.
+- Branch requests are checked against an active branch belonging to the requested business.
+- Product signals use active, non-deleted products and branch inventory when a branch is selected.
+
+### Existing application service
+
+`MerchantAiAssistant` loads sales summary, daily sales, top products, and product signals sequentially because they share a scoped EF Core DbContext. It validates reconciled sales facts before building insights and asking the configured AI provider for a Turkish explanation.
+
+### Existing deterministic operational rules
+
+`MerchantOperationalInsightsBuilder` already produces:
+- inventory product facts;
+- out-of-stock and below-14-day-demand alerts;
+- reorder suggestions based on the last 30 days' average demand;
+- slow-mover signals;
+- 30-day versus previous-30-day sales trends.
+
+These are useful baseline rules, not a complete inventory optimization or replenishment engine. The 14-day target is a fixed heuristic, not a service-level or lead-time-aware policy.
+
+## 4. Existing demand forecast and verified limitations
+
+`MerchantDemandForecaster` currently:
+- uses up to the last seven calendar days in the requested reporting period;
+- fills missing sales dates with zero units;
+- computes the average daily units and projects it over seven days;
+- reports sample coverage and explicitly sets `AccuracyMeasured = false`.
+
+The current forecast is a simple aggregate baseline. It is **not** a per-product forecast, does not model trend, seasonality, promotions, stockouts, lead time, or uncertainty intervals, and has no measured backtest accuracy. It must not be presented as a validated predictive model.
+
+Existing unit tests cover seven-day sampling, requested-period boundaries, inventory facts, stock alerts, reorder estimates, and sales-fact reconciliation:
+- `MerchantDemandForecasterTests`
+- `MerchantSalesFactsValidatorTests`
+
+## 5. Existing nutrition and smart-shopping capabilities
+
+The repository already contains a substantial nutrition workflow:
+- `NutritionProductSearchService` exposes nutrition facts, verification/source metadata, allergens, dietary classifications, price, and stock.
+- `GetSmartBasketHandler` calculates basket nutrition and evaluates allergen/dietary compatibility only when the customer has active consent for the relevant personal profile.
+- `GetSmartShoppingListHandler` aggregates recipe ingredients, resolves conservative product matches, checks package-unit compatibility, evaluates allergen/dietary compatibility, considers selected-branch stock, calculates package counts, and keeps totals separated by currency.
+- The shopping-list flow explicitly reports unresolved items and incomplete totals rather than silently inventing matches or prices.
+
+This functionality should be integrated through its existing services and policies. Do not create a second nutrition engine or duplicate consent/safety rules.
+
+## 6. Important constraints and gaps before implementation
+
+1. **Forecast granularity:** the current demand forecast is a single aggregate figure. Replenishment decisions require product-level demand history and forecasts.
+2. **Forecast validation:** accuracy is explicitly unmeasured. A time-based backtest and baseline comparison are required before claiming predictive performance or enabling automatic decisions.
+3. **Inventory semantics:** preserve the distinction between business stock and branch stock, and use available quantity (on-hand less reserved) consistently. Verify variant-level inventory semantics before aggregating branch inventory by product.
+4. **Reorder policy:** replace fixed 14-day coverage only after lead time, review cadence, target service level, pack size/minimum order quantity, and supplier constraints are represented.
+5. **Data quality:** sales history can be sparse or distorted by stockouts, missing product metadata, returns/cancellations, and changes to product identity. These need explicit quality flags before training or recommendations.
+6. **Tenant isolation:** every query, cache key, feature, and result must retain business scope and optional branch scope. Do not rely only on UI filtering.
+7. **Currencies and financial meaning:** never aggregate different currencies. Forecast unit demand separately from revenue, margin, commission, or cash-flow metrics.
+8. **AI boundary:** AI may explain validated facts and recommendations; it must not invent data or be the authority for arithmetic, inventory availability, safety, or financial calculations.
+9. **Existing marketplace/payment constraints:** `PRODUCTION_READINESS.md` documents unresolved multi-vendor order ownership and payment-provider production gates. The retail engine must not bypass those constraints or infer seller ownership from a JWT role alone.
+10. **Local checkout state:** verify local Git status before any local implementation. Do not overwrite or discard any local modifications.
+
+## 7. Recommended implementation plan
+
+Proceed in small, testable increments within the existing solution:
+
+### Phase 0 — local baseline and contract freeze
+- Confirm the local repository path, current branch, and `git status --short` once.
+- Compare only the files listed in this audit that are needed for the first implementation.
+- Record current tests/build results before changing code.
+- Preserve all existing local modifications.
+
+### Phase 1 — retail data-quality layer
+- Define explicit quality diagnostics for missing days, sparse history, stockout-censored demand, invalid timestamps, duplicate records, and product/branch scope.
+- Add tests for each diagnostic.
+- Keep diagnostics separate from source-of-truth sales and inventory records.
+
+### Phase 2 — product-level demand baseline
+- Build daily demand series per product and business/branch from the existing analytics repository.
+- Add a transparent baseline (for example, moving average) with explicit forecast horizon and sample coverage.
+- Keep the current aggregate forecast contract until API/UI consumers are migrated deliberately.
+- Add deterministic unit and integration tests.
+
+### Phase 3 — backtesting and model evaluation
+- Use chronological train/test windows; never randomly mix future observations into training.
+- Compare against a naïve baseline and report MAE, WAPE or another justified metric, with zero-demand handling documented.
+- Store model/version, horizon, evaluation window, and metric definitions.
+- Do not claim accuracy until repeatable evaluation results exist.
+
+### Phase 4 — inventory decision engine
+- Add lead-time-aware reorder point and safety stock only when the required inputs are available and validated.
+- Respect branch available inventory, reservations, pack sizes, supplier minimums, and currency.
+- Produce explainable recommendations with inputs and reasons; keep execution manual initially.
+
+### Phase 5 — API and frontend integration
+- Extend existing merchant analytics contracts and UI rather than creating duplicate dashboards.
+- Show data coverage, forecast horizon, confidence/limitations, and recommendation rationale.
+- Gate advanced capabilities through the existing seller-plan feature entitlement mechanism where appropriate.
+
+### Phase 6 — controlled validation
+- Run unit tests, SQL Server integration tests, tenant-isolation tests, and historical backtests.
+- Start in read-only/advisory mode; no automatic purchasing or stock mutation until operational acceptance criteria are met.
+
+## 8. First implementation task
+
+Start with **Phase 1: data-quality diagnostics for merchant sales and inventory signals**. It is the safest next step because it improves the reliability of every downstream forecast and recommendation without replacing the existing business logic.
+
+Before editing, inspect the local Git status once and compare the current local versions of:
+- `src/eMarket.Application/AI/Merchant/MerchantAiAssistant.cs`
+- `src/eMarket.Application/Common/IRepositories/IMerchantAnalyticsRepository.cs`
+- `src/eMarket.Infrastructure/Persistence/Repositories/MerchantAnalyticsRepository.cs`
+- `tests/eMarket.UnitTests/AI/MerchantDemandForecasterTests.cs`
+
+Do not modify payment, checkout, subscription, nutrition-consent, or existing order-ownership logic as part of this first task.
+
+## 9. Source files reviewed
+
+- [README.md](../../README.md)
+- [PRODUCTION_READINESS.md](../../PRODUCTION_READINESS.md)
+- [MerchantAiAssistant.cs](../../src/eMarket.Application/AI/Merchant/MerchantAiAssistant.cs)
+- [IMerchantAnalyticsRepository.cs](../../src/eMarket.Application/Common/IRepositories/IMerchantAnalyticsRepository.cs)
+- [MerchantAnalyticsRepository.cs](../../src/eMarket.Infrastructure/Persistence/Repositories/MerchantAnalyticsRepository.cs)
+- [MerchantDemandForecasterTests.cs](../../tests/eMarket.UnitTests/AI/MerchantDemandForecasterTests.cs)
+- [MerchantSalesFactsValidatorTests.cs](../../tests/eMarket.UnitTests/AI/MerchantSalesFactsValidatorTests.cs)
+- [NutritionProductSearchService.cs](../../src/eMarket.Application/Nutrition/Services/NutritionProductSearchService.cs)
+- [GetSmartBasketHandler.cs](../../src/eMarket.Application/Nutrition/Basket/Queries/GetSmartBasket/GetSmartBasketHandler.cs)
+- [GetSmartShoppingListQuery.cs](../../src/eMarket.Application/Nutrition/Recipes/Queries/GetSmartShoppingListQuery.cs)
+- [PAZORA-REVENUE-MODEL.md](../PAZORA-REVENUE-MODEL.md)
+
+
+## 10. Implementation progress — Phase 1
+
+**Status:** Initial implementation committed to `feature/retail-data-quality-phase1`; review is pending.
+
+Added:
+- `src/eMarket.Application/AI/Merchant/MerchantSalesDataQualityAnalyzer.cs`: read-only diagnostics for reporting-period validity, daily aggregate reconciliation, duplicate/out-of-period daily rows, negative metrics, invalid/duplicate product facts, and calendar dates without sales rows.
+- `tests/eMarket.UnitTests/AI/MerchantSalesDataQualityAnalyzerTests.cs`: focused tests for reconciled data, aggregate mismatch, duplicate dates, negative values, out-of-period rows, product-signal validity, and invalid UTC periods.
+
+Important interpretation:
+- Dates without sales rows are informational only. The existing analytics query groups records that exist; it cannot establish whether an absent date means zero demand or missing source data.
+- The analyzer is not yet wired into the merchant API response or automatic purchasing decisions. Integration should be a separately reviewed step after tests pass.
+
+Review:
+- Draft pull request: [#35 — merchant sales data quality diagnostics](https://github.com/Beyenammuni/eMarket/pull/35).
+- No merge to `main` has been performed.
+- GitHub Actions has not reported a test run for the feature-branch commits at the time of this update. Run `dotnet test tests/eMarket.UnitTests/eMarket.UnitTests.csproj` from the local solution before merging.
+
+## 11. Implementation progress — Phase 2
+
+**Status:** Product-level demand baseline added on `feature/retail-product-demand-forecasting`; automated validation is still pending.
+
+Added:
+- `MerchantProductDailySales` and `GetProductDailySalesAsync` to the existing merchant analytics contract.
+- A repository query that groups paid/fulfillable order-item quantities by product and calendar day while retaining the existing business, optional branch, reporting-period, and order-status filters.
+- `MerchantProductDemandForecast` and `MerchantDemandForecaster.BuildProducts`, producing separate seven-day unit-demand estimates per product from up to seven calendar days in the selected reporting period.
+- Product forecasts are zero-filled across days inside the selected sample, sorted by estimated units, limited to at most 100 products, and explicitly marked `AccuracyMeasured = false`.
+- `MerchantAiAssistant` loads the product/day series sequentially on its scoped DbContext and includes the forecasts in its facts and response.
+- `MerchantProductDemandForecasterTests` covers independent product forecasts, zero-sale days, short reporting periods, exclusion of rows before the selected period, negative units, and UTC-period validation.
+
+Boundaries:
+- This is a transparent moving-average baseline, not a trained or validated predictive model.
+- It forecasts products with sales rows in the selected sample; it does not infer demand for never-sold or newly listed products.
+- No inventory quantities, purchase orders, stock mutation, checkout, payment, subscription, or nutrition-consent logic was changed.
+- The new repository query has not yet been executed against SQL Server in this environment. Verify EF Core translation and run the full unit/integration test suite locally or in CI before merging.
+- Phase 1 remains in draft PR #35. This Phase 2 branch is based on the Phase 1 branch and its PR should target that branch until Phase 1 is reviewed and merged.
+
+## 12. Implementation progress — Phase 3
+
+**Status:** A deterministic chronological backtesting evaluator and focused unit tests have been added on `feature/retail-demand-backtesting`. Execution remains pending.
+
+Added:
+- `MerchantDemandBacktestEvaluator` evaluates product demand using rolling chronological windows. Training observations always precede the evaluation horizon; no random shuffling or future-data leakage is used.
+- Defaults are seven training days, seven evaluation days, and a seven-day step. The evaluator requires complete UTC calendar-day boundaries and enough history for at least one full train/evaluation window.
+- Metrics include MAE and WAPE for the moving-average forecast, plus a naïve last-observed-day baseline for comparison. WAPE is null when actual evaluation demand is zero rather than dividing by zero.
+- Results are reported per product and in aggregate, with window counts and explicit data limitations.
+- `MerchantDemandBacktestEvaluatorTests` covers chronological evaluation, baseline comparison, zero-actual WAPE handling, invalid date boundaries, insufficient history, and invalid/out-of-range facts.
+
+Important limitations:
+- This evaluator is a pure application-layer component and is not yet exposed through an API or merchant UI.
+- Missing product/day rows are treated as zero demand, matching the current sales-facts source. This assumption can bias metrics if missing rows mean incomplete ingestion.
+- Historical stockout-censored demand, promotions, holidays, product lifecycle changes, and supplier lead times are not modeled.
+- Backtest metrics are not evidence of production accuracy until the tests execute and the evaluator is run against representative, tenant-scoped historical data.
+- No inventory, purchasing, checkout, payment, subscription, or nutrition-consent behavior was changed.
+
+Review:
+- Phase 3 is stacked on Phase 2 and should target `feature/retail-product-demand-forecasting` until the earlier phases are reviewed and merged.
+- Do not mark forecasts as validated or enable automated replenishment based only on this evaluator.
+
+## 13. Phase 4 assessment — existing inventory/procurement decision engine
+
+The repository already contains `PazoraUnifiedDecisionEngine` and `PazoraUnifiedDecisionService`; Phase 4 should extend this implementation rather than create a second replenishment engine.
+
+Verified existing behavior:
+- Uses branch-scoped daily demand observations for the selected products.
+- Uses seven calendar days of sales and projects demand across the configured retail planning horizon.
+- Uses branch inventory lots and their available quantities; excludes blocked, storage-unverified, unsafe, expired, and insufficient-shelf-life lots from eligible household allocation.
+- Uses verified producer offers, available capacity, currency, local preference, unit price, and supplier lead time as an offer eligibility/ranking input.
+- Produces procurement needs and uncovered quantities as advisory output; it does not create purchase orders or mutate inventory.
+- Existing unit tests cover FEFO allocation, safety/expiry exclusions, verified producer capacity, zero-sales warnings, and the effect of household allocations on retail stock.
+
+Correction made during this phase assessment:
+- `PazoraUnifiedDecisionService` previously compared aggregate available branch inventory (`Quantity - ReservedQuantity`) with the sum of lot `QuantityRemaining`, which includes reserved units. The comparison now uses each lot's `AvailableQuantity` (`QuantityRemaining - ReservedQuantity`) so both sides use the same availability semantics.
+
+Remaining gaps before calling this inventory optimization:
+- Supplier `LeadTimeDays` currently acts as an eligibility cutoff; it does not extend the demand-coverage calculation or determine a lead-time-aware reorder point.
+- No supplier minimum order quantity, order multiple/pack size, or per-product procurement terms are represented in `ProducerSupplyOffer`.
+- The current target is a forecast-horizon demand quantity; there is no statistically derived safety stock or configurable service level.
+- Open inbound purchase orders are not included in the stock position used by this decision engine.
+- Forecasts still use a seven-day moving average and are not gated by real historical backtest performance.
+- Historical demand during stockouts cannot be reconstructed from the current sales-only observations.
+- The service must continue to enforce that selected branches belong to the requesting business through its authenticated caller/authorization boundary; branch IDs alone must never be treated as tenant authorization.
+
+**Decision:** Do not add a parallel planner or invent MOQ, pack size, service-level, or supplier reliability values. The next safe Phase 4 slice is to model the missing procurement terms and inbound supply position explicitly, then add lead-time-aware safety stock with tests. Until those inputs exist, current procurement output remains advisory and should not trigger automatic purchasing.
+
+
+## 14. Phase 4A — accepted inbound supply position (2026-12-22)
+
+- Reused the existing `SupplierPurchaseOrder` aggregate; no parallel purchase-order model was introduced.
+- The pure decision engine accepts explicit inbound purchase-order snapshots and reports eligible on-hand stock, inbound units, and total inventory position separately; inbound units reduce the advisory replenishment shortage.
+- The existing `SupplierPurchaseOrder` lifecycle makes only outstanding quantities from `Accepted` and `PartiallyReceived` orders eligible as inbound supply. `Submitted`, `Rejected`, `Cancelled`, and fully `Received` orders must be excluded; received quantities already enter inventory through the receiving workflow.
+- **Security boundary:** the current `PazoraUnifiedDecisionService` is also called by the customer unified-decision endpoint. It deliberately does not load or pass supplier purchase orders. Do not wire this data into the customer flow. A seller-only replenishment service/endpoint must first authorize the buyer business and prove each destination branch belongs to that business.
+- This engine capability is advisory only: it does not create purchase orders, receive stock, or mutate supplier capacity.
+- Supplier MOQ/pack-size terms are not present on `ProducerSupplyOffer`; no values are inferred. Lead-time-aware reorder point and safety-stock policy remain a subsequent slice because the current seven-day demand sample is not sufficient evidence for a production service-level promise.
+- Validation status: deterministic tests were added for inbound subtraction and invalid snapshots, but no test/build execution is claimed. SQL Server query translation and seller tenant/branch authorization still require integration validation.
+
+
+## 15. Phase 4B — supplier minimums and order multiples (2026-12-22)
+
+- Added nullable `MinimumOrderQuantity` and `OrderMultipleUnits` to the existing `ProducerSupplyOffer` model. Null means the supplier has not declared that term; no default supplier policy is invented.
+- Added persistence constraints and a nullable-column migration so existing offers remain valid without fabricated terms.
+- Seller offer creation accepts the optional terms and the seller/B2B offer read models expose them.
+- The pure decision engine now rounds an advisory quantity up to the supplier minimum and then to the declared order multiple. It skips an offer if the resulting quantity exceeds supplier capacity or the available procurement budget.
+- The recommendation retains the selected supplier terms for explanation. It may suggest more than the immediate forecast shortage when MOQ/pack-size rules require it; this is explicit procurement behavior, not a silent cap.
+- Existing offers with null terms retain their previous allocation behavior.
+- Validation status: deterministic tests were added for nullable defaults, invalid values, MOQ/pack rounding, and insufficient capacity. Tests/build and migration execution have not been run in this environment.
+- Lead-time-aware reorder points and safety stock are still not implemented. The existing seven-day history and unmeasured backtest results are not sufficient to claim a production service-level policy.
+
+
+## 16. Phase 4C — seller-only lead-time replenishment planning (2026-12-22)
+
+- Added a separate seller planning service and `GET /api/seller/ai/replenishment`; the customer unified-decision route and its service were not changed.
+- The endpoint requires authentication, `Products.ManageStock` permission for the requested business, and active branches are always loaded by that business ID. A supplied branch must belong to the same business. The endpoint requires exactly one active branch per request so a supplier's shared offer capacity is not double-counted across multiple branch recommendations.
+- Demand history uses 14–90 complete UTC calendar days (28 by default), filtered by the selected business, selected branches, and Paid/Processing/Shipped/Delivered orders. Missing product/day rows are explicitly zero-filled.
+- Inventory position uses only available units from non-blocked, storage-verified, non-expired inventory lots, plus outstanding units from accepted/partially received purchase orders belonging to the buyer business and selected destination branches. Aggregate branch stock not represented by lots is surfaced as a warning and excluded rather than silently counted as safe stock.
+- The deterministic calculator estimates average daily demand and sample standard deviation, then computes a continuous-review lead-time reorder point (without an added review-period buffer) and safety stock with a normal-approximation z-score for explicit 90%, 95%, 97%, or 99% target service-level inputs. It respects supplier MOQ and order multiples and reports supplier capacity shortfall rather than silently clipping the suggested quantity.
+- Results are scenario-based per verified supplier offer, currency-matched to the product, and remain advisory. No purchase order is created and no inventory or supplier capacity is mutated.
+- Important limitation: the selected service level is a planning target, not a measured achieved service level. The normal approximation has not been calibrated against historical service-level backtests and may be weak for intermittent/zero-inflated demand. No automatic purchasing is enabled.
+- Tests were added for service-level z-scores, lead time, inbound supply, MOQ/pack rounding, capacity shortfall, zero lead time, and invalid inputs. Subsequent SQL Server query execution, anonymous authentication, missing-permission denial, and cross-business branch rejection coverage is documented in Sections 18–19. A populated end-to-end recommendation scenario against SQL Server remains outstanding.
+
+- Stock reconciliation safeguard: eligible lot quantities are capped to aggregate branch available stock; untracked aggregate units are excluded and mismatches in either direction are surfaced as warnings.
+
+- Further data limitations: demand and stock are aggregated at `ProductId` (not per variant); returns/post-sale adjustments are not deducted from unit demand. The calculation assumes fixed supplier lead time and independent daily demand observations.
+- The CI workflow pull-request base filters were extended for the stacked retail-engine branches. Push triggers were left unchanged to avoid running the full SQL Server test workflow twice for each PR update.
+
+
+## 17. CI findings and corrections (2026-12-22)
+
+- The first full build exposed missing imports for the shared merchant analytics contracts in the Phase 1 analyzer and Phase 3 evaluator. Both source files now import `eMarket.Application.Common.IRepositories` explicitly.
+- The subsequent build completed successfully.
+- The full unit-test run then exposed an incorrect expected value in the existing chronological backtest test: the three training windows produce forecasts of 13, 14, and 28 units (55 total), not 56. The matching expected MAE and WAPE are 7.33 and 34.92%. The test expectations were corrected; the evaluator calculation was not changed.
+- The corrected CI run completed successfully on commit `743718610e084e521af897892b807114f7b05bdf`: solution build succeeded, all 281 unit tests passed, all 3 integration tests passed, vulnerability audit step completed successfully, and the production Docker image build succeeded.
+
+- CI pull-request base filters were propagated to the stacked retail feature branches so each stage can run the same .NET 10/SQL Server workflow when its PR is reviewed.
+
+
+## 18. Phase 4C — endpoint and SQL Server integration coverage (2026-12-22)
+
+- Added `MerchantReplenishmentAuthorizationTests`. The test starts the real minimal-API route mapping with ASP.NET authentication/authorization middleware and verifies an anonymous request receives HTTP 401 before the planner dependency is resolved.
+- Added `MerchantReplenishmentSqlServerQueryTests`. It creates a disposable SQL Server database, applies the real EF Core migrations, inserts a synthetic active branch and branch-inventory row, and invokes the actual planning service.
+- The SQL Server test executes the planner's branch, sales, inventory-lot, aggregate inventory, inbound purchase-order, active-product, and verified supplier-offer query paths. The synthetic inventory row supplies a ProductId to ensure the product and supplier-offer queries execute, but no matching Product or actual sales/lot/PO rows are inserted; therefore the expected recommendation list is empty.
+- The SQL-backed test asserts that a branch belonging to another business is rejected and that a caller without `Products.ManageStock` is denied before planning proceeds.
+- The first SQL-backed run exposed an EF Core SQL Server translation failure from `branchIds.Contains(x.BranchId.Value)`. Because the endpoint intentionally accepts exactly one branch, the service now uses scalar equality against `scopedBranchId` in the four branch-scoped queries. The subsequent SQL Server integration run passed.
+- A populated SQL Server scenario in `MerchantReplenishmentSqlServerQueryTests` persists 14 days of paid orders, an active product, a verified supplier offer, eligible and blocked lots, and accepted/partially received purchase orders. It asserts demand statistics, lead-time demand, reorder point, eligible stock, inbound position, MOQ/order-multiple rounding, and supplier-capacity shortfall. The scenario passed in the successful CI run for PR #40 (run 51093778208).
+
+## 19. Phase 4C — SQL Server query translation and CI verification (2026-12-22)
+
+- The planner's branch-scoped queries compare the single selected branch directly with `scopedBranchId`. This avoids the EF Core SQL Server translation failure from a collection `Contains` over a strongly typed branch ID and matches the endpoint's one-branch-per-request contract.
+- Latest full CI run on commit `fc8bf111ae0f31972fa247e3edb14c5a49ff7d37` passed: solution build, **281 unit tests**, **5 integration tests**, vulnerability audit, and production Docker image build.
+- CI run: https://github.com/Beyenammuni/eMarket/actions/runs/51089877828
+- The subsequent populated SQL Server scenario exercises the full recommendation calculation over persisted sales, stock, supplier offer, and inbound purchase-order data; it passed in PR #40 CI.
+
+## 20. Populated SQL Server replenishment scenario (2026-12-22)
+
+- Extended the disposable SQL Server planner integration test with real domain entities rather than raw test-only rows for sales, products, lots, supplier offers, and purchase orders.
+- The fixture covers 14 complete days of paid sales (4 units/day), an active product, a verified TRY supplier offer (5-day lead time, 9 units available, MOQ 12, order multiple 5), 8 eligible lot units, 7 blocked lot units, 5 accepted inbound units, and 3 outstanding units from a partially received order.
+- Expected calculation: average demand 4 units/day; lead-time demand and reorder point 20; eligible on-hand 8; inbound 8; inventory position 16; raw shortage 4; MOQ/order-multiple suggestion 15; supplier capacity 9; capacity shortfall 6.
+- The test asserts the blocked stock warning and supplier scenario fields. It does not mutate inventory or create a purchase order through the planner.
+- Validation: the populated scenario passed in PR #40 CI run 51093778208, including the SQL Server integration-test step. The same run completed solution build, vulnerability audit, and production Docker image build successfully.
+
+
+## 21. Retail engine integration into main (2026-12-22)
+
+- The six stacked retail-engine pull requests (#35–#40) were merged into `main` in dependency order using merge commits: data quality, product demand baseline, chronological backtesting, inbound supply position, supplier procurement terms, and merchant lead-time replenishment.
+- Final `main` commit: `1ab8573fe41c09d4d208916047fac2c9d0327881`.
+- Each PR head had a successful CI run before merge. The final PR #40 run (51093778208) included the populated SQL Server replenishment scenario and completed build, tests (281 unit and 5 integration), vulnerability audit, and production Docker image build successfully.
+- The default `main` branch was verified to point to the final merge commit. No separate post-merge push workflow run was returned at the time of this update; do not represent that as a post-merge CI result.
+- The replenishment endpoint remains advisory: it does not create purchase orders or mutate stock/capacity. Operational validation with real merchant data and measured forecast performance remain outstanding.

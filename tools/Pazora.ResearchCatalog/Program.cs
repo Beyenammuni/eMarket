@@ -1,6 +1,7 @@
 using System.Globalization;
 using Pazora.ResearchCatalog.Services;
 using Pazora.ResearchCatalog.Storage;
+using Pazora.ResearchCatalog.Models;
 
 var store = new JsonResearchDataStore();
 
@@ -76,6 +77,49 @@ try
         return 0;
     }
 
+    if (args.Length == 8 && args[0].Equals("generate-dairy-simulation", StringComparison.OrdinalIgnoreCase))
+    {
+        var snapshot = await store.LoadSnapshotAsync(args[1]);
+
+        if (!DateOnly.TryParseExact(args[3], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fromDate) ||
+            !DateOnly.TryParseExact(args[4], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var toDate) ||
+            !int.TryParse(args[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var seed))
+        {
+            Console.Error.WriteLine("Dates must use yyyy-MM-dd and seed must be an integer.");
+            return 2;
+        }
+
+        if (!args[6].Equals("--confirm-synthetic-only", StringComparison.Ordinal))
+        {
+            Console.Error.WriteLine("Pass --confirm-synthetic-only to confirm synthetic data generation.");
+            return 2;
+        }
+
+        var profiles = await store.LoadDairyProfilesAsync(args[7]);
+
+        var options = new DairyRetailSimulationOptions
+        {
+            RandomSeed = seed,
+            FromDate = fromDate,
+            ToDate = toDate,
+            SupplierArrivalDelayDays = 0,
+            AnnualTrendRate = 0.05,
+            AnnualSeasonalityAmplitude = 0.10
+        };
+
+        var dataset = new DairyRetailSimulationGeneratorV1()
+            .Generate(snapshot, profiles, options);
+
+        var path = await store.SaveDairySimulationV1Async(dataset, args[2]);
+
+        Console.WriteLine($"Generated {dataset.DailyRecords.Count} synthetic dairy daily records.");
+        Console.WriteLine($"Products: {dataset.Products.Count}");
+        Console.WriteLine($"Purchase orders: {dataset.PurchaseOrders.Count}");
+        Console.WriteLine($"Lots: {dataset.Lots.Count}");
+        Console.WriteLine("WARNING: Demand, inventory, shelf life and supplier parameters are research assumptions.");
+        Console.WriteLine($"Saved separately: {path}");
+        return 0;
+    }
     PrintUsage();
     return 2;
 }
@@ -90,5 +134,6 @@ static void PrintUsage()
     Console.WriteLine("Pazora Research Catalog (file-based; does not connect to AppDbContext).");
     Console.WriteLine("Import:         dotnet run --project tools/Pazora.ResearchCatalog -- import <input.json> <research-data-directory>");
     Console.WriteLine("Generate sales v1: dotnet run --project tools/Pazora.ResearchCatalog -- generate-sales <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only");
+    Console.WriteLine("Generate dairy simulation: dotnet run --project tools/Pazora.ResearchCatalog -- generate-dairy-simulation <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only <profiles.json>");
     Console.WriteLine("Generate simulation v2: dotnet run --project tools/Pazora.ResearchCatalog -- generate-simulation-v2 <snapshot.json> <research-data-directory> <yyyy-MM-dd> <yyyy-MM-dd> <seed> --confirm-synthetic-only [options.json]");
 }
