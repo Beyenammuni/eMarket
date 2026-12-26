@@ -238,6 +238,28 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.Equal(6, calculation.SupplierCapacityShortfallUnits);
             Assert.False(calculation.SupplierCanFulfilSuggestion);
 
+            // A zero-sales window must not turn an unobserved baseline into a
+            // supplier recommendation, even when a verified offer exists.
+            db.ChangeTracker.Clear();
+            var salesOrderIds = salesOrders.Select(x => x.Order.Id).ToArray();
+            var ordersToCancel = await db.Orders
+                .Where(x => salesOrderIds.Contains(x.Id))
+                .ToListAsync();
+            foreach (var salesOrder in ordersToCancel)
+                Assert.True(salesOrder.Cancel().IsSuccess);
+            await db.SaveChangesAsync();
+
+            var noSalesPlan = await planner.PlanAsync(
+                businessId.Value,
+                branch.Id.Value,
+                serviceLevelPercent: 95,
+                lookbackDays: 14);
+            var noSalesRecommendation = Assert.Single(noSalesPlan.Products);
+            Assert.Equal(0, noSalesRecommendation.DaysWithSales);
+            Assert.Empty(noSalesRecommendation.SupplierScenarios);
+            Assert.Contains(noSalesRecommendation.Warnings,
+                warning => warning.Contains("supplier recommendations were withheld", StringComparison.OrdinalIgnoreCase));
+
             var foreignBranchResult = Branch.Create(
                 BusinessId.New(),
                 "Foreign Integration Branch",
