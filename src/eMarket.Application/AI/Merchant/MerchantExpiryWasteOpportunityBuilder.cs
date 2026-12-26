@@ -18,6 +18,9 @@ public static class MerchantExpiryWasteOpportunityBuilder
         if (minimumMarginPercent is < 0m or >= 100m)
             throw new ArgumentOutOfRangeException(nameof(minimumMarginPercent));
 
+        if (candidates.Select(candidate => candidate.LotId).Distinct().Count() != candidates.Count)
+            throw new ArgumentException("Lot identifiers must be unique.", nameof(candidates));
+
         foreach (var candidate in candidates)
         {
             if (candidate.LotId == Guid.Empty || candidate.ProductId == Guid.Empty ||
