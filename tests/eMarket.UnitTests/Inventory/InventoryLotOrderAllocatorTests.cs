@@ -82,5 +82,5 @@ public sealed class InventoryLotOrderAllocatorTests
 
     private static InventoryLot CreateLot(
         BranchId branchId, ProductId productId, string lotCode, int quantity, DateOnly expiryDate) =>
-        InventoryLot.Receive(branchId, productId, null, lotCode, NowUtc, expiryDate, quantity, "Ambient");
+        InventoryLot.Receive(branchId, productId, null, lotCode, NowUtc.AddDays(-2), expiryDate, quantity, "Ambient");
 }
