@@ -90,8 +90,16 @@ public sealed class PazoraUnifiedDecisionService(
         }
         var demand = demandRows.ToArray();
 
-        var offers = await db.ProducerSupplyOffers.AsNoTracking()
-            .Where(x => x.IsVerified && x.AvailableUnits > 0 && productIds.Contains(x.ProductId))
+        var offers = await (
+            from offer in db.ProducerSupplyOffers.AsNoTracking()
+            join supplier in db.Businesses.AsNoTracking()
+                on offer.ProducerBusinessId equals supplier.Id
+            where offer.IsVerified &&
+                offer.AvailableUnits > 0 &&
+                productIds.Contains(offer.ProductId) &&
+                supplier.IsApproved &&
+                supplier.Status == BusinessStatus.Active
+            select offer)
             .ToListAsync(cancellationToken);
 
         var lotSnapshots = lots.Select(lot =>
