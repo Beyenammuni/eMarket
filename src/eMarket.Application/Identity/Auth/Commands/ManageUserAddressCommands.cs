@@ -50,15 +50,18 @@ public sealed class SetDefaultUserAddressCommandHandler : IRequestHandler<SetDef
     {
         var userId = _currentUser.UserId;
         if (userId is null) return Result.Failure(new Error("User.NotAuthenticated", "User is not authenticated."));
+        var notFound = false;
         await _unitOfWork.ExecuteInSerializableTransactionAsync(async ct =>
         {
             var addresses = await _addresses.GetByUserIdForUpdateAsync(userId, ct);
             var selected = addresses.FirstOrDefault(x => x.Id == request.AddressId);
-            if (selected is null) throw new AddressNotFoundException();
-            foreach (var address in addresses) address.SetDefault(address.Id == selected.Id);
+            if (selected is null) { notFound = true; return; }
+            foreach (var item in addresses) item.SetDefault(item.Id == selected.Id);
             await _unitOfWork.SaveChangesAsync(ct);
         }, cancellationToken);
-        return Result.Success();
+        return notFound
+            ? Result.Failure(new Error("Address.NotFound", "Address was not found."))
+            : Result.Success();
     }
 }
 
@@ -77,13 +80,12 @@ public sealed class DeleteUserAddressCommandHandler : IRequestHandler<DeleteUser
     {
         var userId = _currentUser.UserId;
         if (userId is null) return Result.Failure(new Error("User.NotAuthenticated", "User is not authenticated."));
-        var address = await _addresses.GetByIdAsync(request.AddressId, userId, cancellationToken);
-        if (address is null) return Result.Failure(new Error("Address.NotFound", "Address was not found."));
+        var notFound = false;
         await _unitOfWork.ExecuteInSerializableTransactionAsync(async ct =>
         {
             var addresses = await _addresses.GetByUserIdForUpdateAsync(userId, ct);
             var target = addresses.FirstOrDefault(x => x.Id == request.AddressId);
-            if (target is null) throw new AddressNotFoundException();
+            if (target is null) { notFound = true; return; }
             var wasDefault = target.IsDefault;
             _addresses.Remove(target);
             if (wasDefault)
@@ -93,8 +95,9 @@ public sealed class DeleteUserAddressCommandHandler : IRequestHandler<DeleteUser
             }
             await _unitOfWork.SaveChangesAsync(ct);
         }, cancellationToken);
-        return Result.Success();
+        return notFound
+            ? Result.Failure(new Error("Address.NotFound", "Address was not found."))
+            : Result.Success();
     }
 }
 
-public sealed class AddressNotFoundException : Exception;
