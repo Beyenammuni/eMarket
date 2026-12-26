@@ -57,6 +57,29 @@ public sealed class MerchantSurplusOpportunityBuilderTests
     }
 
     [Fact]
+    public void Build_Should_RejectDuplicateProductSignals()
+    {
+        var productId = Guid.NewGuid();
+        var signal = new MerchantProductSignal(productId, "Apples", 12, 0, 8);
+
+        var act = () => MerchantSurplusOpportunityBuilder.Build([signal, signal]);
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage("*one row per product*");
+    }
+
+    [Fact]
+    public void Build_Should_RejectMissingProductName()
+    {
+        var act = () => MerchantSurplusOpportunityBuilder.Build(
+        [
+            new MerchantProductSignal(Guid.NewGuid(), "", 12, 4, 8)
+        ]);
+
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
     public void Build_Should_RejectInvalidInventorySignals()
     {
         var act = () => MerchantSurplusOpportunityBuilder.Build(
