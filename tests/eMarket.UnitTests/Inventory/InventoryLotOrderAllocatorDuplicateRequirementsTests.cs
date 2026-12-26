@@ -1,6 +1,7 @@
 using eMarket.Application.Sales.Orders.Services;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Inventory.Entities;
 
 namespace eMarket.UnitTests.Inventory;
 
