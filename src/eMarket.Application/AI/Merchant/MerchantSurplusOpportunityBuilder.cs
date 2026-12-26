@@ -16,11 +16,17 @@ public static class MerchantSurplusOpportunityBuilder
     {
         ArgumentNullException.ThrowIfNull(signals);
 
+        if (signals.Any(signal => signal is null))
+            throw new ArgumentException("Product signals cannot contain null entries.", nameof(signals));
+        if (signals.Select(signal => signal.ProductId).Distinct().Count() != signals.Count)
+            throw new ArgumentException("Product signals must contain one row per product.", nameof(signals));
+
         var opportunities = new List<MerchantSurplusOpportunity>();
 
         foreach (var signal in signals)
         {
             if (signal.ProductId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(signal.ProductName) ||
                 signal.AvailableStock < 0 ||
                 signal.UnitsLast30Days < 0 ||
                 signal.UnitsPrevious30Days < 0)
