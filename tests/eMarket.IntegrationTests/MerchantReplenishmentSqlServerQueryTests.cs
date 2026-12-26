@@ -109,7 +109,9 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 "ALTER TABLE [dbo].[OrderItems] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[InventoryLots] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[ProducerSupplyOffers] NOCHECK CONSTRAINT ALL; " +
-                "ALTER TABLE [dbo].[SupplierPurchaseOrders] NOCHECK CONSTRAINT ALL;");
+                "ALTER TABLE [dbo].[SupplierPurchaseOrders] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[Businesses] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[BusinessMembers] NOCHECK CONSTRAINT ALL;");
 
             var categoryResult = Category.Create(
                 businessId.Value, CategoryName.Create("Integration Test Category"));
@@ -126,7 +128,33 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             var product = productResult.Value!;
             Assert.True(product.Activate().IsSuccess);
 
-            var supplierBusinessId = BusinessId.New();
+            var supplierMerchantDetails = BusinessMerchantDetails.Create(
+                MerchantType.Personal,
+                "Integration Supplier",
+                "12345678901",
+                null,
+                null,
+                "supplier@test.invalid",
+                "+905000000002",
+                "Supplier Test Address",
+                "Batman",
+                "Türkiye",
+                "TR000000000000000000000000");
+            Assert.True(supplierMerchantDetails.IsSuccess);
+
+            var supplierBusinessResult = Business.Create(
+                BusinessName.Create("Integration Supplier"),
+                BusinessType.Grocery,
+                supplierMerchantDetails.Value!,
+                UserId.New());
+            Assert.True(supplierBusinessResult.IsSuccess);
+            var supplierBusiness = supplierBusinessResult.Value!;
+            Assert.True(supplierBusiness.Approve().IsSuccess);
+            Assert.True(supplierBusiness.SetIyzicoSubMerchant(
+                "integration-submerchant-key", "SUCCESS").IsSuccess);
+            Assert.True(supplierBusiness.Activate().IsSuccess);
+            db.Businesses.Add(supplierBusiness);
+            var supplierBusinessId = supplierBusiness.Id;
             var offerTimeUtc = DateTime.UtcNow;
             var offer = ProducerSupplyOffer.Create(
                 supplierBusinessId, product.Id,
