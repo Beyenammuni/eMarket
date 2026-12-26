@@ -440,6 +440,8 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - GitHub inspection cannot establish local uncommitted changes or local runtime behavior. A final local checkout/status and end-to-end seller-account smoke test remain required before claiming local deployment readiness.
 
 ## 27. Decision-engine hardening follow-up (2026-12-26)
+- The first CI build exposed a pre-existing compile blocker in `JsonResearchDataStore`: `LoadSyntheticDemandSimulationOptionsAsync` was duplicated and the first copy lacked its closing brace. The duplicate was removed and the remaining method body closed correctly; this fix is included in the hardening branch.
+
 
 - Merchant replenishment now withholds supplier scenarios when the complete-day lookback contains no observed sales. This prevents a zero-demand baseline from being presented as a supplier order recommendation merely because a verified offer exists. The response includes an explicit abstention warning; a verified offer is not described as missing in this case.
 - When sales exist on fewer than six days, the planner now emits a low-coverage warning so the seller can distinguish a weakly supported scenario from a calibrated forecast. It does not claim a statistical confidence interval.
