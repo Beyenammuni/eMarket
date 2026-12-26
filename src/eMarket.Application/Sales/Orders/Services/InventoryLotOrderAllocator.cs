@@ -72,7 +72,7 @@ public static class InventoryLotOrderAllocator
         if (!HasRequiredStock(branchId, requirements, inventories, lots, asOfDate))
             return false;
 
-        foreach (var requirement in requirements)
+        foreach (var requirement in AggregateRequirements(requirements))
         {
             var inventory = inventories.FirstOrDefault(x =>
                 x.BranchId == branchId &&
