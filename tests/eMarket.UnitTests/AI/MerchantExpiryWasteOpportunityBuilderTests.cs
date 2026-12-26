@@ -136,7 +136,7 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
     {
         var candidate = Candidate(
             Guid.NewGuid(), Guid.NewGuid(), "LOT-FX",
-            new DateOnly(2026, 12, 25), 5, 0, 25m, "USD", true);
+            new DateOnly(2026, 12, 25), 5, 1, 25m, "USD", true);
 
         var result = MerchantExpiryWasteOpportunityBuilder.Build(
             [candidate], new DateOnly(2026, 12, 24));
