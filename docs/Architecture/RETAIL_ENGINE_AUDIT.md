@@ -1,6 +1,15 @@
-# Pazora Retail Decision Engine — Repository Audit
-
-**Audit date:** 2026-12-22  
+> **Current verified snapshot — 2026-12-24.** The current backend implementation code snapshot is `fecc20f5acba6ea4770bbcfb708b586fff6d47ee`; later commits are documentation-only updates, including `e76556e`, `011a716`, and `eae0a46`; the current frontend snapshot is `6d1162c433580fef774558458001747e25c99b87`. GitHub inspection does not expose the developer's local working tree or prove that local changes are committed.
+>
+> **Current CI status:** backend mainline code run `51575922583` completed successfully, including build, unit/integration tests (SQL Server migration and lot lifecycle coverage), informational vulnerability audit, and production-container build. Frontend run `51576305940` completed successfully for the current frontend main commit. The documentation-only backend commits were pushed after the verified code run; they do not change application code.
+>
+> **PR #47:** merged into `main` (merge commit `879e99df79b20df286ad673474e922b4be335ab2`). Its PR-head CI passed; the current mainline CI result above also validates the merged code and subsequent implementation.
+>
+> **Already implemented:** merchant sales data-quality diagnostics and frontend display; chronological demand backtesting with daily and seasonal-naive baselines; an expanding-window empirical observed-sales interval; synthetic stockout-censoring research; production replenishment planning; lot-level cost capture; FEFO expiry-risk estimates; and a cost-backed maximum markdown ceiling.
+>
+> **Real-data boundary:** no authorized merchant sales/inventory dataset has been evaluated. The CSV templates under `docs/research/templates/` cover daily sales, availability snapshots, lots, purchase orders, and unavailable demand. Actual forecast accuracy, real stockout-censored demand, achieved service levels, optimized markdown performance, and measured waste/cost benefit remain unmeasured until a real dataset or pilot is available.
+>
+>
+**Initial audit date:** 2026-12-22  
 **Repository:** [Beyenammuni/eMarket](https://github.com/Beyenammuni/eMarket)  
 **Branch inspected:** `main`  
 **Scope:** Read-only inspection of the existing backend and its retail, merchant analytics, inventory, and nutrition capabilities.
@@ -322,3 +331,110 @@ Remaining gaps before calling this inventory optimization:
 - Each PR head had a successful CI run before merge. The final PR #40 run (51093778208) included the populated SQL Server replenishment scenario and completed build, tests (281 unit and 5 integration), vulnerability audit, and production Docker image build successfully.
 - The default `main` branch was verified to point to the final merge commit. No separate post-merge push workflow run was returned at the time of this update; do not represent that as a post-merge CI result.
 - The replenishment endpoint remains advisory: it does not create purchase orders or mutate stock/capacity. Operational validation with real merchant data and measured forecast performance remain outstanding.
+
+
+
+## 22. Daily-granularity demand backtesting and seasonal-naive baseline (2026-12-23)
+
+- Extended `MerchantDemandBacktestEvaluator` without changing the existing window-total `MeanAbsoluteError`, `WapePercent`, last-observed-day baseline, or their definitions.
+- Added daily MAE/WAPE for the seven-day moving-average forecast and last-observed-day baseline. Daily MAE scores each product-day observation in every chronological evaluation window; daily WAPE divides the sum of daily absolute errors by the sum of actual units over those same product-day observations.
+- Added a seasonal-naive baseline that predicts each evaluation day using the corresponding weekday from the final complete training week, repeating that seven-day pattern for horizons longer than seven days. It is evaluated on exactly the same product-days and rolling windows as the other methods; it never reads actuals from within the evaluation window.
+- Added both window-total and daily MAE/WAPE for seasonal naive. The window-total comparison is retained for consistency, but daily metrics are required to distinguish models when the horizon is seven days.
+- Seasonal-naive metrics are explicitly unavailable when the training window is shorter than seven days; the evaluator does not reach outside the training window to obtain prior-week observations.
+- Added unit tests for daily metric calculations, seasonal-naive window and daily metrics, short-training-window behavior, horizons longer than seven days (future-leakage guard), and zero-actual WAPE handling.
+- This is an implementation change only. No real merchant data was supplied or evaluated by this change, and it does not establish commercial forecast accuracy. Historical stockout-censored demand remains uncorrected.
+- Validation status: PR #45 (`https://github.com/Beyenammuni/eMarket/pull/45`) was merged on 2026-12-23. Its pull-request CI run 51346114303 completed successfully. This verifies the implementation and its automated tests; it does not establish real-merchant forecast accuracy.
+
+
+## 23. Synthetic replenishment policy replay merged (2026-12-24)
+
+- PR #47, [Compare periodic replenishment policies and baselines](https://github.com/Beyenammuni/eMarket/pull/47), was reviewed and squash-merged into `main`.
+- Merge commit: `879e99df79b20df286ad673474e922b4be335ab2`.
+- The PR changed 11 files and added a separate research-only replay path under `tools/Pazora.ResearchCatalog`; it does not alter production replenishment behavior or create purchase orders.
+- `SyntheticReplenishmentPolicyReplay` compares periodic-review order-up-to `(s,S)`, fixed-order-quantity `(s,Q)`, and no-replenishment policies against the same V2 synthetic latent-demand sequence. Scenario comparisons vary lead time, initial stock, demand multiplier, and per-order supplier capacity.
+- Reported outcomes include fill rate, lost sales, stockout days, average/ending on-hand inventory, orders, units ordered, supplier-capacity shortfall, holding cost, and outstanding pipeline.
+- The replay explicitly rejects non-synthetic datasets and incomplete product-day histories. Its policy uses a fixed configured forecast and does not inspect future latent demand when placing orders.
+- PR-head CI run 51361438568 completed successfully: build, test (including SQL Server migration and lot-lifecycle integration), informational vulnerability audit, and production container build all passed.
+- The post-merge push CI run 51571300162 was queued when this audit update was prepared; it must be checked separately before claiming post-merge CI success.
+- Scope limitations: this is a controlled synthetic simulator, not a historical merchant replay. It currently does not model MOQ/order multiples, per-order fixed costs, stochastic lead-time delays, perishability/expiry, returns, substitutions, or multi-echelon inventory. Average portfolio inventory is the sum of per-product average inventories, not a per-SKU normalized average.
+- No actual merchant data was introduced by this PR. Commercial fill rate, forecast accuracy, waste reduction, and cost benefit remain unmeasured.
+
+
+## 24. Merchant data-quality UI, backtest comparison, and uncertainty diagnostics (2026-12-24)
+
+- `MerchantAiAssistant.LoadFactsAsync` now runs `MerchantSalesDataQualityAnalyzer` on the selected business/branch reporting facts and includes the resulting `DataQuality` report in `MerchantAiInsights`.
+- The analyzer is evaluated before the legacy sales-facts validator. This allows reconcilable quality errors (such as daily/summary mismatches) to be returned as diagnostics rather than being discarded as a generic analytics failure. The assistant and chat avoid generating an LLM explanation when the report contains Error-severity diagnostics.
+- `eMarket.Web` now types and renders the data-quality report, including severity, diagnostic code, message, affected-record count, calendar coverage, and the explicit warning that missing sales rows cannot be distinguished from true zero-sales days by the current source.
+- The backtest frontend now displays daily MAE/WAPE for the moving-average, last-day-naive, and seasonal-naive baselines. It retains window-total metrics as secondary context.
+- `MerchantDemandBacktestEvaluator` now adds an expanding-window empirical central 80% observed-sales residual interval. Calibration uses only residuals from completed earlier evaluation windows, requires at least seven prior residuals, and excludes prior-window days that are not yet historical at the current forecast origin. The report includes interval evaluation count, observed coverage, average width, and method description.
+- This interval is an empirical uncertainty diagnostic for realized sales, not latent demand. It is not a calibrated probabilistic guarantee, and stockout censoring remains uncorrected.
+- `SyntheticStockoutCensoringEvaluator` was added to the file-based `Pazora.ResearchCatalog` tool. It uses V2's explicitly simulated latent demand and realized sales to quantify censored product-days, lost-sales share, and the forecast error of a realized-sales-trained moving average against latent future demand. A latent-demand-history forecast is reported only as a non-deployable oracle diagnostic.
+- The synthetic censoring evaluator rejects non-synthetic inputs, missing product/variant days, and inconsistent demand/inventory arithmetic. Its CLI command is `evaluate-stockout-censoring-v2`.
+- The synthetic censoring evaluator does not make production stockout evaluation available. The production schema still has no historical branch/product availability snapshots or persisted failed-demand attempts. Consequently `StockoutCensoringEvaluated` remains false for merchant backtests.
+- Validation state: frontend CI run 51572274770 passed for the backtest and interval UI. Backend CI for the newest stockout-censoring implementation was queued at the time of this audit update; check the latest run before treating the backend change as verified.
+- No authorized merchant sales/inventory dataset was supplied or evaluated. Real-world stockout-censored demand, forecast uncertainty calibration, achieved service levels, and waste/cost benefit remain outstanding.
+
+
+## 25. Current implementation and research-completion snapshot (2026-12-24)
+
+This section consolidates the current implementation after the historical phase log above.
+
+### 25.1 Data quality and merchant UI
+
+- `MerchantSalesDataQualityAnalyzer.Analyze` is called by `MerchantAiAssistant.LoadFactsAsync` using the selected reporting period's sales summary, daily sales, top products, and product signals.
+- Error-severity diagnostics prevent the assistant from generating an LLM explanation; the response still carries the quality report for the UI. The chat path also avoids an LLM call when the report is invalid.
+- `eMarket.Web/src/api/merchant-ai.api.ts` defines the diagnostics contract. `src/Pages/businesses/MerchantAiPage.tsx` renders severity, code, message, affected record count, calendar coverage, and the missing-sales-row caveat.
+- The analyzer now validates aggregate daily sales and product-level daily sales (duplicate product/day rows, invalid identities or negative units, out-of-period dates, and reconciliation to summary units). The assistant gates both product forecasts and the LLM explanation when Error diagnostics exist. It does not establish inventory freshness, physical-versus-recorded stock reconciliation, complete source ingestion, or historical stockout availability. Missing sales rows are informational because the current source cannot distinguish zero sales from absent data.
+
+### 25.2 Forecast evaluation and uncertainty
+
+- `MerchantDemandBacktestEvaluator` uses rolling chronological train/evaluation windows and reports window-total plus daily MAE/WAPE for moving average and last-day naive; it also reports seasonal-naive metrics on identical product-days.
+- The evaluator adds an expanding-window empirical central 80% residual interval for **observed sales**. It requires at least seven earlier residuals and adds current-window residuals only after that window is evaluated. This is an empirical diagnostic, not a probabilistic guarantee and not an interval for latent demand. Product/day rows absent from the current sales source are zero-filled by the forecast/backtest; because the source cannot prove ingestion completeness, this assumption must be disclosed and checked against explicit zero-sales rows in a merchant export.
+- `eMarket.Web/src/Pages/businesses/MerchantDemandBacktestPanel.tsx` displays daily baselines, product-level metrics, interval coverage, and width.
+- `SyntheticStockoutCensoringEvaluator` in `tools/Pazora.ResearchCatalog` quantifies censoring only where V2 simulated latent demand is known. Its oracle comparator is non-deployable and must remain labelled synthetic.
+- Production backtests still set `StockoutCensoringEvaluated = false`. Real evaluation requires historical branch/product/variant sellable-availability transitions and, where available, requested-but-unfulfilled demand.
+
+### 25.3 Replenishment and inventory
+
+- Production seller planning is exposed by `GET /api/seller/ai/replenishment` and uses branch-scoped observed demand, eligible lot stock, outstanding accepted/partially received inbound purchase orders, verified supplier offers, lead time, target service-level z-score, MOQ/order multiple, and supplier capacity.
+- The planner is advisory only. A configured target service level is not evidence of achieved service level; the normal approximation has not been calibrated against actual merchant history and can be weak for intermittent demand.
+- PR #47 adds a separate synthetic periodic-review policy replay for no-replenishment, fixed-order-quantity, and order-up-to policies. It is a research simulator, not the production planner and not evidence of commercial benefit.
+
+### 25.4 Expiry, cost exposure, and markdown ceiling
+
+- `InventoryLot` persists lot-level unit cost and currency. The corresponding migration is `20261224120000_AddInventoryLotCost`.
+- `MerchantExpiryWasteOpportunityBuilder` simulates daily demand depletion through successive expiry dates using the recent 30-day sales rate and FEFO ordering, then reports at-risk units and known cost exposure. A regression test verifies that units from an earlier-expiring lot do not mask risk in later lots.
+- When lot cost and current selling-price currency match, it calculates a minimum selling price consistent with the configured gross-margin floor and a maximum safe discount ceiling. Missing or mismatched costs prevent a markdown calculation. Expired, blocked, and storage-unverified lots are not markdown-eligible.
+- `GET /api/seller/inventory/expiry-waste-opportunities` is branch- and business-authorized. The inventory UI calls it and shows lot risk, cost exposure, and the maximum safe discount. The endpoint excludes variant-specific lots and base lots for products that have variants because the sales-rate and current-price sources are product-level, not variant-level; applying those aggregates to variants would be an unsupported assumption. The UI surfaces the number of excluded variant-scoped lots. The existing general surplus endpoint/page remains a separate non-expiry-aware heuristic.
+- This does not optimize a discount, estimate price elasticity or incremental sell-through, prove actual waste, or measure waste reduction. Those claims require controlled price/quantity observations and a holdout or pilot design.
+
+### 25.5 Real-data readiness and blockers
+
+Templates are available under `docs/research/templates/`:
+- `merchant-daily-sales.csv`
+- `merchant-availability-snapshots.csv`
+- `merchant-lots.csv`
+- `merchant-purchase-orders.csv`
+- `merchant-unavailable-demand.csv`
+
+A real-data run must preserve business/branch/product/variant scope, UTC timestamps, currency, source provenance, and authorization. It must validate duplicates, missing periods, returns/cancellations, inventory snapshots, receipts, and unavailable quantities before metrics are calculated. Customer-identifying fields must be excluded or pseudonymized.
+
+**Not complete:** real merchant backtest, real stockout-censoring evaluation, calibrated forecast intervals, achieved service-level validation, optimized markdown policy, and measured waste/cost improvement. These cannot be completed from the public catalog or synthetic datasets. They require an authorized merchant dataset or a participating store pilot.
+
+### 25.6 CI status boundary
+
+- Backend implementation code snapshot `fecc20f5acba6ea4770bbcfb708b586fff6d47ee`: mainline run `51575922583` completed with **success**. The build, unit/integration tests (including SQL Server migration and lot lifecycle integration), informational vulnerability audit, and production-container build all passed.
+- Current frontend snapshot `6d1162c433580fef774558458001747e25c99b87`: run `51576305940` completed with **success**.
+- Documentation-only backend commits `e76556e` and `011a716` followed the verified backend code commit. They update the audit and validation records but do not alter application code.
+
+## 26. Related-work positioning and final integration review (2026-12-24)
+
+- Added [RELATED_WORK_AND_RESEARCH_POSITIONING.md](../research/RELATED_WORK_AND_RESEARCH_POSITIONING.md), a focused literature comparison covering retail forecasting, censored demand, integrated forecasting/inventory control, forecast utility, perishable-food planning, and recent stockout-annotated benchmark work.
+- Research-positioning conclusion: the current implementation is an applied, auditable system-integration and evaluation contribution. It must not be described as a novel forecasting algorithm, an optimal replenishment algorithm, or a proven waste-reduction method.
+- Frontend repository Beyenammuni/eMarket.Web: PR #32 (seller replenishment panel) and PR #34 (historical demand backtest panel) are merged. The current main version of MerchantDemandBacktestPanel.tsx already displays daily moving-average, last-day-naive, and seasonal-naive metrics plus the empirical observed-sales interval.
+- Frontend PR #35 was closed as superseded, not merged. It was 17 commits behind main and proposed an older, less complete version of the backtest panel. The closure comment records that the mainline implementation is the source of truth.
+- The backend mainline CI run 51575922583 completed successfully. The current audit records frontend main CI run 51576305940 as successful; the run details were not independently retrievable during this review, so retain the recorded status rather than claiming a new run was executed here.
+- Additional replenishment limitation found in source review: SupplierPurchaseOrder persists creation/acceptance/receipt timestamps but no expected-arrival timestamp. The planner therefore adds all outstanding accepted/partially received purchase-order units to the inventory position without time-phasing them against a delivery date. Supplier lead time is used for new offer scenarios, not as a verified ETA for existing inbound orders.
+- Other explicit production limits remain: demand and stock are aggregated by ProductId, not variant; returns/post-sale adjustments are not deducted from demand; missing sales rows are treated as zero in backtests; historical stockout censoring is not evaluated; and expiry/markdown outputs are estimates/ceilings rather than measured waste or optimized price response.
+- No authorized real merchant dataset has been supplied or evaluated. Batman Sanal Market remains an observed public catalog snapshot only. Synthetic V2 demand, stock, latent demand, and policy replay outputs must remain labelled synthetic.
+- GitHub inspection cannot establish local uncommitted changes or local runtime behavior. A final local checkout/status and end-to-end seller-account smoke test remain required before claiming local deployment readiness.
