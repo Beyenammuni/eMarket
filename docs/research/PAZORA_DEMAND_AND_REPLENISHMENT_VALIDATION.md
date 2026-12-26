@@ -100,6 +100,7 @@ Record the exact business/branch scope, UTC range, evaluation-window count, prod
 
 1. **Run on actual sales:** obtain authorized transaction history with product ID, order-created date, and quantity. Verify date coverage, duplicates, returns/cancellations, and ingestion completeness. The public catalog cannot supply this.
 2. **Strengthen baselines:** add a seasonal-naive comparator (same weekday from the prior week) alongside the current last-day naive baseline. Compare every model on identical rolling windows.
+2. **Baselines implemented:** the seasonal-naive comparator (same weekday from the final complete training week) and daily MAE/WAPE for moving-average, last-day naive, and seasonal-naive forecasts are implemented in `MerchantDemandBacktestEvaluator`. PR #45 was merged and its CI run 51346114303 passed. Compare all models on identical rolling product-day windows. This is implementation verification, not proof that any model is more accurate on merchant data.
 3. **Interpret stockouts:** acquire historical on-hand/availability and inbound receipt history. Sales-only data are censored when stock is unavailable; zero sales must not automatically be interpreted as zero latent demand.
 4. **Validate replenishment:** evaluate stockout rate, fill rate/service level, excess inventory, and capacity shortfall on a chronological holdout or replay using actual historical inventory and receipts. A requested service-level percentage is not evidence that the achieved service level met that target.
 5. **Publish the experiment report:** document dataset provenance, data cleaning, train/test windows, baseline definitions, metrics, scenario assumptions, confidence/uncertainty, and limitations. Separate observed, derived, and simulated values in every table.
@@ -107,3 +108,79 @@ Record the exact business/branch scope, UTC range, evaluation-window count, prod
 ## 6. Current conclusion
 
 The software now contains a product-level moving-average forecast, a chronological backtest evaluator and seller API, and an advisory lead-time replenishment calculator. Synthetic sensitivity examples can verify expected calculator behavior. **Actual merchant forecast accuracy, actual service-level performance, and real-world replenishment benefit remain unmeasured until authorized historical sales and inventory data are evaluated.**
+The software now contains a product-level moving-average forecast, chronological backtesting with daily and window-total moving-average/last-day/seasonal-naive metrics, a seller backtest API, and an advisory lead-time replenishment calculator. The separate `Pazora.ResearchCatalog` tool also contains a synthetic periodic-review policy replay and scenario comparison for no-replenishment, fixed-quantity, and order-up-to policies (PR #47, merged 2026-12-24; PR-head CI passed). These synthetic replays verify deterministic policy behavior and sensitivity only. **Actual merchant forecast accuracy, achieved service level, historical replenishment performance, and real-world waste/cost benefit remain unmeasured until authorized historical sales, inventory, and receipt data are evaluated.**
+
+
+## 7. Synthetic replenishment policy replay (implemented; not merchant evidence)
+
+PR #47 was merged into `main` on 2026-12-24 (merge commit `879e99df79b20df286ad673474e922b4be335ab2`). The research-only `Pazora.ResearchCatalog` tool can replay a fixed-forecast periodic-review policy against explicitly synthetic V2 latent demand and compare no-replenishment, fixed-order-quantity, and order-up-to scenarios on the same dataset.
+
+The replay reports fill rate, lost sales, stockout days, average/ending inventory, orders, units ordered, supplier-capacity shortfall, holding cost, and outstanding pipeline. It rejects non-synthetic inputs and missing product-days. The policy does not read future latent demand to make order decisions.
+
+PR-head CI run 51361438568 passed build, tests (including SQL Server migration and lot-lifecycle integration), informational vulnerability audit, and production container build. The post-merge CI run was still queued at the time of this document update.
+
+Important limitations: the replay is not connected to actual merchant transactions and is not the production planner. It does not yet model MOQ/order multiples, fixed ordering costs, stochastic delivery delays, perishable inventory/expiry, returns, substitutions, or multi-echelon supply. No commercial or scientific superiority claim can be made from these synthetic scenarios.
+
+
+## 8. Uncertainty and stockout-censoring diagnostics
+
+### Observed-sales prediction interval
+
+The chronological backtest now computes an expanding-window empirical central 80% interval for daily observed sales. For each forecast window, the lower and upper residual offsets are the empirical 10th and 90th percentiles of completed earlier out-of-sample daily residuals for that product. At least seven prior residuals are required. Current-window actuals are added to the calibration pool only after the entire window has been evaluated, and prior-window residual dates at or after the current forecast origin are excluded.
+
+The report includes the number of product-day interval evaluations, realized coverage, and average interval width. Coverage is measured, not assumed to be 80%. This is an empirical diagnostic rather than a formal coverage guarantee; small calibration samples, nonstationarity, and serial dependence can reduce reliability.
+
+Crucially, this interval describes **realized sales**, not latent demand. When stock is unavailable, realized sales are censored and this interval does not recover the unobserved units.
+
+### Synthetic stockout-censoring experiment
+
+`SyntheticStockoutCensoringEvaluator` operates only on V2 synthetic datasets where latent demand and lost sales are known by construction. It reports:
+- Product-days with positive simulated lost sales.
+- Latent demand, realized sales, and lost-sales units.
+- Lost sales as a share of latent demand.
+- Chronological forecast error when training on realized sales but scoring against future latent demand.
+- A latent-demand-history oracle comparator, explicitly marked as non-deployable.
+
+A deterministic unit-test fixture verifies the arithmetic: 7 of 21 product-days are censored, 33 of 105 latent-demand units are lost, and the realized-sales-trained moving average has 47.14% WAPE against latent demand while the latent-demand oracle has 0% WAPE on that fixture. These values validate the test fixture only; they are not a general simulation result or merchant evidence.
+
+### Real merchant stockout evaluation — still blocked by source data
+
+The current production sales repository has no historical product/branch availability timeline or persisted failed-demand attempts. Current `BranchInventory.UpdatedAt` is only the last update timestamp and cannot reconstruct past stock levels. Current inventory lots and order-lot allocations do not provide a complete daily history of sellable availability. Therefore the production endpoint continues to return `stockoutCensoringEvaluated = false`, and zero realized sales must not be interpreted as zero demand.
+
+To enable real evaluation, the next production-data capability must capture append-only branch/product sellable-availability transitions (including lot eligibility, storage verification, expiry, receipts, sales, cancellations, and stock adjustments) and, where legally/operationally appropriate, quantities requested but unavailable at checkout. Historical data before capture begins cannot be reconstructed unless the merchant can supply archived inventory/receipt exports.
+
+Acceptance criteria for real evaluation:
+1. Validate branch/product/variant scope and business isolation.
+2. Reconstruct sellable availability through time, not only current stock.
+3. Mark product-days with any unavailable interval as censored; preserve the distinction between observed sales and unknown lost demand.
+4. Exclude or explicitly model censored observations during training and evaluation; never replace unknown lost demand with zero.
+5. Compare observed-sales forecasts against a censoring-aware method on identical chronological holdout windows.
+6. Report censored coverage, lost-demand bounds/estimates, interval coverage, and sensitivity to assumptions.
+
+
+## 9. Lot expiry, FEFO sell-through, and markdown ceiling
+
+Lot-level `UnitCost` and `CostCurrency` are now captured at supplier receipt from the purchase-order unit-price snapshot or optionally during manual lot receipt. Existing lots have unknown historical cost until a verified cost is supplied.
+
+The expiry-risk builder simulates demand day by day in FEFO order. This matters because leftover units from an earlier lot that expires must not be treated as available to cover demand before a later lot expires. For each in-horizon lot it estimates the remaining units at risk and their recorded acquisition-cost exposure.
+
+If cost currency matches current selling-price currency, the minimum selling price is calculated from the configured gross-margin floor:
+
+`minimumSellingPrice = unitCost / (1 - minimumGrossMarginFraction)`
+
+The maximum discount is the difference between current price and this floor as a percentage of current price. This is a margin-preserving ceiling, not an optimized markdown. The system does not estimate price elasticity, discount-induced demand lift, handling costs, salvage value, or full write-off economics. Expired, blocked, storage-unverified, cost-unknown, or currency-mismatched lots do not receive a markdown recommendation. Variant-scoped lots and base lots for products with variants are excluded until variant-level sales and price facts are available.
+
+The endpoint and inventory UI are advisory only; they do not change prices or stock. Demand rate is based on observed sales, so past stockouts can bias the estimate downward.
+
+## 10. Real merchant validation prerequisites
+
+A reproducible data specification and five header-only CSV templates are now available in `docs/research/REAL_MERCHANT_DATA_REQUIREMENTS.md` and `docs/research/templates/`.
+
+The templates cover:
+- Daily product/branch sales, including explicit zero-sales days.
+- Append-only sellable-availability snapshots.
+- Lot expiry, remaining quantity, storage status, and lot-level cost.
+- Supplier orders and receipts, including lead time and order constraints.
+- Failed or partially fulfilled demand attempts.
+
+No authorized real merchant dataset has been supplied or evaluated. Therefore the real-world backtest, actual stockout-censored demand assessment, uncertainty calibration on merchant data, measured waste reduction, and measured commercial benefit remain outstanding. The synthetic censoring evaluator is a controlled research diagnostic only; it is not evidence from a retailer.

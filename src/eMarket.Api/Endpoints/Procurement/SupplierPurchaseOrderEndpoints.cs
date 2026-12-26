@@ -297,7 +297,8 @@ public static class SupplierPurchaseOrderEndpoints
                     }
 
                     var lot = InventoryLot.Receive(order.DestinationBranchId, order.ProductId, null,
-                        request.LotCode, DateTime.UtcNow, request.ExpiryDate, request.Quantity, request.StorageCondition);
+                        request.LotCode, DateTime.UtcNow, request.ExpiryDate, request.Quantity, request.StorageCondition,
+                        order.UnitPriceSnapshot, order.Currency);
                     db.InventoryLots.Add(lot);
                     updated = order;
                     await db.SaveChangesAsync(token);

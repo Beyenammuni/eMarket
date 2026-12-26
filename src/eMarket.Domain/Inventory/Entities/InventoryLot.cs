@@ -9,7 +9,9 @@ public sealed class InventoryLot
 
     private InventoryLot(Guid id, BranchId branchId, ProductId productId, Guid? variantId,
         string lotCode, DateTime receivedAtUtc, DateOnly? expiryDate, int quantityReceived,
-        string? storageCondition)
+        string? storageCondition,
+        decimal? unitCost,
+        string? costCurrency)
     {
         Id = id;
         BranchId = branchId;
@@ -22,6 +24,8 @@ public sealed class InventoryLot
         QuantityRemaining = quantityReceived;
         ReservedQuantity = 0;
         StorageCondition = storageCondition;
+        UnitCost = unitCost;
+        CostCurrency = costCurrency;
         IsBlocked = false;
         CreatedAtUtc = receivedAtUtc;
         UpdatedAtUtc = receivedAtUtc;
@@ -38,6 +42,8 @@ public sealed class InventoryLot
     public int QuantityRemaining { get; private set; }
     public int ReservedQuantity { get; private set; }
     public string? StorageCondition { get; private set; }
+    public decimal? UnitCost { get; private set; }
+    public string? CostCurrency { get; private set; }
     public DateTime? StorageVerifiedAtUtc { get; private set; }
     public bool IsBlocked { get; private set; }
     public string? BlockReason { get; private set; }
@@ -51,7 +57,8 @@ public sealed class InventoryLot
         (!ExpiryDate.HasValue || ExpiryDate.Value >= asOfDate.AddDays(minimumRemainingShelfLifeDays));
 
     public static InventoryLot Receive(BranchId branchId, ProductId productId, Guid? variantId,
-        string lotCode, DateTime receivedAtUtc, DateOnly? expiryDate, int quantity, string? storageCondition)
+        string lotCode, DateTime receivedAtUtc, DateOnly? expiryDate, int quantity, string? storageCondition,
+        decimal? unitCost = null, string? costCurrency = null)
     {
         ArgumentNullException.ThrowIfNull(branchId);
         ArgumentNullException.ThrowIfNull(productId);
@@ -63,9 +70,16 @@ public sealed class InventoryLot
             throw new ArgumentOutOfRangeException(nameof(quantity));
         if (expiryDate.HasValue && expiryDate.Value < DateOnly.FromDateTime(receivedAtUtc))
             throw new ArgumentException("Expiry date cannot be before the receipt date.", nameof(expiryDate));
+        if (unitCost.HasValue && unitCost.Value < 0m)
+            throw new ArgumentOutOfRangeException(nameof(unitCost));
+        if (unitCost.HasValue && (string.IsNullOrWhiteSpace(costCurrency) || costCurrency.Trim().Length != 3))
+            throw new ArgumentException("A three-letter currency is required when unit cost is supplied.", nameof(costCurrency));
+        if (!unitCost.HasValue && !string.IsNullOrWhiteSpace(costCurrency))
+            throw new ArgumentException("Cost currency cannot be supplied without a unit cost.", nameof(costCurrency));
 
         return new InventoryLot(Guid.NewGuid(), branchId, productId, variantId,
-            lotCode.Trim(), receivedAtUtc, expiryDate, quantity, storageCondition?.Trim());
+            lotCode.Trim(), receivedAtUtc, expiryDate, quantity, storageCondition?.Trim(),
+            unitCost, unitCost.HasValue ? costCurrency!.Trim().ToUpperInvariant() : null);
     }
 
     public void VerifyStorage(string? verificationNote, DateTime verifiedAtUtc)

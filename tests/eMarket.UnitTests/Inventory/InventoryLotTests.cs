@@ -102,5 +102,36 @@ public sealed class InventoryLotTests
             null, 0, null));
     }
 
+
+    [Fact]
+    public void Receive_PreservesLotSpecificPurchaseCostAndNormalizesCurrency()
+    {
+        var now = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+
+        var lot = InventoryLot.Receive(
+            BranchId.New(), ProductId.New(), null,
+            "LOT-COST-001", now, DateOnly.FromDateTime(now).AddDays(10), 4, "Refrigerated",
+            25.50m, "try");
+
+        Assert.Equal(25.50m, lot.UnitCost);
+        Assert.Equal("TRY", lot.CostCurrency);
+    }
+
+    [Fact]
+    public void Receive_RejectsIncompleteOrNegativeLotCost()
+    {
+        var now = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+
+        Assert.Throws<ArgumentException>(() => InventoryLot.Receive(
+            BranchId.New(), ProductId.New(), null, "LOT-COST-002", now,
+            null, 1, null, 25m, null));
+        Assert.Throws<ArgumentException>(() => InventoryLot.Receive(
+            BranchId.New(), ProductId.New(), null, "LOT-COST-003", now,
+            null, 1, null, null, "TRY"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => InventoryLot.Receive(
+            BranchId.New(), ProductId.New(), null, "LOT-COST-004", now,
+            null, 1, null, -1m, "TRY"));
+    }
+
     private static DateOnly nowDate() => new(2026, 12, 18);
 }

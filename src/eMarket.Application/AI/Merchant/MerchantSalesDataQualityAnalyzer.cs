@@ -38,11 +38,13 @@ public static class MerchantSalesDataQualityAnalyzer
         DateTime toUtc,
         MerchantSalesSummary summary,
         IReadOnlyList<MerchantDailySales> dailySales,
+        IReadOnlyList<MerchantProductDailySales> productDailySales,
         IReadOnlyList<MerchantTopProduct> topProducts,
         IReadOnlyList<MerchantProductSignal> productSignals)
     {
         ArgumentNullException.ThrowIfNull(summary);
         ArgumentNullException.ThrowIfNull(dailySales);
+        ArgumentNullException.ThrowIfNull(productDailySales);
         ArgumentNullException.ThrowIfNull(topProducts);
         ArgumentNullException.ThrowIfNull(productSignals);
 
@@ -138,6 +140,57 @@ public static class MerchantSalesDataQualityAnalyzer
                 "DAILY_SALES_SUMMARY_MISMATCH",
                 MerchantDataQualitySeverity.Error,
                 "Daily sales totals do not reconcile with the sales summary.");
+        }
+
+        var duplicateProductDays = productDailySales
+            .GroupBy(x => new { x.ProductId, Day = x.Date.Date })
+            .Where(x => x.Count() > 1)
+            .ToArray();
+
+        if (duplicateProductDays.Length > 0)
+        {
+            Add(
+                "DUPLICATE_PRODUCT_DAILY_SALES_DATE",
+                MerchantDataQualitySeverity.Error,
+                "More than one product-level sales row exists for the same product and calendar date.",
+                duplicateProductDays.Sum(x => x.Count() - 1));
+        }
+
+        var invalidProductDailyRows = productDailySales
+            .Where(x =>
+                x.ProductId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(x.ProductName) ||
+                x.UnitsSold < 0)
+            .ToArray();
+
+        if (invalidProductDailyRows.Length > 0)
+        {
+            Add(
+                "INVALID_PRODUCT_DAILY_SALES_FACT",
+                MerchantDataQualitySeverity.Error,
+                "Product-level daily sales contains an empty product ID, missing name, or negative units.",
+                invalidProductDailyRows.Length);
+        }
+
+        var productDailyOutsidePeriod = productDailySales
+            .Where(x => x.Date.Date < firstCalendarDay || x.Date.Date > lastCalendarDay)
+            .ToArray();
+
+        if (productDailyOutsidePeriod.Length > 0)
+        {
+            Add(
+                "PRODUCT_DAILY_SALES_OUTSIDE_REPORTING_PERIOD",
+                MerchantDataQualitySeverity.Error,
+                "Product-level daily sales contains calendar dates outside the requested reporting period.",
+                productDailyOutsidePeriod.Length);
+        }
+
+        if (productDailySales.Sum(x => x.UnitsSold) != summary.TotalUnitsSold)
+        {
+            Add(
+                "PRODUCT_DAILY_SALES_SUMMARY_MISMATCH",
+                MerchantDataQualitySeverity.Error,
+                "Product-level daily sales units do not reconcile with the sales summary.");
         }
 
         var invalidTopProducts = topProducts

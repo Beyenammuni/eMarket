@@ -16,6 +16,8 @@ public sealed class InventoryLotConfiguration : IEntityTypeConfiguration<Invento
         {
             table.HasCheckConstraint("CK_InventoryLots_Quantities",
                 "[QuantityReceived] > 0 AND [QuantityRemaining] >= 0 AND [ReservedQuantity] >= 0 AND [ReservedQuantity] <= [QuantityRemaining] AND [QuantityRemaining] <= [QuantityReceived]");
+            table.HasCheckConstraint("CK_InventoryLots_Cost",
+                "([UnitCost] IS NULL AND [CostCurrency] IS NULL) OR ([UnitCost] >= 0 AND [CostCurrency] IS NOT NULL AND LEN([CostCurrency]) = 3)");
         });
 
         builder.HasKey(x => x.Id);
@@ -32,6 +34,8 @@ public sealed class InventoryLotConfiguration : IEntityTypeConfiguration<Invento
         builder.Property(x => x.QuantityRemaining).IsRequired();
         builder.Property(x => x.ReservedQuantity).IsRequired();
         builder.Property(x => x.StorageCondition).HasMaxLength(500);
+        builder.Property(x => x.UnitCost).HasPrecision(18, 2);
+        builder.Property(x => x.CostCurrency).HasMaxLength(3);
         builder.Property(x => x.StorageVerifiedAtUtc);
         builder.Property(x => x.IsBlocked).IsRequired();
         builder.Property(x => x.BlockReason).HasMaxLength(500);

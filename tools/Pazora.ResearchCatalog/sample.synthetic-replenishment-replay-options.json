@@ -1,0 +1,10 @@
+{
+  "forecastDailyDemandUnits": 2.0,
+  "leadTimeDays": 3,
+  "reviewPeriodDays": 1,
+  "initialInventoryUnits": 20,
+  "safetyStockUnits": 2,
+  "supplierCapacityPerOrderUnits": 100,
+  "demandMultiplier": 1.0,
+  "holdingCostPerUnitPerDay": 0.01
+}

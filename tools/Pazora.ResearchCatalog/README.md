@@ -73,3 +73,47 @@ The source catalog's `inStock`/`outOfStock` field is a single point-in-time obse
 - Do not use synthetic records for actual inventory, procurement, financial reporting, or claims about Batman Sanal Market.
 
 The research-data directory should be kept outside the application database and excluded from source control when it contains collected source data.
+
+
+## Replenishment policy replay (V2 synthetic scenarios)
+
+After generating a V2 simulation dataset, replay a periodic-review `(s, S)` policy against its synthetic latent-demand series:
+
+```powershell
+dotnet run --project tools/Pazora.ResearchCatalog -- replay-simulation-v2 .\\research-data\\synthetic-demand-simulations-v2\\<dataset-id>.json .\\tools\\Pazora.ResearchCatalog\\sample.synthetic-replenishment-replay-options.json .\\research-data\\synthetic-replenishment-replays\\<scenario-id>.json
+```
+
+The replay forecast is an explicit input fixed before the simulation. The policy does not read future latent demand when placing orders. Change `leadTimeDays`, `initialInventoryUnits`, `supplierCapacityPerOrderUnits`, `safetyStockUnits`, or `demandMultiplier` to run controlled scenarios. `demandMultiplier` changes the simulated demand environment but does not change the policy's configured forecast.
+
+Outputs include fill rate, lost sales, stockout days, average/ending inventory, orders, units ordered, supplier-capacity shortfall, holding cost, and outstanding pipeline. Every result is marked `SYNTHETIC SCENARIO ONLY`; these metrics are not commercial accuracy or retailer performance evidence.
+
+
+## Replenishment scenario comparison and baselines
+
+Use a single V2 synthetic dataset to compare policies and controlled input changes on identical demand:
+
+```powershell
+dotnet run --project tools/Pazora.ResearchCatalog -- compare-replenishment-v2 .\\research-data\\synthetic-demand-simulations-v2\\<dataset-id>.json .\\tools\\Pazora.ResearchCatalog\\sample.synthetic-replenishment-scenarios.json .\\research-data\\synthetic-replenishment-comparisons\\<comparison-id>.json
+```
+
+The checked-in scenario set includes three policy comparators:
+- `noReplenishment`: no purchase orders; a lower-bound operational baseline.
+- `fixedOrderQuantity`: an `(s, Q)` reorder-point policy with a fixed order quantity.
+- `orderUpToLevel`: the proposed `(s, S)` order-up-to policy.
+
+It also varies supplier lead time, initial inventory, demand multiplier, and per-order supplier capacity. All scenarios use the same dataset and report fill rate, lost sales, stockout days, average/ending inventory, orders, supplier-capacity shortfall, holding cost, and outstanding pipeline. The comparison is synthetic and does not establish retailer performance.
+
+
+## Stockout-censoring evaluation (V2 synthetic only)
+
+Run the evaluator against a generated V2 dataset:
+
+```powershell
+dotnet run --project tools/Pazora.ResearchCatalog -- evaluate-stockout-censoring-v2 .\research-data\synthetic-demand-simulations-v2\<dataset-id>.json .\research-data\synthetic-stockout-censoring\<report-id>.json
+```
+
+The evaluator uses the V2 simulated `LatentDemandQuantity` as known ground truth and compares it with `RealizedSalesQuantity` after inventory constraints. It reports lost units, censored product-days, and the lost-demand share. It also performs chronological rolling evaluation: a forecast trained on realized sales is scored against future latent demand and compared with an oracle diagnostic trained on latent demand history.
+
+The latent-demand oracle is not deployable because real merchants do not observe latent demand during stockouts. Its only purpose is to quantify the forecast distortion caused by sales censoring in a controlled simulation. All output is marked `SYNTHETIC CENSORING EXPERIMENT ONLY`.
+
+This experiment does **not** establish real merchant stockout periods or lost demand. The production sales source still lacks historical product/branch availability snapshots and failed-demand observations. Real-world evaluation requires authorized inventory availability/receipt history or a prospective stock-availability event log; zero realized sales must not be reinterpreted as zero demand.

@@ -1,0 +1,104 @@
+{
+  "name": "lead-time-inventory-demand-capacity-and-policy-baselines",
+  "scenarios": [
+    {
+      "name": "baseline-no-replenishment",
+      "options": {
+        "policyType": "noReplenishment",
+        "forecastDailyDemandUnits": 4,
+        "leadTimeDays": 2,
+        "reviewPeriodDays": 1,
+        "initialInventoryUnits": 4,
+        "safetyStockUnits": 0,
+        "supplierCapacityPerOrderUnits": 100,
+        "demandMultiplier": 1,
+        "holdingCostPerUnitPerDay": 0.01
+      }
+    },
+    {
+      "name": "baseline-fixed-order-quantity",
+      "options": {
+        "policyType": "fixedOrderQuantity",
+        "fixedOrderQuantityUnits": 8,
+        "forecastDailyDemandUnits": 4,
+        "leadTimeDays": 2,
+        "reviewPeriodDays": 1,
+        "initialInventoryUnits": 4,
+        "safetyStockUnits": 0,
+        "supplierCapacityPerOrderUnits": 100,
+        "demandMultiplier": 1,
+        "holdingCostPerUnitPerDay": 0.01
+      }
+    },
+    {
+      "name": "proposed-order-up-to-s-s",
+      "options": {
+        "policyType": "orderUpToLevel",
+        "forecastDailyDemandUnits": 4,
+        "leadTimeDays": 2,
+        "reviewPeriodDays": 1,
+        "initialInventoryUnits": 4,
+        "safetyStockUnits": 0,
+        "supplierCapacityPerOrderUnits": 100,
+        "demandMultiplier": 1,
+        "holdingCostPerUnitPerDay": 0.01
+      }
+    },
+    {
+      "name": "lead-time-5-days",
+      "options": {
+        "policyType": "orderUpToLevel",
+        "forecastDailyDemandUnits": 4,
+        "leadTimeDays": 5,
+        "reviewPeriodDays": 1,
+        "initialInventoryUnits": 4,
+        "safetyStockUnits": 0,
+        "supplierCapacityPerOrderUnits": 100,
+        "demandMultiplier": 1,
+        "holdingCostPerUnitPerDay": 0.01
+      }
+    },
+    {
+      "name": "high-initial-inventory",
+      "options": {
+        "policyType": "orderUpToLevel",
+        "forecastDailyDemandUnits": 4,
+        "leadTimeDays": 2,
+        "reviewPeriodDays": 1,
+        "initialInventoryUnits": 12,
+        "safetyStockUnits": 0,
+        "supplierCapacityPerOrderUnits": 100,
+        "demandMultiplier": 1,
+        "holdingCostPerUnitPerDay": 0.01
+      }
+    },
+    {
+      "name": "demand-surge-125-percent",
+      "options": {
+        "policyType": "orderUpToLevel",
+        "forecastDailyDemandUnits": 4,
+        "leadTimeDays": 2,
+        "reviewPeriodDays": 1,
+        "initialInventoryUnits": 4,
+        "safetyStockUnits": 0,
+        "supplierCapacityPerOrderUnits": 100,
+        "demandMultiplier": 1.25,
+        "holdingCostPerUnitPerDay": 0.01
+      }
+    },
+    {
+      "name": "supplier-capacity-3-units",
+      "options": {
+        "policyType": "orderUpToLevel",
+        "forecastDailyDemandUnits": 4,
+        "leadTimeDays": 2,
+        "reviewPeriodDays": 1,
+        "initialInventoryUnits": 4,
+        "safetyStockUnits": 0,
+        "supplierCapacityPerOrderUnits": 3,
+        "demandMultiplier": 1,
+        "holdingCostPerUnitPerDay": 0.01
+      }
+    }
+  ]
+}
