@@ -212,8 +212,12 @@ public sealed class MerchantReplenishmentPlanningService(
             var warnings = new List<string>
             {
                 "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
-                "Returns and post-sale adjustments are not currently deducted from historical unit demand."
+                "Returns and post-sale adjustments are not currently deducted from historical unit demand.",
+                "Days without recorded orders are treated as zero sales; missing sales feeds and stockout-censored demand cannot be distinguished from true zero demand.",
+                "Verified supplier offers do not declare branch delivery coverage; confirm that each supplier can serve this branch before ordering."
             };
+            if (inboundByKey.GetValueOrDefault(key) > 0)
+                warnings.Add("Accepted inbound units are counted without an expected-arrival date; arrival before the planning horizon is not verified.");
             if (daysWithSales is > 0 and < 6)
                 warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; treat replenishment scenarios as low-coverage estimates, not calibrated demand forecasts.");
             if (!hasObservedSales)
