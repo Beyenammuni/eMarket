@@ -55,12 +55,31 @@ public static class CustomerWishlistEndpoints
                     product.StockQuantity,
                     product.Status
                 })
+            .Join(
+                db.Businesses.AsNoTracking(),
+                item => item.BusinessId,
+                business => business.Id,
+                (item, business) => new
+                {
+                    item.ProductId,
+                    item.CreatedAtUtc,
+                    item.BusinessId,
+                    BusinessName = business.Name.Value,
+                    item.Name,
+                    item.Description,
+                    item.Amount,
+                    item.Currency,
+                    item.ImageUrl,
+                    item.StockQuantity,
+                    item.Status
+                })
             .OrderByDescending(item => item.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
         var response = rows.Select(item => new CustomerWishlistItemResponse(
             item.ProductId.Value,
             item.BusinessId.Value,
+            item.BusinessName,
             item.Name.Value,
             item.Description.Value,
             item.Amount,
@@ -135,6 +154,7 @@ public static class CustomerWishlistEndpoints
     public sealed record CustomerWishlistItemResponse(
         Guid ProductId,
         Guid BusinessId,
+        string BusinessName,
         string Name,
         string Description,
         decimal Price,
