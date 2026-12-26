@@ -62,7 +62,8 @@ public static class AuthEndpoints
         {
             login.UserId,
             login.Email,
-            login.AccessToken
+            login.AccessToken,
+            login.Roles
         });
     }
 
