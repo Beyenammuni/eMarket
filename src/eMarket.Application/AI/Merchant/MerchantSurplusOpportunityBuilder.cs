@@ -51,7 +51,7 @@ public static class MerchantSurplusOpportunityBuilder
                     Estimated14DayDemand: 0,
                     EstimatedExcessUnits: 0,
                     EstimatedStockCoverDays: null,
-                    Signal: "No sales were observed in the latest 30 days despite sales in the previous 30 days; current demand evidence is insufficient to quantify surplus.",
+                    Signal: "No sales in the latest 30 days were observed despite sales in the previous 30 days; current demand evidence is insufficient to quantify surplus.",
                     RecommendedAction: "Do not treat all available stock as excess. Verify sales-feed completeness, stockout history, product availability and expiry before deciding on markdown, bundle or donation.",
                     Confidence: "Insufficient recent demand history",
                     RequiresExpiryReview: true));
