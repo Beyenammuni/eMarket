@@ -182,29 +182,32 @@ public sealed class MerchantReplenishmentPlanningService(
             var eligibleLotStock = eligibleLotStockByKey.GetValueOrDefault(key);
             var aggregateAvailableStock = aggregateStockByKey.GetValueOrDefault(key);
             var eligibleOnHand = Math.Min(eligibleLotStock, aggregateAvailableStock);
-            var supplierScenarios = offers
-                .Where(x => x.ProductId == key.ProductId &&
-                    x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(x => x.LeadTimeDays).ThenBy(x => x.UnitPrice)
-                .ThenBy(x => x.SupplierBusinessId)
-                .Select(offer => new MerchantSupplierReplenishmentScenario(
-                    offer.SupplierBusinessId, offer.IsLocal, offer.UnitPrice, offer.Currency,
-                    MerchantReplenishmentCalculator.Calculate(
-                        samples, serviceLevelPercent, offer.LeadTimeDays,
-                        eligibleOnHand,
-                        inboundByKey.GetValueOrDefault(key),
-                        offer.AvailableUnits,
-                        offer.MinimumOrderQuantity, offer.OrderMultipleUnits)))
-                .ToArray();
+            var hasObservedSales = samples.Any(x => x.UnitsSold > 0);
+            var supplierScenarios = hasObservedSales
+                ? offers
+                    .Where(x => x.ProductId == key.ProductId &&
+                        x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(x => x.LeadTimeDays).ThenBy(x => x.UnitPrice)
+                    .ThenBy(x => x.SupplierBusinessId)
+                    .Select(offer => new MerchantSupplierReplenishmentScenario(
+                        offer.SupplierBusinessId, offer.IsLocal, offer.UnitPrice, offer.Currency,
+                        MerchantReplenishmentCalculator.Calculate(
+                            samples, serviceLevelPercent, offer.LeadTimeDays,
+                            eligibleOnHand,
+                            inboundByKey.GetValueOrDefault(key),
+                            offer.AvailableUnits,
+                            offer.MinimumOrderQuantity, offer.OrderMultipleUnits)))
+                    .ToArray()
+                : [];
 
             var warnings = new List<string>
             {
                 "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
                 "Returns and post-sale adjustments are not currently deducted from historical unit demand."
             };
-            if (samples.All(x => x.UnitsSold == 0))
-                warnings.Add("No sales were recorded in the selected complete-day window; zero demand is not proof of zero future demand.");
-            if (supplierScenarios.Length == 0)
+            if (!hasObservedSales)
+                warnings.Add("No sales were recorded in the selected complete-day window; supplier recommendations were withheld because zero demand is not proof of zero future demand.");
+            else if (supplierScenarios.Length == 0)
                 warnings.Add("No verified supplier offer in the product currency is available; a lead-time-based reorder point cannot be calculated.");
             if (lots.Any(x => x.ProductId == key.ProductId && x.BranchId == key.BranchId &&
                 (x.IsBlocked || !x.StorageVerifiedAtUtc.HasValue ||
