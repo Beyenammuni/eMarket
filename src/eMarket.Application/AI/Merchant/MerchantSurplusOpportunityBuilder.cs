@@ -43,11 +43,11 @@ public static class MerchantSurplusOpportunityBuilder
                     signal.ProductName,
                     signal.AvailableStock,
                     Estimated14DayDemand: 0,
-                    EstimatedExcessUnits: signal.AvailableStock,
+                    EstimatedExcessUnits: 0,
                     EstimatedStockCoverDays: null,
-                    Signal: "No sales in the latest 30 days despite sales in the previous 30 days.",
-                    RecommendedAction: "Review price, product visibility, bundle options and donation eligibility after checking expiry and storage conditions.",
-                    Confidence: "Low",
+                    Signal: "No sales were observed in the latest 30 days despite sales in the previous 30 days; current demand evidence is insufficient to quantify surplus.",
+                    RecommendedAction: "Do not treat all available stock as excess. Verify sales-feed completeness, stockout history, product availability and expiry before deciding on markdown, bundle or donation.",
+                    Confidence: "Insufficient recent demand history",
                     RequiresExpiryReview: true));
 
                 continue;
