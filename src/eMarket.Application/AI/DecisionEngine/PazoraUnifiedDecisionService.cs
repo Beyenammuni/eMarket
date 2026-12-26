@@ -59,12 +59,13 @@ public sealed class PazoraUnifiedDecisionService(
 
         var asOfUtc = DateTime.UtcNow;
         var asOfDate = DateOnly.FromDateTime(asOfUtc);
-        var salesStartUtc = asOfUtc.AddDays(-7);
+        var salesStartUtc = asOfUtc.Date.AddDays(-7);
+        var salesEndUtc = asOfUtc.Date;
         var salesRows = await db.Orders.AsNoTracking()
             .Where(x => x.BranchId != null &&
                 branchIdValues.Contains(x.BranchId.Value) &&
                 DemandStatuses.Contains(x.Status) &&
-                x.CreatedAt >= salesStartUtc && x.CreatedAt < asOfUtc)
+                x.CreatedAt >= salesStartUtc && x.CreatedAt < salesEndUtc)
             .SelectMany(order => order.Items.Select(item => new
             {
                 ProductId = item.ProductId.Value,
