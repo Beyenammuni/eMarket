@@ -158,6 +158,7 @@ private Order()
 
         Status = OrderStatus.Processing;
         UpdatedAt = DateTime.UtcNow;
+        AddDomainEvent(new OrderStatusChangedDomainEvent(Id, UserId, Status));
 
         return Result.Success();
     }
@@ -182,6 +183,7 @@ private Order()
 
         Status = OrderStatus.Shipped;
         UpdatedAt = DateTime.UtcNow;
+        AddDomainEvent(new OrderStatusChangedDomainEvent(Id, UserId, Status));
 
         return Result.Success();
     }
@@ -213,6 +215,7 @@ private Order()
 
         Status = OrderStatus.Cancelled;
         UpdatedAt = DateTime.UtcNow;
+        AddDomainEvent(new OrderStatusChangedDomainEvent(Id, UserId, Status));
         AddDomainEvent(new OrderCancelledDomainEvent(Id));
 
         return Result.Success();
