@@ -153,6 +153,10 @@ public sealed class ProductRepository : IProductRepository
                 ? query.OrderByDescending(x => x.CreatedAt)
                 : query.OrderBy(x => x.CreatedAt),
 
+            "name" => sortDescending
+                ? query.OrderByDescending(x => x.Name)
+                : query.OrderBy(x => x.Name),
+
             _ => sortDescending
                 ? query.OrderByDescending(x => x.Id)
                 : query.OrderBy(x => x.Id)
