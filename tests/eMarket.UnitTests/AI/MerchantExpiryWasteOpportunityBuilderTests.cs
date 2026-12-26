@@ -59,7 +59,7 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         var productId = Guid.NewGuid();
         var candidate = Candidate(
             Guid.NewGuid(), productId, "LOT-NOCOST",
-            new DateOnly(2026, 12, 25), 5, 0, null, null, true);
+            new DateOnly(2026, 12, 25), 5, 1, null, null, true);
 
         var result = MerchantExpiryWasteOpportunityBuilder.Build(
             [candidate], new DateOnly(2026, 12, 24));
@@ -69,6 +69,43 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         Assert.False(opportunity.MarkdownEligible);
         Assert.Null(opportunity.MaximumSafeDiscountPercent);
         Assert.Contains("unit cost is missing", opportunity.MarkdownReason);
+    }
+
+    [Fact]
+    public void Build_abstains_from_expiry_risk_and_markdown_when_no_recent_sales_are_observed()
+    {
+        var asOfDate = new DateOnly(2026, 12, 24);
+        var candidate = Candidate(
+            Guid.NewGuid(), Guid.NewGuid(), "LOT-NO-SALES",
+            asOfDate.AddDays(2), 5, 0, 20m, "TRY", true);
+
+        var opportunity = Assert.Single(MerchantExpiryWasteOpportunityBuilder.Build(
+            [candidate], asOfDate));
+
+        Assert.Equal("DemandHistoryInsufficient", opportunity.Status);
+        Assert.Equal(0, opportunity.AtRiskUnits);
+        Assert.Null(opportunity.ExpectedDemandBeforeExpiry);
+        Assert.Null(opportunity.AtRiskCostExposure);
+        Assert.False(opportunity.MarkdownEligible);
+        Assert.Null(opportunity.MaximumSafeDiscountPercent);
+        Assert.Contains("No units were sold", opportunity.MarkdownReason);
+    }
+
+    [Fact]
+    public void Build_rejects_inconsistent_product_sales_totals_across_lot_candidates()
+    {
+        var productId = Guid.NewGuid();
+        var asOfDate = new DateOnly(2026, 12, 24);
+        var candidates = new[]
+        {
+            Candidate(Guid.NewGuid(), productId, "LOT-A", asOfDate.AddDays(2), 3, 10, 20m, "TRY", true),
+            Candidate(Guid.NewGuid(), productId, "LOT-B", asOfDate.AddDays(4), 4, 12, 20m, "TRY", true)
+        };
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            MerchantExpiryWasteOpportunityBuilder.Build(candidates, asOfDate));
+
+        Assert.Contains("must be consistent", exception.Message);
     }
 
     [Fact]
