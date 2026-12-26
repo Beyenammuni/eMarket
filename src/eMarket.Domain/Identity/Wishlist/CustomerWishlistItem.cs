@@ -1,4 +1,5 @@
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Identity;
 
 namespace eMarket.Domain.Identity.Wishlist;
 
