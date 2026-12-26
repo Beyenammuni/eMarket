@@ -191,7 +191,7 @@ public sealed class MerchantReplenishmentPlanningService(
             var aggregateAvailableStock = aggregateStockByKey.GetValueOrDefault(key);
             var eligibleOnHand = Math.Min(eligibleLotStock, aggregateAvailableStock);
             var hasObservedSales = samples.Any(x => x.UnitsSold > 0);
-            var supplierScenarios = hasObservedSales
+            MerchantSupplierReplenishmentScenario[] supplierScenarios = hasObservedSales
                 ? offers
                     .Where(x => x.ProductId == key.ProductId &&
                         x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
