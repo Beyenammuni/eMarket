@@ -36,8 +36,8 @@ public sealed class CreateUserAddressCommandHandler : IRequestHandler<CreateUser
             var existing = await _addressRepository.GetByUserIdForUpdateAsync(userId, ct);
             var makeDefault = request.IsDefault || existing.Count == 0;
             if (makeDefault)
-                foreach (var address in existing)
-                    address.SetDefault(false);
+                foreach (var existingAddress in existing)
+                    existingAddress.SetDefault(false);
 
             var address = UserAddress.Create(
                 userId, request.Title, request.FullName, request.PhoneNumber,
