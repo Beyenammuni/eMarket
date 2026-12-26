@@ -92,6 +92,22 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
     }
 
     [Fact]
+    public void Build_rejects_duplicate_lot_identifiers()
+    {
+        var lotId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var asOfDate = new DateOnly(2026, 12, 24);
+        var candidate = Candidate(
+            lotId, productId, "LOT-DUPLICATE",
+            asOfDate.AddDays(2), 3, 10, 20m, "TRY", true);
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            MerchantExpiryWasteOpportunityBuilder.Build([candidate, candidate], asOfDate));
+
+        Assert.Contains("Lot identifiers must be unique", exception.Message);
+    }
+
+    [Fact]
     public void Build_rejects_inconsistent_product_sales_totals_across_lot_candidates()
     {
         var productId = Guid.NewGuid();
