@@ -288,6 +288,37 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.Contains(noSalesRecommendation.Warnings,
                 warning => warning.Contains("supplier recommendations were withheld", StringComparison.OrdinalIgnoreCase));
 
+            var sparseOrderResult = Order.Create(
+                UserId.New(), BusinessId.Create(businessId.Value),
+                branch.Id, deliveryAddress.Value!, 0m);
+            Assert.True(sparseOrderResult.IsSuccess);
+            var sparseOrder = sparseOrderResult.Value!;
+            Assert.True(sparseOrder.AddItem(
+                product.Id, "Replenishment Integration Product",
+                Money.Create(10m, Currency.TRY),
+                Money.Zero(Currency.TRY),
+                Money.Create(10m, Currency.TRY),
+                quantity: 2).IsSuccess);
+            Assert.True(sparseOrder.MarkAsPaid().IsSuccess);
+            db.Orders.Add(sparseOrder);
+            await db.SaveChangesAsync();
+
+            var sparseSalesDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-3)
+                .ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [dbo].[Orders] SET [CreatedAt] = {sparseSalesDate} WHERE [Id] = {sparseOrder.Id.Value}");
+
+            db.ChangeTracker.Clear();
+            var sparsePlan = await planner.PlanAsync(
+                businessId.Value,
+                branch.Id.Value,
+                serviceLevelPercent: 95,
+                lookbackDays: 14);
+            var sparseRecommendation = Assert.Single(sparsePlan.Products);
+            Assert.Equal(1, sparseRecommendation.DaysWithSales);
+            Assert.Contains(sparseRecommendation.Warnings,
+                warning => warning.Contains("low-coverage estimates", StringComparison.OrdinalIgnoreCase));
+
             var foreignBranchResult = Branch.Create(
                 BusinessId.New(),
                 "Foreign Integration Branch",
