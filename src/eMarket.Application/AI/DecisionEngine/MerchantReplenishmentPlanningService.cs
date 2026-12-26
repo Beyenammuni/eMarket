@@ -208,11 +208,14 @@ public sealed class MerchantReplenishmentPlanningService(
                     .ToArray()
                 : [];
 
+            var daysWithSales = samples.Count(x => x.UnitsSold > 0);
             var warnings = new List<string>
             {
                 "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
                 "Returns and post-sale adjustments are not currently deducted from historical unit demand."
             };
+            if (daysWithSales is > 0 and < 6)
+                warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; treat replenishment scenarios as low-coverage estimates, not calibrated demand forecasts.");
             if (!hasObservedSales)
                 warnings.Add("No sales were recorded in the selected complete-day window; supplier recommendations were withheld because zero demand is not proof of zero future demand.");
             else if (supplierScenarios.Length == 0)
@@ -229,7 +232,7 @@ public sealed class MerchantReplenishmentPlanningService(
 
             recommendations.Add(new MerchantProductReplenishment(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
-                samples.Length, samples.Count(x => x.UnitsSold > 0),
+                samples.Length, daysWithSales,
                 eligibleOnHand, inboundByKey.GetValueOrDefault(key),
                 supplierScenarios, warnings));
         }
