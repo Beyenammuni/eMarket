@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
+using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Procurement;
 using eMarket.Domain.Sales.Orders;
@@ -125,19 +126,26 @@ public sealed class MerchantReplenishmentPlanningService(
             Currency = x.Price.Currency.ToString()
         });
 
-        var offers = await db.ProducerSupplyOffers.AsNoTracking()
-            .Where(x => productIds.Contains(x.ProductId) && x.IsVerified && x.AvailableUnits > 0)
-            .Select(x => new
+        var offers = await (
+            from offer in db.ProducerSupplyOffers.AsNoTracking()
+            join supplier in db.Businesses.AsNoTracking()
+                on offer.ProducerBusinessId equals supplier.Id
+            where productIds.Contains(offer.ProductId) &&
+                offer.IsVerified &&
+                offer.AvailableUnits > 0 &&
+                supplier.IsApproved &&
+                supplier.Status == BusinessStatus.Active
+            select new
             {
-                ProductId = x.ProductId.Value,
-                SupplierBusinessId = x.ProducerBusinessId.Value,
-                x.AvailableUnits,
-                x.UnitPrice,
-                x.Currency,
-                x.LeadTimeDays,
-                x.MinimumOrderQuantity,
-                x.OrderMultipleUnits,
-                x.IsLocal
+                ProductId = offer.ProductId.Value,
+                SupplierBusinessId = offer.ProducerBusinessId.Value,
+                offer.AvailableUnits,
+                offer.UnitPrice,
+                offer.Currency,
+                offer.LeadTimeDays,
+                offer.MinimumOrderQuantity,
+                offer.OrderMultipleUnits,
+                offer.IsLocal
             })
             .ToListAsync(cancellationToken);
 
