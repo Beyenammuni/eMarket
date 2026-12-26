@@ -1,5 +1,6 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
+using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Sales.Orders;
 using Microsoft.EntityFrameworkCore;
@@ -30,9 +31,15 @@ public sealed class PazoraUnifiedDecisionService(
 
         var scopedBranchIds = branchIds.Select(BranchId.Create).ToArray();
         var branchIdValues = scopedBranchIds.Select(x => x.Value).ToArray();
-        var activeBranches = await db.Branches.AsNoTracking()
-            .Where(x => scopedBranchIds.Contains(x.Id) && x.IsActive)
-            .Select(x => x.Id)
+        var activeBranches = await (
+            from branch in db.Branches.AsNoTracking()
+            join business in db.Businesses.AsNoTracking()
+                on branch.BusinessId equals business.Id
+            where scopedBranchIds.Contains(branch.Id) &&
+                branch.IsActive &&
+                business.IsApproved &&
+                business.Status == BusinessStatus.Active
+            select branch.Id)
             .ToListAsync(cancellationToken);
         if (activeBranches.Count != scopedBranchIds.Length)
             throw new KeyNotFoundException("One or more selected branches are inactive or unavailable.");
