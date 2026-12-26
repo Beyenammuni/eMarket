@@ -165,6 +165,8 @@ public sealed class PazoraUnifiedDecisionService(
         var aggregateByKey = aggregateRows.GroupBy(x => (x.BranchId, x.ProductId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Available));
         var warnings = result.Warnings.ToList();
+        if (offers.Count > 0)
+            warnings.Add("Verified supplier offers do not declare branch delivery coverage; procurement allocations are candidate offers, not confirmation that a supplier can serve the selected branch.");
         if (inboundPurchaseOrders.Length > 0)
             warnings.Add("Accepted and partially received inbound quantities are included, but supplier purchase orders have no expected-arrival date; arrival before the planning horizon is not verified.");
         foreach (var row in aggregateByKey)
