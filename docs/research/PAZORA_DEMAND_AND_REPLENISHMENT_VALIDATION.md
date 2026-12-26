@@ -99,6 +99,7 @@ Record the exact business/branch scope, UTC range, evaluation-window count, prod
 ## 5. Remaining work and acceptance criteria
 
 1. **Run on actual sales:** obtain authorized transaction history with product ID, order-created date, and quantity. Verify date coverage, duplicates, returns/cancellations, and ingestion completeness. The public catalog cannot supply this.
+2. **Strengthen baselines:** add a seasonal-naive comparator (same weekday from the prior week) alongside the current last-day naive baseline. Compare every model on identical rolling windows.
 2. **Baselines implemented:** the seasonal-naive comparator (same weekday from the final complete training week) and daily MAE/WAPE for moving-average, last-day naive, and seasonal-naive forecasts are implemented in `MerchantDemandBacktestEvaluator`. PR #45 was merged and its CI run 51346114303 passed. Compare all models on identical rolling product-day windows. This is implementation verification, not proof that any model is more accurate on merchant data.
 3. **Interpret stockouts:** acquire historical on-hand/availability and inbound receipt history. Sales-only data are censored when stock is unavailable; zero sales must not automatically be interpreted as zero latent demand.
 4. **Validate replenishment:** evaluate stockout rate, fill rate/service level, excess inventory, and capacity shortfall on a chronological holdout or replay using actual historical inventory and receipts. A requested service-level percentage is not evidence that the achieved service level met that target.
@@ -106,6 +107,7 @@ Record the exact business/branch scope, UTC range, evaluation-window count, prod
 
 ## 6. Current conclusion
 
+The software now contains a product-level moving-average forecast, a chronological backtest evaluator and seller API, and an advisory lead-time replenishment calculator. Synthetic sensitivity examples can verify expected calculator behavior. **Actual merchant forecast accuracy, actual service-level performance, and real-world replenishment benefit remain unmeasured until authorized historical sales and inventory data are evaluated.**
 The software now contains a product-level moving-average forecast, chronological backtesting with daily and window-total moving-average/last-day/seasonal-naive metrics, a seller backtest API, and an advisory lead-time replenishment calculator. The separate `Pazora.ResearchCatalog` tool also contains a synthetic periodic-review policy replay and scenario comparison for no-replenishment, fixed-quantity, and order-up-to policies (PR #47, merged 2026-12-24; PR-head CI passed). These synthetic replays verify deterministic policy behavior and sensitivity only. **Actual merchant forecast accuracy, achieved service level, historical replenishment performance, and real-world waste/cost benefit remain unmeasured until authorized historical sales, inventory, and receipt data are evaluated.**
 
 

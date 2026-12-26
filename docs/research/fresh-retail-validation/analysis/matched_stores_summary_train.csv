@@ -1,0 +1,9 @@
+﻿dataset,product_id,comparison,minimum_days_per_condition,matched_stores,mean_sales_difference,median_sales_difference,stores_with_lower_sales,stores_with_higher_sales,stores_with_equal_sales,median_relative_difference_percent,relative_difference_stores
+train,267,1-4 hours vs 0 hours,5,111,-2.990216,-3.0375,101,10,0,-12.9194,111
+train,267,5-8 hours vs 0 hours,5,108,-9.089288,-9.229499,108,0,0,-35.7954,108
+train,267,9-12 hours vs 0 hours,5,75,-16.763321,-16.052244,75,0,0,-72.2431,75
+train,267,13-16 hours vs 0 hours,5,81,-22.810758,-23.485263,81,0,0,-89.172,81
+train,4,1-4 hours vs 0 hours,5,782,0.766092,0.594788,120,662,0,31.9974,782
+train,4,5-8 hours vs 0 hours,5,782,0.337485,0.265524,240,542,0,15.4901,782
+train,4,9-12 hours vs 0 hours,5,668,0.555978,0.284873,232,435,1,18.6158,668
+train,4,13-16 hours vs 0 hours,5,147,0.022884,-0.388506,114,33,0,-51.3937,147

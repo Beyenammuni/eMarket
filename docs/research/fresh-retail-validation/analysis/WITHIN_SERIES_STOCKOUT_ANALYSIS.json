@@ -1,0 +1,28 @@
+{
+  "train": {
+    "dataset": "train",
+    "total_series": 50000,
+    "series_with_both_conditions": 49912,
+    "series_with_lower_sales_during_stockout": 23405,
+    "series_with_higher_sales_during_stockout": 26497,
+    "series_with_equal_sales": 10,
+    "percentage_lower_sales": 46.8925,
+    "mean_within_series_sales_difference": -0.127287,
+    "median_within_series_sales_difference": 0.013889,
+    "mean_relative_difference_percent": 0.4488,
+    "median_relative_difference_percent": 1.9776
+  },
+  "eval": {
+    "dataset": "eval",
+    "total_series": 50000,
+    "series_with_both_conditions": 44126,
+    "series_with_lower_sales_during_stockout": 19829,
+    "series_with_higher_sales_during_stockout": 23966,
+    "series_with_equal_sales": 331,
+    "percentage_lower_sales": 44.9372,
+    "mean_within_series_sales_difference": -0.082094,
+    "median_within_series_sales_difference": 0.038333,
+    "mean_relative_difference_percent": 16.5858,
+    "median_relative_difference_percent": 5.0
+  }
+}

@@ -68,6 +68,49 @@ public sealed class JsonResearchDataStore
         return path;
     }
 
+    public async Task<string> SaveDairySimulationV1Async(
+        DairyRetailSimulationDatasetV1 dataset,
+        string researchDataDirectory,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(dataset);
+
+        if (!dataset.IsSynthetic ||
+            dataset.DatasetType != "DairyRetailSimulation" ||
+            dataset.SchemaVersion != 1)
+            throw new InvalidDataException("Only explicitly synthetic dairy simulation v1 datasets can be stored here.");
+
+        if (!Guid.TryParseExact(dataset.DatasetId, "N", out _))
+            throw new InvalidDataException("Dataset ID must be a GUID in N format.");
+
+        var directory = Path.Combine(
+            Path.GetFullPath(researchDataDirectory),
+            "dairy-retail-simulations");
+
+        Directory.CreateDirectory(directory);
+
+        var path = Path.Combine(directory, $"{dataset.DatasetId}.json");
+        await WriteNewFileAsync(path, dataset, cancellationToken);
+        return path;
+    }
+
+    public async Task<IReadOnlyList<DairyProductProfile>> LoadDairyProfilesAsync(
+        string profilesPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(profilesPath);
+        return await JsonSerializer.DeserializeAsync<List<DairyProductProfile>>(
+                   stream, JsonOptions, cancellationToken)
+               ?? throw new InvalidDataException("Dairy profiles JSON is empty.");
+    }
+    public async Task<SyntheticDemandSimulationOptions> LoadSyntheticDemandSimulationOptionsAsync(
+        string optionsPath,
+        CancellationToken cancellationToken = default)
+    {
+        await using var stream = File.OpenRead(optionsPath);
+        return await JsonSerializer.DeserializeAsync<SyntheticDemandSimulationOptions>(
+                   stream, JsonOptions, cancellationToken)
+               ?? throw new InvalidDataException("Simulation options JSON did not contain options.");
     public async Task<SyntheticDemandSimulationOptions> LoadSyntheticDemandSimulationOptionsAsync(
         string optionsPath,
         CancellationToken cancellationToken = default)
