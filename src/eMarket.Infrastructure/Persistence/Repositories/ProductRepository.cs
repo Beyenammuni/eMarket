@@ -102,12 +102,18 @@ public sealed class ProductRepository : IProductRepository
         CategoryId? categoryId,
         string? sortBy,
         bool sortDescending,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool activeOnly = false)
     {
         var query = _context.Products
             .AsNoTracking()
             .Include(x => x.Variants)
             .AsQueryable();
+
+        if (activeOnly)
+        {
+            query = query.Where(x => x.Status == ProductStatus.Active);
+        }
 
         // Business isolation
         if (businessId is not null)
