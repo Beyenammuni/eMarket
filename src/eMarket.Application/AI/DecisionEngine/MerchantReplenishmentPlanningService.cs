@@ -171,7 +171,8 @@ public sealed class MerchantReplenishmentPlanningService(
             trainingDays: 7, horizonDays: 7, stepDays: 7);
         var forecastValidationByProduct = backtest.Products.ToDictionary(
             item => item.ProductId,
-            MerchantForecastCalibrationGate.Evaluate);
+            item => MerchantForecastCalibrationGate.Evaluate(
+                item, hasCompleteDailyObservations: false));
 
         var salesByKeyAndDate = salesRows
             .GroupBy(x => (x.ProductId, x.BranchId, Date: DateOnly.FromDateTime(x.SoldAtUtc)))
@@ -208,16 +209,23 @@ public sealed class MerchantReplenishmentPlanningService(
                 {
                     var date = periodStartDate.AddDays(offset);
                     return new ReplenishmentDemandSample(date,
-                        salesByKeyAndDate.GetValueOrDefault((key.ProductId, key.BranchId, date)));
+                        salesByKeyAndDate.TryGetValue((key.ProductId, key.BranchId, date), out var units)
+                            ? units
+                            : null);
                 }).ToArray();
 
             var eligibleLotStock = eligibleLotStockByKey.GetValueOrDefault(key);
             var aggregateAvailableStock = aggregateStockByKey.GetValueOrDefault(key);
             var eligibleOnHand = Math.Min(eligibleLotStock, aggregateAvailableStock);
-            var daysWithSales = samples.Count(x => x.UnitsSold > 0);
-            var recentAverageDailyDemand = samples.TakeLast(7).Average(x => (decimal)x.UnitsSold);
-            var hasObservedSales = samples.Any(x => x.UnitsSold > 0);
-            MerchantSupplierReplenishmentScenario[] supplierScenarios = daysWithSales >= 6
+            var observedDays = samples.Count(x => x.UnitsSold.HasValue);
+            var missingDays = samples.Length - observedDays;
+            var completeDailyHistory = missingDays == 0;
+            var daysWithSales = samples.Count(x => x.UnitsSold.GetValueOrDefault() > 0);
+            var recentAverageDailyDemand = completeDailyHistory
+                ? samples.TakeLast(7).Average(x => (decimal)x.UnitsSold!.Value)
+                : (decimal?)null;
+            var hasObservedSales = daysWithSales > 0;
+            MerchantSupplierReplenishmentScenario[] supplierScenarios = completeDailyHistory && daysWithSales >= 6
                 ? offers
                     .Where(x => x.ProductId == key.ProductId &&
                         x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
@@ -242,11 +250,13 @@ public sealed class MerchantReplenishmentPlanningService(
             {
                 "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
                 "Returns and post-sale adjustments are not currently deducted from historical unit demand.",
-                "Days without recorded orders are treated as zero sales; missing sales feeds and stockout-censored demand cannot be distinguished from true zero demand.",
+                "A date without a sales row is an unknown observation, not a confirmed zero; this order source cannot identify feed gaps or stockout-censored demand.",
                 "Verified supplier offers do not declare branch delivery coverage; confirm that each supplier can serve this branch before ordering."
             };
             if (inboundByKey.GetValueOrDefault(key) > 0)
                 warnings.Add("Submitted, accepted, and partially received inbound units are counted without a verified expected-arrival date; supplier acceptance and arrival before the planning horizon are not guaranteed.");
+            if (missingDays > 0)
+                warnings.Add($"Daily demand history is incomplete: {missingDays} of {lookbackDays} calendar days have no explicit observation. Missing dates are not assumed to be zero; lead-time supplier scenarios are withheld.");
             if (daysWithSales is > 0 and < 6)
                 warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; supplier order scenarios are withheld until at least 6 selling days are observed. This is a minimum data gate, not forecast calibration.");
             if (!hasObservedSales)
@@ -256,7 +266,8 @@ public sealed class MerchantReplenishmentPlanningService(
                 {
                     "NoBacktestSales" => "No product sales history was available for chronological backtesting; the engine will not create a purchase order from this product's recommendation.",
                     "OutsideBacktestScope" => "This product is outside the top 100 products by recorded sales volume included in the current backtest; purchase-order creation remains locked.",
-                    "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 2 are required before converting this recommendation into a purchase order.",
+                    "IncompleteObservationCoverage" => "Historical order rows do not prove complete daily sales coverage; purchase-order creation remains locked until explicit zero-sales observations are available.",
+                "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 4 are required before converting this recommendation into a purchase order.",
                     "BaselineOutperformedMovingAverage" => "The moving-average forecast underperformed at least one naive baseline on historical out-of-sample daily WAPE; purchase-order creation is blocked for this product.",
                     _ => "Historical forecast metrics are insufficient to approve purchase-order creation."
                 });
@@ -274,7 +285,7 @@ public sealed class MerchantReplenishmentPlanningService(
 
             recommendations.Add(new MerchantProductReplenishment(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
-                samples.Length, daysWithSales,
+                observedDays, daysWithSales,
                 eligibleOnHand, inboundByKey.GetValueOrDefault(key),
                 supplierScenarios, warnings, forecastValidation));
         }
@@ -307,6 +318,8 @@ public sealed class MerchantReplenishmentPlanningService(
         {
             var product = plan.Products.SingleOrDefault(x => x.ProductId == item.ProductId)
                 ?? throw new InvalidOperationException("A selected product is no longer part of the replenishment plan.");
+            if (product.ObservedDays < lookbackDays)
+                throw new InvalidOperationException($"Daily demand observations are incomplete for {product.ProductName}; missing days cannot be assumed to be zero.");
             if (product.DaysWithSales < 6)
                 throw new InvalidOperationException($"Insufficient observed selling days for {product.ProductName}; at least 6 days are required before creating a supplier order.");
             if (!product.ForecastValidation.CanCreatePurchaseOrder)
@@ -454,49 +467,55 @@ public sealed record MerchantProductForecastValidation(
 public static class MerchantForecastCalibrationGate
 {
     public static MerchantProductForecastValidation Evaluate(
-        MerchantProductDemandBacktestResult? result)
+        MerchantProductDemandBacktestResult? result,
+        bool hasCompleteDailyObservations = false)
     {
         return result is null
-            ? Evaluate(0, null, null, null)
-            : Evaluate(
-                result.EvaluationWindows,
-                result.DailyWapePercent,
-                result.NaiveBaselineDailyWapePercent,
-                result.SeasonalNaiveDailyWapePercent);
+            ? Evaluate(0, null, null, null, hasCompleteDailyObservations)
+            : Evaluate(result.EvaluationWindows, result.DailyWapePercent,
+                result.NaiveBaselineDailyWapePercent, result.SeasonalNaiveDailyWapePercent,
+                hasCompleteDailyObservations);
     }
+
+    // Conservative operational eligibility heuristic; not a significance test
+    // and not evidence of scientific model superiority.
+    public const int MinimumEvaluationWindows = 4;
+    public const decimal MinimumRelativeWapeImprovement = 0.05m;
 
     public static MerchantProductForecastValidation Evaluate(
         int evaluationWindows,
         decimal? movingAverageDailyWapePercent,
         decimal? naiveDailyWapePercent,
-        decimal? seasonalNaiveDailyWapePercent)
+        decimal? seasonalNaiveDailyWapePercent,
+        bool hasCompleteDailyObservations = false)
     {
         if (evaluationWindows < 0)
             throw new ArgumentOutOfRangeException(nameof(evaluationWindows));
 
-        var baselineWapes = new[] { naiveDailyWapePercent, seasonalNaiveDailyWapePercent }
-            .Where(value => value.HasValue)
-            .Select(value => value!.Value)
-            .ToArray();
-        bool? competitive = movingAverageDailyWapePercent.HasValue && baselineWapes.Length > 0
-            ? movingAverageDailyWapePercent.Value <= baselineWapes.Min()
+        var hasBothBaselines = naiveDailyWapePercent.HasValue &&
+                               seasonalNaiveDailyWapePercent.HasValue;
+        var bestBaseline = hasBothBaselines
+            ? Math.Min(naiveDailyWapePercent!.Value, seasonalNaiveDailyWapePercent!.Value)
+            : (decimal?)null;
+        bool? competitive = movingAverageDailyWapePercent.HasValue && bestBaseline.HasValue
+            ? movingAverageDailyWapePercent.Value <= bestBaseline.Value * (1m - MinimumRelativeWapeImprovement)
             : null;
-        var canCreatePurchaseOrder = evaluationWindows >= 2 && competitive == true;
-        var status = canCreatePurchaseOrder
-            ? "ChronologicalBaselinePassed"
-            : evaluationWindows < 2
+        var canCreatePurchaseOrder = hasCompleteDailyObservations &&
+            evaluationWindows >= MinimumEvaluationWindows && competitive == true;
+        var status = !hasCompleteDailyObservations
+            ? "IncompleteObservationCoverage"
+            : evaluationWindows < MinimumEvaluationWindows
                 ? "InsufficientEvaluationWindows"
-                : competitive == false
-                    ? "BaselineOutperformedMovingAverage"
-                    : "InsufficientMetricCoverage";
+                : !hasBothBaselines || !movingAverageDailyWapePercent.HasValue
+                    ? "InsufficientMetricCoverage"
+                    : competitive == false && movingAverageDailyWapePercent.Value > bestBaseline
+                        ? "BaselineOutperformedMovingAverage"
+                        : competitive == false
+                            ? "InsufficientImprovementMargin"
+                            : "ChronologicalBaselinePassed";
 
         return new MerchantProductForecastValidation(
-            evaluationWindows,
-            movingAverageDailyWapePercent,
-            naiveDailyWapePercent,
-            seasonalNaiveDailyWapePercent,
-            competitive,
-            canCreatePurchaseOrder,
-            status);
+            evaluationWindows, movingAverageDailyWapePercent, naiveDailyWapePercent,
+            seasonalNaiveDailyWapePercent, competitive, canCreatePurchaseOrder, status);
     }
 }

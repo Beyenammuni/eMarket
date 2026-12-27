@@ -79,17 +79,6 @@ public sealed class PazoraUnifiedDecisionService(
 
         var demandRows = salesRows.Select(x => new DailyDemandObservation(
             x.ProductId, x.BranchId, DateOnly.FromDateTime(x.SoldAtUtc), x.Quantity)).ToList();
-        for (var offset = 1; offset <= 7; offset++)
-        {
-            var observationDate = DateOnly.FromDateTime(asOfUtc.AddDays(-offset));
-            foreach (var selectedBranchId in branchIdValues)
-            foreach (var productIdValue in productIdValues)
-            {
-                if (!demandRows.Any(x => x.BranchId == selectedBranchId &&
-                    x.ProductId == productIdValue && x.Date == observationDate))
-                    demandRows.Add(new DailyDemandObservation(productIdValue, selectedBranchId, observationDate, 0));
-            }
-        }
         var demand = demandRows.ToArray();
 
         var inboundRows = await (

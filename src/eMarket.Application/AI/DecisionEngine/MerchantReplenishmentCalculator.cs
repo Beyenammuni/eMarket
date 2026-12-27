@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace eMarket.Application.AI.DecisionEngine;
 
-public sealed record ReplenishmentDemandSample(DateOnly Date, int UnitsSold);
+public sealed record ReplenishmentDemandSample(DateOnly Date, int? UnitsSold);
 
 public sealed record LeadTimeReplenishmentResult(
     int ServiceLevelPercent,
@@ -45,7 +45,9 @@ public static class MerchantReplenishmentCalculator
         ArgumentNullException.ThrowIfNull(dailySamples);
         if (dailySamples.Count < 14)
             throw new ArgumentException("At least 14 complete daily observations are required.", nameof(dailySamples));
-        if (dailySamples.Any(x => x.UnitsSold < 0))
+        if (dailySamples.Any(x => !x.UnitsSold.HasValue))
+            throw new ArgumentException("Missing daily observations are unknown and cannot be treated as zero demand.", nameof(dailySamples));
+        if (dailySamples.Any(x => x.UnitsSold!.Value < 0))
             throw new ArgumentException("Daily demand cannot be negative.", nameof(dailySamples));
         var orderedDates = dailySamples.Select(x => x.Date).OrderBy(x => x).ToArray();
         if (orderedDates.Distinct().Count() != dailySamples.Count)
@@ -66,9 +68,12 @@ public static class MerchantReplenishmentCalculator
         if (averageDailyDemandOverride is < 0m)
             throw new ArgumentOutOfRangeException(nameof(averageDailyDemandOverride));
 
-        var values = dailySamples.Select(x => (decimal)x.UnitsSold).ToArray();
-        var average = averageDailyDemandOverride ?? values.Average();
-        var squaredDeviation = values.Sum(x => (x - average) * (x - average));
+        var values = dailySamples.Select(x => (decimal)x.UnitsSold!.Value).ToArray();
+        var lookbackMean = values.Average();
+        // The recent 7-day mean may set the demand level, while variability is
+        // estimated around the mean of the complete lookback sample.
+        var average = averageDailyDemandOverride ?? lookbackMean;
+        var squaredDeviation = values.Sum(x => (x - lookbackMean) * (x - lookbackMean));
         var standardDeviation = (decimal)Math.Sqrt((double)(squaredDeviation / (values.Length - 1)));
 
         var zScore = serviceLevelPercent switch
