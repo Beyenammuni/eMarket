@@ -26,6 +26,7 @@ using eMarket.Application.Catalog.Categories.Commands.UpdateCategory;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.AI.Shopping.Services;
 using eMarket.Application.AI.DecisionEngine;
+using eMarket.Application.AI.Retail;
 using eMarket.Application.Shopping.AdaptiveBasket;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Infrastructure.AI;
@@ -137,6 +138,7 @@ builder.Services.AddSingleton<AdaptiveBasketOptimizer>();
 builder.Services.AddSingleton<PazoraUnifiedDecisionEngine>();
 builder.Services.AddScoped<PazoraUnifiedDecisionService>();
 builder.Services.AddScoped<MerchantReplenishmentPlanningService>();
+builder.Services.AddScoped<MerchantRetailEvidenceService>();
 builder.Services.AddHealthChecks()
 
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
@@ -222,6 +224,7 @@ app.MapGetMerchantSurplusOpportunitiesEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
 app.MapInventoryLotEndpoints();
 app.MapMerchantReplenishmentEndpoints();
+app.MapMerchantRetailEvidenceEndpoints();
 app.MapProducerSupplyOfferEndpoints();
 app.MapSupplierPurchaseOrderEndpoints();
 app.MapB2BPurchaseOrderPaymentEndpoints();
