@@ -30,7 +30,7 @@ public static class MerchantReplenishmentEndpoints
                     RecommendationOnly = true,
                     PurchaseOrderCreated = false,
                     InventoryMutated = false,
-                    Message = "Advisory replenishment scenarios only. Review supplier terms and capacity before creating a purchase order.",
+                    Message = "Recommendations are advisory. You may select one eligible supplier per product and explicitly confirm submission; supplier acceptance and goods receipt remain separate steps.",
                     Plan = result
                 });
             }
