@@ -258,7 +258,8 @@ public sealed class MerchantReplenishmentPlanningService(
         ArgumentNullException.ThrowIfNull(selectedOrders);
         if (selectedOrders.Count is < 1 or > 20 ||
             selectedOrders.Any(x => x.ProductId == Guid.Empty || x.SupplyOfferId == Guid.Empty) ||
-            selectedOrders.Select(x => (x.ProductId, x.SupplyOfferId)).Distinct().Count() != selectedOrders.Count)
+            selectedOrders.Select(x => (x.ProductId, x.SupplyOfferId)).Distinct().Count() != selectedOrders.Count ||
+            selectedOrders.Select(x => x.ProductId).Distinct().Count() != selectedOrders.Count)
             throw new ArgumentException("Select between one and twenty distinct product and supplier-offer recommendations.");
 
         // Rebuild the plan on the server. Never trust quantities or prices sent by the browser.
