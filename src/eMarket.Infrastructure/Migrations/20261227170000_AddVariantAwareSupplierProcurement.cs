@@ -19,10 +19,18 @@ public sealed class AddVariantAwareSupplierProcurement : Migration
             table: "ProducerSupplyOffers");
 
         migrationBuilder.CreateIndex(
+            name: "IX_ProducerSupplyOffers_ProducerBusinessId_ProductId",
+            table: "ProducerSupplyOffers",
+            columns: new[] { "ProducerBusinessId", "ProductId" },
+            unique: true,
+            filter: "[VariantId] IS NULL");
+
+        migrationBuilder.CreateIndex(
             name: "IX_ProducerSupplyOffers_ProducerBusinessId_ProductId_VariantId",
             table: "ProducerSupplyOffers",
             columns: new[] { "ProducerBusinessId", "ProductId", "VariantId" },
-            unique: true);
+            unique: true,
+            filter: "[VariantId] IS NOT NULL");
 
         migrationBuilder.CreateIndex(
             name: "IX_ProducerSupplyOffers_ProductId_VariantId",
@@ -67,6 +75,9 @@ public sealed class AddVariantAwareSupplierProcurement : Migration
 
         migrationBuilder.DropForeignKey(
             name: "FK_ProducerSupplyOffers_ProductVariants_ProductId_VariantId",
+            table: "ProducerSupplyOffers");
+        migrationBuilder.DropIndex(
+            name: "IX_ProducerSupplyOffers_ProducerBusinessId_ProductId",
             table: "ProducerSupplyOffers");
         migrationBuilder.DropIndex(
             name: "IX_ProducerSupplyOffers_ProducerBusinessId_ProductId_VariantId",
