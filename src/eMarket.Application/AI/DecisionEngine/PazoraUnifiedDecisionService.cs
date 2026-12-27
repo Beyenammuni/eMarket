@@ -55,7 +55,7 @@ public sealed class PazoraUnifiedDecisionService(
         var productById = products.ToDictionary(x => x.Id.Value);
 
         var lots = await db.InventoryLots.AsNoTracking()
-            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
+            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId) && x.VariantId == null)
             .ToListAsync(cancellationToken);
 
         var asOfUtc = DateTime.UtcNow;
@@ -87,7 +87,7 @@ public sealed class PazoraUnifiedDecisionService(
                 on purchaseOrder.DestinationBranchId equals branch.Id
             where branchIdValues.Contains(branch.Id.Value) &&
                 purchaseOrder.BuyerBusinessId == branch.BusinessId &&
-                productIds.Contains(purchaseOrder.ProductId) &&
+                productIds.Contains(purchaseOrder.ProductId) && purchaseOrder.VariantId == null &&
                 (purchaseOrder.Status == SupplierPurchaseOrderStatus.Accepted ||
                  purchaseOrder.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
                 purchaseOrder.OrderedUnits > purchaseOrder.ReceivedUnits
@@ -109,7 +109,7 @@ public sealed class PazoraUnifiedDecisionService(
                 on offer.ProducerBusinessId equals supplier.Id
             where offer.IsVerified &&
                 offer.AvailableUnits > 0 &&
-                productIds.Contains(offer.ProductId) &&
+                productIds.Contains(offer.ProductId) && offer.VariantId == null &&
                 supplier.IsApproved &&
                 supplier.Status == BusinessStatus.Active
             select offer)
@@ -146,7 +146,7 @@ public sealed class PazoraUnifiedDecisionService(
             inboundPurchaseOrders));
 
         var aggregateRows = await db.BranchInventories.AsNoTracking()
-            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
+            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId) && x.VariantId == null)
             .Select(x => new { BranchId = x.BranchId.Value, ProductId = x.ProductId.Value, Available = x.Quantity - x.ReservedQuantity })
             .ToListAsync(cancellationToken);
         var trackedByKey = lots.GroupBy(x => (BranchId: x.BranchId.Value, ProductId: x.ProductId.Value))
