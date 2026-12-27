@@ -81,6 +81,7 @@ public sealed class SupplierPurchaseOrder
         ArgumentNullException.ThrowIfNull(destinationBranchId);
         ArgumentNullException.ThrowIfNull(supplierBusinessId);
         ArgumentNullException.ThrowIfNull(productId);
+        if (variantId == Guid.Empty) throw new ArgumentException("Variant ID cannot be empty.", nameof(variantId));
         if (buyerBusinessId == supplierBusinessId)
             throw new ArgumentException("A business cannot procure from itself.");
         if (supplyOfferId == Guid.Empty) throw new ArgumentException("A valid supply offer is required.");
