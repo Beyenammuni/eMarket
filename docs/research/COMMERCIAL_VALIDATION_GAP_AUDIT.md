@@ -225,3 +225,15 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Added migration `20261227170000_AddVariantAwareSupplierProcurement`, model snapshot updates, and unit tests for variant identity while preserving legacy product-only orders. SQL Server integration coverage now includes variant offer, lot, inventory, and inbound-order rows to verify product-level planner isolation.
 - Variant forecast endpoint remains read-only and `CanCreatePurchaseOrders = false`: no automated variant forecast-to-PO planner, variant-specific forecast calibration gate, supplier ETA/serviceability, or receipt idempotency workflow is claimed complete.
 - Current code must pass CI and SQL Server integration tests before this milestone is considered verified.
+
+
+## 14. Supplier receipt idempotency and immutable partial-receipt history (2026-12-27)
+
+- Added immutable `SupplierPurchaseOrderReceipt` records linked to the purchase order and the exact inventory lot created by that receipt.
+- Receipt creation now requires an `Idempotency-Key` HTTP header (1–120 characters), scoped to the purchase order.
+- Replaying the same key with the same quantity, lot code, expiry date, and storage condition returns the current purchase-order response without changing supplier capacity, received quantities, branch inventory, or lot balances. The response includes `Idempotent-Replay: true`.
+- Reusing a key with a different receipt payload is rejected with HTTP 409.
+- Added a unique SQL index on purchase order + idempotency key, a unique receipt-to-lot index, immutable receipt history retrieval, EF configuration, model snapshot, and migration `20261227190000_AddSupplierPurchaseOrderReceiptIdempotency`.
+- The authorized receipt-history route is `GET /api/b2b/purchase-orders/{purchaseOrderId}/receipts?businessId={businessId}`; it is available to an authorized buyer or supplier business.
+- Unit tests cover payload equality and validation. SQL Server integration coverage verifies persistence and database-level duplicate-key rejection, plus migration rollback/re-apply.
+- This is not yet considered verified until the latest CI run passes. Supplier delivery ETA, partial shipment scheduling, supplier reliability metrics, discrepancy/quality claims, and supplier-specific SLA calibration remain separate work.
