@@ -274,4 +274,5 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Inactive variants are not eligible for sale or markdown. A complete 30-day window with zero sales is reported as `ZeroObservedDemand`; an incomplete window is `DemandHistoryInsufficient`.
 - Base product lots for products that have variants remain excluded because no reliable product-level demand mapping is established for those lots. Variant lots without a matching variant record are also excluded and counted.
 - The existing markdown output remains a cost-backed maximum discount ceiling that preserves a configured gross-margin floor. It is not price elasticity, optimized discount selection, or measured waste reduction.
-- Added variant-specific FEFO/markdown unit tests and complete-closeout query logic. This follow-up is awaiting full CI verification.
+- Added variant-specific FEFO/markdown unit tests and complete-closeout query logic.
+- CI run [52169282017](https://github.com/Beyenammuni/eMarket/actions/runs/52169282017) passed: build, 403 unit tests, 6 SQL Server integration tests, informational vulnerability audit, and production container build.
