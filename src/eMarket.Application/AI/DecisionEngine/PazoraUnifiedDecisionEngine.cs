@@ -138,6 +138,24 @@ public sealed class PazoraUnifiedDecisionEngine
             var shortage = Math.Max(0, target - inventoryPosition);
             var remaining = shortage;
             var allocations = new List<ProducerProcurementAllocation>();
+
+            if (forecast.DaysWithSales == 0)
+            {
+                warnings.Add(
+                    $"Product {forecast.ProductId} has no observed sales in the 7-day sample. Automatic procurement was withheld pending sufficient demand data.");
+
+                output.Add(new ProcurementNeedResult(
+                    forecast.ProductId,
+                    forecast.EstimatedUnits,
+                    stock,
+                    inbound,
+                    inventoryPosition,
+                    0,
+                    shortage,
+                    allocations));
+
+                continue;
+            }
             var offers = request.ProducerOffers.Where(x => x.ProductId == forecast.ProductId &&
                     x.Currency.Equals(currency, StringComparison.OrdinalIgnoreCase) && x.IsVerified &&
                     x.AvailableUnits > 0 && x.UnitPrice > 0 && x.LeadTimeDays <= request.RetailPlanningHorizonDays)
@@ -164,8 +182,11 @@ public sealed class PazoraUnifiedDecisionEngine
                 remainingProducerCapacity[(offer.ProducerId, offer.ProductId)] -= quantity;
                 remaining = Math.Max(0, remaining - quantity);
             }
-            if (forecast.DaysWithSales == 0)
-                warnings.Add($"Product {forecast.ProductId} has no sales in the forecast sample; procurement is based on a zero-sales baseline only.");
+            if (forecast.DaysWithSales is > 0 and < 6)
+            {
+                warnings.Add(
+                    $"Product {forecast.ProductId} has sales on only {forecast.DaysWithSales} of 7 days. Procurement is based on low-coverage demand and requires merchant review.");
+            }
             if (remaining > 0)
                 warnings.Add($"Product {forecast.ProductId} has an uncovered replenishment quantity of {remaining} units.");
             output.Add(new ProcurementNeedResult(forecast.ProductId, forecast.EstimatedUnits, stock, inbound,
