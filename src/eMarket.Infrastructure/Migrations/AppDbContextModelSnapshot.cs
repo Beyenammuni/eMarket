@@ -2869,6 +2869,24 @@ namespace eMarket.Infrastructure.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrderEtaRevision", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("SupplierPurchaseOrderId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("RevisionNumber").HasColumnType("int");
+                    b.Property<DateTime?>("PreviousCommittedArrivalAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("CommittedArrivalAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("ChangedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Reason").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime>("ChangedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("ChangedByUserId");
+                    b.HasIndex("SupplierPurchaseOrderId", "RevisionNumber").IsUnique();
+                    b.HasIndex("SupplierPurchaseOrderId", "ChangedAtUtc");
+                    b.ToTable("SupplierPurchaseOrderEtaRevisions", null, t =>
+                        t.HasCheckConstraint("CK_SupplierPurchaseOrderEtaRevisions_RevisionNumber", "[RevisionNumber] > 0"));
+                });
+
             modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrderReceipt", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
@@ -2910,6 +2928,9 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<string>("Status").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
                     b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
                     b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("ExpectedArrivalAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime?>("SupplierCommittedArrivalAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("EtaRevision").HasColumnType("int");
                     b.Property<DateTime?>("AcceptedAtUtc").HasColumnType("datetime2");
                     b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
                     b.Property<DateTime?>("PaymentConfirmedAtUtc").HasColumnType("datetime2");
@@ -2927,6 +2948,14 @@ namespace eMarket.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_SupplierPurchaseOrders_Amounts", "[UnitPriceSnapshot] > 0 AND [OrderedAmount] >= 0 AND [ReceivedAmount] >= 0 AND [PlatformCommissionAmount] >= 0 AND [SupplierPayableAmount] >= 0");
                             t.HasCheckConstraint("CK_SupplierPurchaseOrders_CommissionRate", "[CommissionRateSnapshot] >= 0 AND [CommissionRateSnapshot] <= 100");
                         });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrderEtaRevision", b =>
+                {
+                    b.HasOne("eMarket.Domain.Procurement.SupplierPurchaseOrder", null)
+                        .WithMany().HasForeignKey("SupplierPurchaseOrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Identity.User", null)
+                        .WithMany().HasForeignKey("ChangedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
             modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrderReceipt", b =>
