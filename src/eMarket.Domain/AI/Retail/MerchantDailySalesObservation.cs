@@ -57,8 +57,11 @@ public sealed class MerchantDailySalesObservation
     public DateTime ObservedAtUtc { get; private set; }
     public Guid? CloseoutId { get; private set; }
 
-    /// <summary>Net retained units; kept separate from gross observed sales.</summary>
-    public int NetUnitsSold => UnitsSold - ReturnedUnits;
+    /// <summary>
+    /// Same-day unit movement after returns. This is not a demand measure:
+    /// returns can relate to sales from earlier business dates.
+    /// </summary>
+    public int NetUnitMovement => UnitsSold - ReturnedUnits;
 
     public static MerchantDailySalesObservation Create(
         Guid businessId, Guid branchId, Guid productId, Guid? variantId,
@@ -72,10 +75,9 @@ public sealed class MerchantDailySalesObservation
             throw new ArgumentException("Business, branch, and product are required.");
         if (unitsSold < 0 || returnedUnits < 0 || cancelledUnits < 0)
             throw new ArgumentOutOfRangeException(nameof(unitsSold), "Unit counts cannot be negative.");
-        if (returnedUnits > unitsSold)
-            throw new ArgumentException("Returned units cannot exceed gross units sold.", nameof(returnedUnits));
-        if (grossRevenue < 0m || netRevenue < 0m || discountAmount < 0m)
-            throw new ArgumentOutOfRangeException(nameof(grossRevenue), "Revenue and discount amounts cannot be negative.");
+        if (grossRevenue < 0m || discountAmount < 0m)
+            throw new ArgumentOutOfRangeException(nameof(grossRevenue), "Gross revenue and discount amounts cannot be negative.");
+        // Net revenue can be negative on a day when refunds for earlier sales exceed new revenue.
         if (netRevenue > grossRevenue)
             throw new ArgumentException("Net revenue cannot exceed gross revenue.", nameof(netRevenue));
         if (string.IsNullOrWhiteSpace(currency) || currency.Trim().Length != 3)
@@ -88,8 +90,8 @@ public sealed class MerchantDailySalesObservation
             throw new ArgumentException("Observation timestamp must be UTC.", nameof(observedAtUtc));
         if (isComplete && closeoutId is null)
             throw new ArgumentException("A complete daily observation must reference a reconciled closeout.", nameof(closeoutId));
-        if (isExplicitZeroSales && (!isComplete || unitsSold != 0 || returnedUnits != 0 ||
-            cancelledUnits != 0 || grossRevenue != 0m || netRevenue != 0m || discountAmount != 0m))
+        if (isExplicitZeroSales && (!isComplete || unitsSold != 0 ||
+            grossRevenue != 0m || discountAmount != 0m))
             throw new ArgumentException("Explicit zero sales must be a complete all-zero observation.", nameof(isExplicitZeroSales));
         if (isExplicitZeroSales && closeoutId is null)
             throw new ArgumentException("An explicit zero-sales observation must reference a completed closeout.", nameof(closeoutId));
