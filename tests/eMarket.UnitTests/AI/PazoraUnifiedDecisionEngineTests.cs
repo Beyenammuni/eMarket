@@ -56,6 +56,26 @@ public sealed class PazoraUnifiedDecisionEngineTests
     }
 
     [Fact]
+    public void Evaluate_AllocatesSupplierCapacityOnlyToCoveredBranches()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var productId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var otherBranchId = Guid.NewGuid();
+        var history = Enumerable.Range(1, 7)
+            .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2))
+            .ToArray();
+        var offer = new LocalProducerOffer(
+            Guid.NewGuid(), productId, 100, 1m, "TRY", 2, true, true, [otherBranchId]);
+
+        var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
+        var procurement = Assert.Single(result.ProcurementNeeds);
+
+        Assert.Empty(procurement.Allocations);
+        Assert.Equal(14, procurement.UncoveredUnits);
+    }
+
+    [Fact]
     public void Evaluate_DoesNotTreatMissingDatesAsConfirmedZeroDemand()
     {
         var today = new DateOnly(2026, 12, 18);
@@ -65,7 +85,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
             .Where(offset => offset != 4)
             .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2))
             .ToArray();
-        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 100, 1m, "TRY", 2, true, true);
+        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 100, 1m, "TRY", 2, true, true, [branchId]);
         var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
         var forecast = Assert.Single(result.DemandForecasts);
         Assert.False(forecast.IsObservationComplete);
