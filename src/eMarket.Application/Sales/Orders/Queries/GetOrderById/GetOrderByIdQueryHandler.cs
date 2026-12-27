@@ -50,7 +50,8 @@ internal sealed class GetOrderByIdHandler
                     x.UnitPrice.Amount,
                     x.UnitPrice.Currency.ToString(),
                     x.Quantity,
-                    x.TotalPrice))
+                    x.TotalPrice,
+                    ProductOptionSelection.Read(x.SelectedOptionsJson)))
             .ToList();
 
         return Result<GetOrderByIdResponse>.Success(
