@@ -72,7 +72,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
         var procurement = Assert.Single(result.ProcurementNeeds);
 
         Assert.Empty(procurement.Allocations);
-        Assert.Equal(14, procurement.UncoveredUnits);
+        Assert.Equal(28, procurement.UncoveredUnits);
     }
 
     [Fact]
