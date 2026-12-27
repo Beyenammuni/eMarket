@@ -362,30 +362,29 @@ public sealed class MerchantReplenishmentPlanningService(
                 ? samples.TakeLast(7).Average(x => (decimal)x.UnitsSold!.Value)
                 : (decimal?)null;
             var hasObservedSales = daysWithSales > 0;
-            MerchantSupplierReplenishmentScenario[] supplierScenarios = completeDailyHistory && daysWithSales >= 6
-            var hasObservedSales = samples.Any(x => x.UnitsSold > 0);
-            MerchantSupplierReplenishmentScenario[] supplierScenarios = hasObservedSales
-                ? offers
-                    .Where(x => x.ProductId == key.ProductId &&
-                        x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(x => x.LeadTimeDays).ThenBy(x => x.UnitPrice)
-                    .ThenBy(x => x.SupplierBusinessId)
-                    .Select(offer => new MerchantSupplierReplenishmentScenario(
-                        offer.SupplierBusinessId, offer.SupplyOfferId, offer.IsLocal, offer.UnitPrice, offer.Currency,
-                        MerchantReplenishmentCalculator.Calculate(
-                            samples, serviceLevelPercent, offer.LeadTimeDays,
-                            eligibleOnHand,
-                            inboundRows.Where(inbound =>
-                                inbound.ProductId == key.ProductId &&
-                                inbound.BranchId == key.BranchId &&
-                                inbound.PlannedArrivalAtUtc > asOfUtc &&
-                                inbound.PlannedArrivalAtUtc <= asOfUtc.AddDays(offer.LeadTimeDays))
-                                .Sum(inbound => inbound.OutstandingUnits),
-                            offer.AvailableUnits,
-                            offer.MinimumOrderQuantity, offer.OrderMultipleUnits,
-                            recentAverageDailyDemand)))
-                    .ToArray()
-                : [];
+            MerchantSupplierReplenishmentScenario[] supplierScenarios =
+                completeDailyHistory && daysWithSales >= 6
+                    ? offers
+                        .Where(x => x.ProductId == key.ProductId &&
+                            x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(x => x.LeadTimeDays).ThenBy(x => x.UnitPrice)
+                        .ThenBy(x => x.SupplierBusinessId)
+                        .Select(offer => new MerchantSupplierReplenishmentScenario(
+                            offer.SupplierBusinessId, offer.SupplyOfferId, offer.IsLocal, offer.UnitPrice, offer.Currency,
+                            MerchantReplenishmentCalculator.Calculate(
+                                samples, serviceLevelPercent, offer.LeadTimeDays,
+                                eligibleOnHand,
+                                inboundRows.Where(inbound =>
+                                    inbound.ProductId == key.ProductId &&
+                                    inbound.BranchId == key.BranchId &&
+                                    inbound.PlannedArrivalAtUtc > asOfUtc &&
+                                    inbound.PlannedArrivalAtUtc <= asOfUtc.AddDays(offer.LeadTimeDays))
+                                    .Sum(inbound => inbound.OutstandingUnits),
+                                offer.AvailableUnits,
+                                offer.MinimumOrderQuantity, offer.OrderMultipleUnits,
+                                recentAverageDailyDemand)))
+                        .ToArray()
+                    : [];
 
             var forecastValidation = forecastValidationByProduct.GetValueOrDefault(key.ProductId)
                 ?? new MerchantProductForecastValidation(0, null, null, null, null, false,
@@ -401,16 +400,19 @@ public sealed class MerchantReplenishmentPlanningService(
             {
                 "Only supplier offers with explicit active coverage for this branch are eligible. Supplier IsLocal status alone is not used to infer serviceability."
             };
+
             if (!hasProductLevelObservations && hasVariantObservations)
                 warnings.Add("Variant-level sales evidence exists, but this replenishment workflow is still product-level; variant demand is not silently aggregated or used to create a product-level order.");
             if (!hasProductLevelObservations)
                 warnings.Add("This product is still using legacy order-derived sales or has no product-level observation feed. Such rows do not prove complete daily coverage; returns and post-sale adjustments are not reconciled in this legacy path.");
             else
                 warnings.Add("Demand uses gross fulfilled units; returns are recorded separately and do not erase the original customer demand. Returned stock is not added back to sellable inventory unless inventory movements record its disposition.");
+
             if (productsWithSampledStockout.Contains(key.ProductId))
                 warnings.Add("Zero-sellable inventory snapshots indicate possible stockout-censored sales. Only sampled intervals are identified; no continuous outage duration or latent demand is inferred.");
             else
                 warnings.Add("No product-level zero-sellable availability samples were found in this window. Sparse snapshots cannot prove continuous availability.");
+
             if (confirmedLostUnitsForProduct > 0)
                 warnings.Add("Explicitly recorded unavailable demand events are included as observed lost units; sampled availability intervals are used only as a conservative forecast safety gate.");
             if (hasProductLevelObservations && !completeProductObservationIds.Contains(key.ProductId))
@@ -435,43 +437,19 @@ public sealed class MerchantReplenishmentPlanningService(
                 warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; supplier order scenarios are withheld until at least 6 selling days are observed. This is a minimum data gate, not forecast calibration.");
             if (!hasObservedSales)
                 warnings.Add("No sales were recorded in the selected complete-day window; supplier recommendations were withheld because zero demand is not proof of zero future demand.");
+
             if (!forecastValidation.CanCreatePurchaseOrder)
                 warnings.Add(forecastValidation.Status switch
                 {
                     "NoBacktestSales" => "No product sales history was available for chronological backtesting; the engine will not create a purchase order from this product's recommendation.",
                     "OutsideBacktestScope" => "This product is outside the top 100 products by recorded sales volume included in the current backtest; purchase-order creation remains locked.",
                     "IncompleteObservationCoverage" => "Historical order rows do not prove complete daily sales coverage; purchase-order creation remains locked until explicit zero-sales observations are available.",
-                "StockoutCensoredDemandNotValidated" => "Stockout-related unfulfilled demand was recorded, but a separate stockout-recovery backtest has not passed; purchase-order creation remains locked.",
+                    "StockoutCensoredDemandNotValidated" => "Stockout-related unfulfilled demand was recorded, but a separate stockout-recovery backtest has not passed; purchase-order creation remains locked.",
                     "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 4 are required before converting this recommendation into a purchase order.",
                     "BaselineOutperformedMovingAverage" => "The moving-average forecast underperformed at least one naive baseline on historical out-of-sample daily WAPE; purchase-order creation is blocked for this product.",
                     _ => "Historical forecast metrics are insufficient to approve purchase-order creation."
                 });
-                        offer.SupplierBusinessId, offer.IsLocal, offer.UnitPrice, offer.Currency,
-                        MerchantReplenishmentCalculator.Calculate(
-                            samples, serviceLevelPercent, offer.LeadTimeDays,
-                            eligibleOnHand,
-                            inboundByKey.GetValueOrDefault(key),
-                            offer.AvailableUnits,
-                            offer.MinimumOrderQuantity, offer.OrderMultipleUnits)))
-                    .ToArray()
-                : [];
 
-            var daysWithSales = samples.Count(x => x.UnitsSold > 0);
-            var warnings = new List<string>
-            {
-                "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
-                "Returns and post-sale adjustments are not currently deducted from historical unit demand.",
-                "Days without recorded orders are treated as zero sales; missing sales feeds and stockout-censored demand cannot be distinguished from true zero demand.",
-                "Verified supplier offers do not declare branch delivery coverage; confirm that each supplier can serve this branch before ordering."
-            };
-            if (inboundByKey.GetValueOrDefault(key) > 0)
-                warnings.Add("Accepted inbound units are counted without an expected-arrival date; arrival before the planning horizon is not verified.");
-            if (daysWithSales is > 0 and < 6)
-                warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; treat replenishment scenarios as low-coverage estimates, not calibrated demand forecasts.");
-            if (!hasObservedSales)
-                warnings.Add("No sales were recorded in the selected complete-day window; supplier recommendations were withheld because zero demand is not proof of zero future demand.");
-            else if (supplierScenarios.Length == 0)
-                warnings.Add("No verified supplier offer in the product currency is available; a lead-time-based reorder point cannot be calculated.");
             if (lots.Any(x => x.ProductId == key.ProductId && x.BranchId == key.BranchId &&
                 (x.IsBlocked || !x.StorageVerifiedAtUtc.HasValue ||
                  x.ExpiryDate.HasValue && x.ExpiryDate.Value < asOfDate)))
@@ -481,6 +459,7 @@ public sealed class MerchantReplenishmentPlanningService(
             if (totalLotStockByKey.GetValueOrDefault(key) > aggregateAvailableStock)
                 warnings.Add("Lot-tracked quantities exceed aggregate available branch stock; eligible lot stock was capped to the aggregate to avoid overstatement.");
             warnings.Add("The normal-demand safety-stock approximation is advisory and has not been calibrated by historical service-level backtesting.");
+
 
             recommendations.Add(new MerchantProductReplenishment(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
