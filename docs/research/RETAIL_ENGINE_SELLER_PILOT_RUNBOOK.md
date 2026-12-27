@@ -52,7 +52,7 @@ The current application limits are:
 | Active staff members (owner excluded) | 3 | 25 |
 | Active, non-deleted catalog products | 50 | 5,000 |
 
-The same limits are returned by `GET /api/seller-plans` and are enforced server-side when creating branches, adding staff members, creating products, and reactivating products. The branch limit counts active branches; the staff limit counts active non-owner members; the product limit counts active non-deleted product records (not variants).
+The same limits are returned by `GET /api/seller-plans` and are enforced server-side when creating/reactivating branches, adding staff members, creating products, and reactivating products. The branch limit counts active branches; the staff limit counts active non-owner members; the product limit counts active non-deleted product records (not variants).
 
 The caps are currently centralized in application code and keyed by `FREE`, `PRO_MONTHLY`, and `PRO_ANNUAL`. They are not yet editable from the admin plan-management UI. Existing resources are not automatically disabled if a business is downgraded; new creation/reactivation is blocked once the applicable cap is reached.
 
