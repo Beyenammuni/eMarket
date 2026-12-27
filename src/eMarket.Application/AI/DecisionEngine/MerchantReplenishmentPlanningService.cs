@@ -1,4 +1,6 @@
+using eMarket.Application.AI.Merchant;
 using eMarket.Application.Common.Authorization;
+using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
