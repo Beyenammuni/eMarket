@@ -40,10 +40,10 @@ A closeout asserts that the branch day has been reviewed. It does not create per
 | BusinessId / BranchId / ProductId / VariantId | Observation scope |
 | BusinessDate | Local business date, not a UTC date |
 | UnitsSold | Gross fulfilled units recorded as sales |
-| ReturnedUnits | Units returned after sale; cannot exceed UnitsSold |
+| ReturnedUnits | Units returned on this business date; may exceed UnitsSold because the return can relate to an earlier sale |
 | CancelledUnits | Cancelled units reported separately; they are not subtracted again from UnitsSold |
 | GrossRevenue | Revenue before discounts/returns according to the source's documented convention |
-| NetRevenue | Net revenue supplied by the source; cannot exceed GrossRevenue |
+| NetRevenue | Net revenue after discounts/refunds; may be negative on refund-heavy days and cannot exceed GrossRevenue |
 | DiscountAmount | Recorded discount amount |
 | Currency | ISO-style three-letter currency code |
 | IsComplete | Whether this product/variant day is complete and reconciled |
@@ -52,7 +52,7 @@ A closeout asserts that the branch day has been reviewed. It does not create per
 | ObservedAtUtc | UTC ingestion/observation timestamp |
 | CloseoutId | Required for complete observations |
 
-`NetUnitsSold = UnitsSold - ReturnedUnits`. Gross units, returned units, cancellations, gross/net revenue, and discounts remain separately available for reconciliation.
+`NetUnitMovement = UnitsSold - ReturnedUnits` is a same-day stock-flow indicator only; it is not the demand target because returns can relate to earlier sales. Demand forecasting uses gross fulfilled `UnitsSold`. Gross units, returned units, cancellations, gross/net revenue, and discounts remain separately available for reconciliation.
 
 ### MerchantInventoryAvailabilityObservations
 
