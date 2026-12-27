@@ -167,7 +167,11 @@ public sealed class MerchantRetailEvidenceService(
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception)
+        catch (DbUpdateException exception) when (
+            exception.InnerException is Microsoft.Data.SqlClient.SqlException
+            {
+                Number: 2601 or 2627 or 547
+            })
         {
             throw new InvalidOperationException(
                 "A duplicate or conflicting evidence write was rejected by the database. Retry using the original idempotency key or reconcile the source record.",
