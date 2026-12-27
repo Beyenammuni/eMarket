@@ -191,7 +191,7 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             var supplierOrderAccepted = SupplierPurchaseOrder.Submit(
                 BusinessId.Create(businessId.Value), branch.Id, supplierBusinessId,
                 offer.Id, Guid.NewGuid(), product.Id, orderedUnits: 5,
-                unitPrice: 8m, currency: "TRY", commissionRate: 0m, nowUtc: offerTimeUtc);
+                unitPrice: 8m, currency: "TRY", commissionRate: 0m, nowUtc: offerTimeUtc, leadTimeDays: 5);
             supplierOrderAccepted.Accept(offerTimeUtc.AddSeconds(3));
 
             var supplierOrderPartial = SupplierPurchaseOrder.Submit(
@@ -204,7 +204,7 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 BusinessId.Create(businessId.Value), branch.Id, supplierBusinessId,
                 variantOffer.Id, Guid.NewGuid(), product.Id, orderedUnits: 7,
                 unitPrice: 9m, currency: "TRY", commissionRate: 0m,
-                nowUtc: offerTimeUtc, variantId: variant.Id);
+                nowUtc: offerTimeUtc, variantId: variant.Id, leadTimeDays: 2);
             variantSupplierOrder.Accept(offerTimeUtc.AddSeconds(3));
 
             var deliveryAddress = DeliveryAddress.Create(
