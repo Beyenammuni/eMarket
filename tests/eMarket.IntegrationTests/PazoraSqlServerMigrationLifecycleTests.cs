@@ -124,7 +124,8 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
                 "ALTER TABLE [dbo].[InventoryLots] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[OrderLotAllocations] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[SupplierPurchaseOrders] NOCHECK CONSTRAINT ALL; " +
-                "ALTER TABLE [dbo].[SupplierPurchaseOrderReceipts] NOCHECK CONSTRAINT ALL;");
+                "ALTER TABLE [dbo].[SupplierPurchaseOrderReceipts] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[SupplierPurchaseOrderEtaRevisions] NOCHECK CONSTRAINT ALL;");
 
             var now = DateTime.UtcNow;
             var today = DateOnly.FromDateTime(now);
@@ -136,12 +137,25 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             var supplierOrder = SupplierPurchaseOrder.Submit(
                 BusinessId.New(), branchId, BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(),
                 productId, orderedUnits: 5, unitPrice: 8m, currency: "TRY",
-                commissionRate: 2m, nowUtc: now);
+                commissionRate: 2m, nowUtc: now, leadTimeDays: 5);
             supplierOrder.Accept(now.AddSeconds(1));
+            var firstCommittedEta = now.AddDays(3);
+            var firstEtaRevisionNumber = supplierOrder.UpdateSupplierCommittedArrival(
+                firstCommittedEta, now.AddSeconds(2));
+            var firstEtaRevision = SupplierPurchaseOrderEtaRevision.Record(
+                supplierOrder.Id, firstEtaRevisionNumber, null, firstCommittedEta,
+                UserId.New(), "Initial supplier commitment", now.AddSeconds(2));
+            var revisedCommittedEta = now.AddDays(4);
+            var secondEtaRevisionNumber = supplierOrder.UpdateSupplierCommittedArrival(
+                revisedCommittedEta, now.AddSeconds(3));
+            var secondEtaRevision = SupplierPurchaseOrderEtaRevision.Record(
+                supplierOrder.Id, secondEtaRevisionNumber, firstCommittedEta, revisedCommittedEta,
+                UserId.New(), "Carrier delay", now.AddSeconds(3));
             var supplierLot = InventoryLot.Receive(
                 branchId, productId, null, $"SUPPLIER-{Guid.NewGuid():N}",
                 now.AddSeconds(2), today.AddDays(20), 2, "Refrigerated", 8m, "TRY");
             db.SupplierPurchaseOrders.Add(supplierOrder);
+            db.SupplierPurchaseOrderEtaRevisions.AddRange(firstEtaRevision, secondEtaRevision);
             db.InventoryLots.Add(supplierLot);
             db.SupplierPurchaseOrderReceipts.Add(SupplierPurchaseOrderReceipt.Record(
                 supplierOrder.Id, supplierLot.Id, "sql-receipt-retry-001",
@@ -155,6 +169,15 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
                 x.IdempotencyKey == "sql-receipt-retry-001");
             Assert.Equal(2, persistedReceipt.Quantity);
             Assert.Equal(supplierLot.Id, persistedReceipt.InventoryLotId);
+            var persistedEtaRevisions = await db.SupplierPurchaseOrderEtaRevisions
+                .Where(x => x.SupplierPurchaseOrderId == supplierOrder.Id)
+                .OrderBy(x => x.RevisionNumber)
+                .ToListAsync();
+            Assert.Equal(2, persistedEtaRevisions.Count);
+            Assert.Null(persistedEtaRevisions[0].PreviousCommittedArrivalAtUtc);
+            Assert.Equal(firstCommittedEta, persistedEtaRevisions[0].CommittedArrivalAtUtc);
+            Assert.Equal(firstCommittedEta, persistedEtaRevisions[1].PreviousCommittedArrivalAtUtc);
+            Assert.Equal(revisedCommittedEta, persistedEtaRevisions[1].CommittedArrivalAtUtc);
 
             await using (var duplicateDb = new AppDbContext(options))
             {
