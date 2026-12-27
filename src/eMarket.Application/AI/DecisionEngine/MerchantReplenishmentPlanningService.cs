@@ -508,7 +508,7 @@ public static class MerchantForecastCalibrationGate
                 ? "InsufficientEvaluationWindows"
                 : !hasBothBaselines || !movingAverageDailyWapePercent.HasValue
                     ? "InsufficientMetricCoverage"
-                    : competitive == false && movingAverageDailyWapePercent.Value > bestBaseline
+                    : competitive == false && movingAverageDailyWapePercent.Value > bestBaseline!.Value
                         ? "BaselineOutperformedMovingAverage"
                         : competitive == false
                             ? "InsufficientImprovementMargin"
