@@ -478,3 +478,13 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - Unified procurement includes the serviceable branch set in each offer snapshot and cannot allocate a supplier offer to a branch outside that set.
 - The SQL Server replenishment fixture now includes explicit coverage; unit tests verify branch-specific allocation isolation.
 - CI run [52168020949](https://github.com/Beyenammuni/eMarket/actions/runs/52168020949) passed: build, 401 unit tests, 6 SQL Server integration tests, informational vulnerability audit, and production container build.
+
+
+## Variant-scoped expiry analysis follow-up — 2026-12-27
+
+- Expiry exposure now groups lots by product and variant. Variant demand rates are sourced only from 30 consecutive complete daily observations with matching reconciled branch closeouts.
+- Missing variant sales days do not become zeros. Incomplete windows abstain; complete zero-sales windows are reported separately.
+- Inactive variant lots are blocked from markdown recommendations. FEFO lot depletion is isolated per variant.
+- Variant current price and lot-specific unit cost are used to calculate a gross-margin-preserving markdown ceiling. This remains a ceiling, not an optimized markdown.
+- Base product lots for products with variants remain excluded pending a reliable mapping of base stock to variant demand.
+- CI is pending for this variant-expiry follow-up.
