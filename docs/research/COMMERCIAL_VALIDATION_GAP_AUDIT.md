@@ -213,3 +213,15 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Integrated product-level sampled stockout evidence into `MerchantReplenishmentPlanningService`: any sampled product-level stockout now places the product behind the existing forecast/PO safety gate, even if no unfulfilled-demand event was captured. Explicitly recorded unavailable units remain the only lost-demand quantities added to demand samples.
 - This is a conservative safety gate and evidence grouping, not a completed demand-recovery model. Variant samples remain isolated and are not promoted into product-level demand.
 - CI must pass for the current PR head before this integration is considered verified. Real merchant validation remains outstanding.
+
+
+## 13. Variant-aware supplier procurement foundation (2026-12-27)
+
+- Added nullable `VariantId` to producer supply offers and supplier purchase-order snapshots. Existing product-only rows remain valid and keep `VariantId = null`.
+- Producer offers now have a unique identity per producer + product + optional variant, with a composite product/variant foreign key to prevent cross-product variant assignment.
+- Seller offer creation validates that an optional variant is active and belongs to the selected producer product; variant offers use the variant's configured price and retain the product currency.
+- B2B purchase-order creation snapshots the selected offer's variant. Receiving writes stock to the matching branch/product/variant inventory row and creates the matching variant-scoped inventory lot.
+- Product-level seller replenishment and customer decision workflows explicitly exclude variant offers, variant purchase orders, variant lots, and variant inventory from product-level calculations. This prevents variant quantities from inflating a product-level demand or stock position.
+- Added migration `20261227170000_AddVariantAwareSupplierProcurement`, model snapshot updates, and unit tests for variant identity while preserving legacy product-only orders. SQL Server integration coverage now includes variant offer, lot, inventory, and inbound-order rows to verify product-level planner isolation.
+- Variant forecast endpoint remains read-only and `CanCreatePurchaseOrders = false`: no automated variant forecast-to-PO planner, variant-specific forecast calibration gate, supplier ETA/serviceability, or receipt idempotency workflow is claimed complete.
+- Current code must pass CI and SQL Server integration tests before this milestone is considered verified.
