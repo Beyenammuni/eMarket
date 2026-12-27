@@ -30,7 +30,7 @@ public sealed class ProductReview
     public Guid Id { get; private set; }
     public ProductId ProductId { get; private set; } = default!;
     public UserId CustomerId { get; private set; } = default!;
-    public OrderId OrderId { get; private set; }
+    public OrderId OrderId { get; private set; } = default!;
     public int Rating { get; private set; }
     public string? Title { get; private set; }
     public string Comment { get; private set; } = string.Empty;
@@ -39,7 +39,7 @@ public sealed class ProductReview
     public static Result<ProductReview> Create(
         ProductId productId,
         UserId customerId,
-        Guid orderId,
+        OrderId orderId,
         int rating,
         string? title,
         string comment)
