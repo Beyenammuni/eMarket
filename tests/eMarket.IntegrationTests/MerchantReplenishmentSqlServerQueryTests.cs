@@ -109,7 +109,9 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 "ALTER TABLE [dbo].[OrderItems] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[InventoryLots] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[ProducerSupplyOffers] NOCHECK CONSTRAINT ALL; " +
-                "ALTER TABLE [dbo].[SupplierPurchaseOrders] NOCHECK CONSTRAINT ALL;");
+                "ALTER TABLE [dbo].[SupplierPurchaseOrders] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[Businesses] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[BusinessMembers] NOCHECK CONSTRAINT ALL;");
 
             var categoryResult = Category.Create(
                 businessId.Value, CategoryName.Create("Integration Test Category"));
@@ -126,7 +128,33 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             var product = productResult.Value!;
             Assert.True(product.Activate().IsSuccess);
 
-            var supplierBusinessId = BusinessId.New();
+            var supplierMerchantDetails = BusinessMerchantDetails.Create(
+                MerchantType.Personal,
+                "Integration Supplier",
+                "12345678901",
+                null,
+                null,
+                "supplier@test.invalid",
+                "+905000000002",
+                "Supplier Test Address",
+                "Batman",
+                "Türkiye",
+                "TR000000000000000000000000");
+            Assert.True(supplierMerchantDetails.IsSuccess);
+
+            var supplierBusinessResult = Business.Create(
+                BusinessName.Create("Integration Supplier"),
+                BusinessType.Grocery,
+                supplierMerchantDetails.Value!,
+                UserId.New());
+            Assert.True(supplierBusinessResult.IsSuccess);
+            var supplierBusiness = supplierBusinessResult.Value!;
+            Assert.True(supplierBusiness.Approve().IsSuccess);
+            Assert.True(supplierBusiness.SetIyzicoSubMerchant(
+                "integration-submerchant-key", "SUCCESS").IsSuccess);
+            Assert.True(supplierBusiness.Activate().IsSuccess);
+            db.Businesses.Add(supplierBusiness);
+            var supplierBusinessId = supplierBusiness.Id;
             var offerTimeUtc = DateTime.UtcNow;
             var offer = ProducerSupplyOffer.Create(
                 supplierBusinessId, product.Id,
@@ -237,6 +265,59 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.Equal(9, calculation.SupplierAvailableUnits);
             Assert.Equal(6, calculation.SupplierCapacityShortfallUnits);
             Assert.False(calculation.SupplierCanFulfilSuggestion);
+
+            // A zero-sales window must not turn an unobserved baseline into a
+            // supplier recommendation, even when a verified offer exists.
+            db.ChangeTracker.Clear();
+            var salesOrderIds = salesOrders.Select(x => x.Order.Id).ToArray();
+            var ordersToCancel = await db.Orders
+                .Where(x => salesOrderIds.Contains(x.Id))
+                .ToListAsync();
+            foreach (var salesOrder in ordersToCancel)
+                Assert.True(salesOrder.Cancel().IsSuccess);
+            await db.SaveChangesAsync();
+
+            var noSalesPlan = await planner.PlanAsync(
+                businessId.Value,
+                branch.Id.Value,
+                serviceLevelPercent: 95,
+                lookbackDays: 14);
+            var noSalesRecommendation = Assert.Single(noSalesPlan.Products);
+            Assert.Equal(0, noSalesRecommendation.DaysWithSales);
+            Assert.Empty(noSalesRecommendation.SupplierScenarios);
+            Assert.Contains(noSalesRecommendation.Warnings,
+                warning => warning.Contains("supplier recommendations were withheld", StringComparison.OrdinalIgnoreCase));
+
+            var sparseOrderResult = Order.Create(
+                UserId.New(), BusinessId.Create(businessId.Value),
+                branch.Id, deliveryAddress.Value!, 0m);
+            Assert.True(sparseOrderResult.IsSuccess);
+            var sparseOrder = sparseOrderResult.Value!;
+            Assert.True(sparseOrder.AddItem(
+                product.Id, "Replenishment Integration Product",
+                Money.Create(10m, Currency.TRY),
+                Money.Zero(Currency.TRY),
+                Money.Create(10m, Currency.TRY),
+                quantity: 2).IsSuccess);
+            Assert.True(sparseOrder.MarkAsPaid().IsSuccess);
+            db.Orders.Add(sparseOrder);
+            await db.SaveChangesAsync();
+
+            var sparseSalesDate = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-3)
+                .ToDateTime(new TimeOnly(12, 0), DateTimeKind.Utc);
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [dbo].[Orders] SET [CreatedAt] = {sparseSalesDate} WHERE [Id] = {sparseOrder.Id.Value}");
+
+            db.ChangeTracker.Clear();
+            var sparsePlan = await planner.PlanAsync(
+                businessId.Value,
+                branch.Id.Value,
+                serviceLevelPercent: 95,
+                lookbackDays: 14);
+            var sparseRecommendation = Assert.Single(sparsePlan.Products);
+            Assert.Equal(1, sparseRecommendation.DaysWithSales);
+            Assert.Contains(sparseRecommendation.Warnings,
+                warning => warning.Contains("low-coverage estimates", StringComparison.OrdinalIgnoreCase));
 
             var foreignBranchResult = Branch.Create(
                 BusinessId.New(),

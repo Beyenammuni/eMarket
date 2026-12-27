@@ -250,6 +250,7 @@ app.MapActivatePromotionEndpoint();
 app.MapCustomerShoppingAiEndpoints();
 app.MapGetPromotionByIdEndpoint();
 app.MapCustomerHealthProfileEndpoints();
+app.MapCustomerWishlistEndpoints();
 app.MapCustomerUnifiedDecisionEndpoints();
 app.MapCustomerSmartBasketEndpoints();
 app.MapNotificationsEndpoints();

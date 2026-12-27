@@ -40,7 +40,8 @@ public interface IProductRepository
         CategoryId? categoryId,
         string? sortBy,
         bool sortDescending,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool activeOnly = false);
 
     Task<List<Product>> GetByIdsAsync(
         IReadOnlyCollection<ProductId> ids,

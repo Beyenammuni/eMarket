@@ -23,7 +23,7 @@ public static class InventoryLotOrderAllocator
         IReadOnlyCollection<InventoryLot> lots,
         DateOnly asOfDate)
     {
-        foreach (var requirement in requirements)
+        foreach (var requirement in AggregateRequirements(requirements))
         {
             var inventory = inventories.FirstOrDefault(x =>
                 x.BranchId == branchId &&
@@ -49,6 +49,16 @@ public static class InventoryLotOrderAllocator
         return true;
     }
 
+    private static IReadOnlyCollection<InventoryStockRequirement> AggregateRequirements(
+        IReadOnlyCollection<InventoryStockRequirement> requirements) =>
+        requirements
+            .GroupBy(x => (x.ProductId, x.VariantId))
+            .Select(group => new InventoryStockRequirement(
+                group.Key.ProductId,
+                group.Key.VariantId,
+                group.Sum(x => x.Quantity)))
+            .ToArray();
+
     public static bool Allocate(
         Order order,
         BranchId branchId,
@@ -62,7 +72,7 @@ public static class InventoryLotOrderAllocator
         if (!HasRequiredStock(branchId, requirements, inventories, lots, asOfDate))
             return false;
 
-        foreach (var requirement in requirements)
+        foreach (var requirement in AggregateRequirements(requirements))
         {
             var inventory = inventories.FirstOrDefault(x =>
                 x.BranchId == branchId &&

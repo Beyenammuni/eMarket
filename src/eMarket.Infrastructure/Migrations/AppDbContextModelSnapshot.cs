@@ -3131,6 +3131,34 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("MerchantAiUsageEvents");
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Identity.Wishlist.CustomerWishlistItem", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("CustomerId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("CustomerId", "CreatedAtUtc");
+                    b.HasIndex("CustomerId", "ProductId").IsUnique();
+                    b.HasIndex("ProductId");
+                    b.ToTable("CustomerWishlistItems", (string)null);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Identity.Wishlist.CustomerWishlistItem", b =>
+                {
+                    b.HasOne("eMarket.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }

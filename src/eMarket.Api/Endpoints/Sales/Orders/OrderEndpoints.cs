@@ -78,6 +78,11 @@ public static class OrderEndpoints
     Cancel).RequireBusinessPermission(
          Permissions.Orders.Cancel);
 
+        group.MapPatch(
+            "/customer/{id:guid}/cancel",
+            Cancel)
+            .RequireRoles(Roles.Customer);
+
         return app;
     }
     private static async Task<IResult> GetBusinessOrderById(

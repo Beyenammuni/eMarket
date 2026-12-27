@@ -102,12 +102,18 @@ public sealed class ProductRepository : IProductRepository
         CategoryId? categoryId,
         string? sortBy,
         bool sortDescending,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool activeOnly = false)
     {
         var query = _context.Products
             .AsNoTracking()
             .Include(x => x.Variants)
             .AsQueryable();
+
+        if (activeOnly)
+        {
+            query = query.Where(x => x.Status == ProductStatus.Active);
+        }
 
         // Business isolation
         if (businessId is not null)
@@ -146,6 +152,10 @@ public sealed class ProductRepository : IProductRepository
             "createdat" => sortDescending
                 ? query.OrderByDescending(x => x.CreatedAt)
                 : query.OrderBy(x => x.CreatedAt),
+
+            "name" => sortDescending
+                ? query.OrderByDescending(x => x.Name)
+                : query.OrderBy(x => x.Name),
 
             _ => sortDescending
                 ? query.OrderByDescending(x => x.Id)

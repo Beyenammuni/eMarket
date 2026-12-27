@@ -16,11 +16,17 @@ public static class MerchantSurplusOpportunityBuilder
     {
         ArgumentNullException.ThrowIfNull(signals);
 
+        if (signals.Any(signal => signal is null))
+            throw new ArgumentException("Product signals cannot contain null entries.", nameof(signals));
+        if (signals.Select(signal => signal.ProductId).Distinct().Count() != signals.Count)
+            throw new ArgumentException("Product signals must contain one row per product.", nameof(signals));
+
         var opportunities = new List<MerchantSurplusOpportunity>();
 
         foreach (var signal in signals)
         {
             if (signal.ProductId == Guid.Empty ||
+                string.IsNullOrWhiteSpace(signal.ProductName) ||
                 signal.AvailableStock < 0 ||
                 signal.UnitsLast30Days < 0 ||
                 signal.UnitsPrevious30Days < 0)
@@ -43,11 +49,11 @@ public static class MerchantSurplusOpportunityBuilder
                     signal.ProductName,
                     signal.AvailableStock,
                     Estimated14DayDemand: 0,
-                    EstimatedExcessUnits: signal.AvailableStock,
+                    EstimatedExcessUnits: 0,
                     EstimatedStockCoverDays: null,
-                    Signal: "No sales in the latest 30 days despite sales in the previous 30 days.",
-                    RecommendedAction: "Review price, product visibility, bundle options and donation eligibility after checking expiry and storage conditions.",
-                    Confidence: "Low",
+                    Signal: "No sales in the latest 30 days were observed despite sales in the previous 30 days; current demand evidence is insufficient to quantify surplus.",
+                    RecommendedAction: "Do not treat all available stock as excess. Verify sales-feed completeness, stockout history, product availability and expiry before deciding on markdown, bundle or donation.",
+                    Confidence: "Insufficient recent demand history",
                     RequiresExpiryReview: true));
 
                 continue;
