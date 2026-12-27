@@ -1,3 +1,5 @@
+using eMarket.Application.Sales.Carts;
+
 namespace eMarket.Application.Sales.Orders.Queries.GetOrderById;
 
 public sealed record GetOrderByIdResponse(
@@ -15,4 +17,5 @@ public sealed record OrderItemResponse(
     decimal UnitPrice,
     string Currency,
     int Quantity,
-    decimal TotalPrice);
+    decimal TotalPrice,
+    IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);
