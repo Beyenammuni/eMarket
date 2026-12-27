@@ -130,10 +130,6 @@ public sealed class PazoraUnifiedDecisionService(
             .Where(x => offerIds.Contains(x.SupplyOfferId) &&
                 branchIdValues.Contains(x.BranchId.Value) && x.IsActive)
             .Select(x => new { x.SupplyOfferId, BranchId = x.BranchId.Value })
-                productIds.Contains(offer.ProductId) &&
-                supplier.IsApproved &&
-                supplier.Status == BusinessStatus.Active
-            select offer)
             .ToListAsync(cancellationToken);
         var serviceableBranchesByOffer = coverageRows.GroupBy(x => x.SupplyOfferId)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<Guid>)group.Select(x => x.BranchId).ToArray());
@@ -184,10 +180,6 @@ public sealed class PazoraUnifiedDecisionService(
             warnings.Add("Supplier offers are eligible only for branches explicitly covered by the supplier. The IsLocal flag is not treated as proof of branch serviceability.");
         if (inboundPurchaseOrders.Length > 0)
             warnings.Add("Only accepted or partially received inbound quantities with a future expected or supplier-committed ETA inside the selected planning horizon are included. Unconfirmed ETAs use the original supplier-offer lead-time estimate; overdue and out-of-horizon quantities are excluded.");
-        if (offers.Count > 0)
-            warnings.Add("Verified supplier offers do not declare branch delivery coverage; procurement allocations are candidate offers, not confirmation that a supplier can serve the selected branch.");
-        if (inboundPurchaseOrders.Length > 0)
-            warnings.Add("Accepted and partially received inbound quantities are included, but supplier purchase orders have no expected-arrival date; arrival before the planning horizon is not verified.");
         foreach (var row in aggregateByKey)
         {
             var tracked = trackedByKey.GetValueOrDefault(row.Key);
