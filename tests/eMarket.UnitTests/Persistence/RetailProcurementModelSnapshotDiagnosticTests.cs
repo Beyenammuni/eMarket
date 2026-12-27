@@ -23,9 +23,13 @@ public sealed class RetailProcurementModelSnapshotDiagnosticTests
             snapshot.Model.GetRelationalModel(),
             db.Model.GetRelationalModel());
 
-        var summary = string.Join(Environment.NewLine, operations.Select(operation =>
-            $"{operation.GetType().Name}: {operation.GetType().GetProperties().Where(property => property.Name is "Name" or "Table" or "Schema" or "NewName" or "ColumnType").Select(property => $"{property.Name}={property.GetValue(operation)}").Aggregate((left, right) => left + ", " + right)}"));
-
-        Assert.True(operations.Count == 0, summary);
+        var details = operations.Select(operation =>
+        {
+            var properties = operation.GetType().GetProperties()
+                .Where(property => property.Name is "Name" or "Table" or "Schema" or "NewName" or "ColumnType")
+                .Select(property => $"{property.Name}={property.GetValue(operation)}");
+            return $"{operation.GetType().Name}: {string.Join(", ", properties)}";
+        });
+        Assert.True(operations.Count == 0, string.Join(Environment.NewLine, details));
     }
 }
