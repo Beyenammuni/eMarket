@@ -117,9 +117,9 @@ public sealed class AddMerchantRetailEvidenceFoundation : Migration
                 table.ForeignKey("FK_MerchantDailySalesObservations_Branches_BranchId", x => x.BranchId, "Branches", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_MerchantDailySalesObservations_Products_ProductId", x => x.ProductId, "Products", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_MerchantDailySalesObservations_MerchantDailyCloseouts_CloseoutId", x => x.CloseoutId, "MerchantDailyCloseouts", "Id", onDelete: ReferentialAction.Restrict);
-                table.CheckConstraint("CK_MerchantDailySalesObservations_Units", "[UnitsSold] >= 0 AND [ReturnedUnits] >= 0 AND [CancelledUnits] >= 0 AND [ReturnedUnits] <= [UnitsSold]");
-                table.CheckConstraint("CK_MerchantDailySalesObservations_Revenue", "[GrossRevenue] >= 0 AND [NetRevenue] >= 0 AND [DiscountAmount] >= 0 AND [NetRevenue] <= [GrossRevenue]");
-                table.CheckConstraint("CK_MerchantDailySalesObservations_ExplicitZero", "([IsComplete] = 0 OR [CloseoutId] IS NOT NULL) AND ([IsExplicitZeroSales] = 0 OR ([IsComplete] = 1 AND [UnitsSold] = 0 AND [ReturnedUnits] = 0 AND [CancelledUnits] = 0 AND [GrossRevenue] = 0 AND [NetRevenue] = 0 AND [DiscountAmount] = 0 AND [CloseoutId] IS NOT NULL))");
+                table.CheckConstraint("CK_MerchantDailySalesObservations_Units", "[UnitsSold] >= 0 AND [ReturnedUnits] >= 0 AND [CancelledUnits] >= 0");
+                table.CheckConstraint("CK_MerchantDailySalesObservations_Revenue", "[GrossRevenue] >= 0 AND [DiscountAmount] >= 0 AND [NetRevenue] <= [GrossRevenue]");
+                table.CheckConstraint("CK_MerchantDailySalesObservations_ExplicitZero", "([IsComplete] = 0 OR [CloseoutId] IS NOT NULL) AND ([IsExplicitZeroSales] = 0 OR ([IsComplete] = 1 AND [UnitsSold] = 0 AND [GrossRevenue] = 0 AND [DiscountAmount] = 0 AND [CloseoutId] IS NOT NULL))");
             });
 
         migrationBuilder.CreateIndex("IX_MerchantDailyCloseouts_BusinessId", "MerchantDailyCloseouts", "BusinessId");
