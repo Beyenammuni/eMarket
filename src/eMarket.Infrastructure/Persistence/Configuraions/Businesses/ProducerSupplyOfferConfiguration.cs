@@ -1,6 +1,7 @@
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Catalog.Products.Variants;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -23,6 +24,7 @@ public sealed class ProducerSupplyOfferConfiguration : IEntityTypeConfiguration<
             .HasConversion(id => id.Value, value => BusinessId.Create(value)).IsRequired();
         builder.Property(x => x.ProductId)
             .HasConversion(id => id.Value, value => ProductId.Create(value)).IsRequired();
+        builder.Property(x => x.VariantId);
         builder.Property(x => x.AvailableUnits).IsRequired();
         builder.Property(x => x.UnitPrice).HasPrecision(18, 2).IsRequired();
         builder.Property(x => x.Currency).HasMaxLength(10).IsRequired();
@@ -37,7 +39,11 @@ public sealed class ProducerSupplyOfferConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasOne<Business>().WithMany().HasForeignKey(x => x.ProducerBusinessId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => new { x.ProducerBusinessId, x.ProductId }).IsUnique();
+        builder.HasOne<ProductVariant>().WithMany()
+            .HasForeignKey(x => new { x.ProductId, x.VariantId })
+            .HasPrincipalKey(x => new { x.ProductId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.ProducerBusinessId, x.ProductId, x.VariantId }).IsUnique();
         builder.HasIndex(x => new { x.ProductId, x.IsVerified, x.AvailableUnits });
     }
 }
