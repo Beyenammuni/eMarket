@@ -52,6 +52,13 @@ public static class SupplierPurchaseOrderEndpoints
                     if (offer is null)
                         throw new KeyNotFoundException("Verified supply offer was not found.");
 
+                    if (offer.VariantId.HasValue &&
+                        !await db.Products.AnyAsync(product =>
+                            product.Id == offer.ProductId &&
+                            product.Variants.Any(variant =>
+                                variant.Id == offer.VariantId.Value && variant.IsActive), token))
+                        throw new InvalidOperationException("The variant on this supplier offer is no longer active.");
+
                     if (offer.ProducerBusinessId == buyerId)
                         throw new InvalidOperationException("A business cannot place a purchase order with itself.");
 
