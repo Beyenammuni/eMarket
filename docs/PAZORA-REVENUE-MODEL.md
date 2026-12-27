@@ -311,3 +311,12 @@ The migration consistency assertion reports affected tables, columns, constraint
 - `GET /api/seller/producers/offers?businessId={supplierBusinessId}` returns each offer's active `serviceableBranchIds`.
 - Buyers discover only eligible offers for a selected destination branch through `GET /api/b2b/supply-offers?businessId={buyerBusinessId}&branchId={branchId}`.
 - B2B purchase-order creation rejects offers without active coverage for the selected destination branch. Replenishment and unified procurement use the same explicit coverage boundary; `IsLocal` alone never implies serviceability.
+
+
+## Variant-aware expiry and markdown guardrails
+
+- `GET /api/seller/inventory/expiry-waste-opportunities?businessId={businessId}&branchId={branchId}&maximumExpiryHorizonDays=30&minimumMarginPercent=0` now evaluates variant lots independently.
+- Variant demand requires 30 complete calendar-day observations backed by reconciled closeouts matching the same branch and business date. Missing days are not treated as zero.
+- FEFO depletion is isolated by product + variant. Inactive variants are not eligible for markdown; complete zero-sales windows and incomplete windows have distinct statuses.
+- Variant price is paired with the product currency and the lot's recorded unit cost. The response includes `variantId`, `VariantLotsAnalyzed`, and `VariantLotsWithoutCompleteSalesHistory`.
+- The markdown remains a gross-margin-preserving maximum discount ceiling. It does not estimate elasticity, choose an optimal discount, or prove reduced waste. Base product lots for products with variants remain excluded pending a reliable variant-demand mapping.
