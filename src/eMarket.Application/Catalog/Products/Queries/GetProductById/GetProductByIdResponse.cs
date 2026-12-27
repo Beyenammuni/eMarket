@@ -21,7 +21,15 @@ public sealed record GetProductByIdResponse(
     NutritionProfileResponse? Nutrition,
     IReadOnlyCollection<ProductAllergenResponse> Allergens,
     AllergenInformationStatus AllergenInformationStatus,
-    PromotionPriceDto? Promotion = null);
+    PromotionPriceDto? Promotion = null,
+    IReadOnlyCollection<ProductImageResponse>? Images = null);
+
+public sealed record ProductImageResponse(
+    Guid Id,
+    string ImageUrl,
+    string AltText,
+    int DisplayOrder,
+    bool IsPrimary);
 public sealed record ProductVariantResponse(
     Guid Id,
     string Name,
@@ -38,6 +46,7 @@ public sealed record ProductOptionGroupResponse(
     int MinSelections,
     int MaxSelections,
     int DisplayOrder,
+    bool IsActive,
     IReadOnlyCollection<ProductOptionResponse> Options);
 
 public sealed record ProductOptionResponse(

@@ -1,4 +1,5 @@
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Sales.Carts;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
@@ -52,6 +53,17 @@ internal sealed class AddToCartCommandHandler
         if (product.Status != ProductStatus.Active || product.IsDeleted)
             return Result.Failure(ProductErrors.ProductNotAvailable);
 
+        if (!ProductOptionSelection.TryCreate(
+            product,
+            request.SelectedOptionIds,
+            out var selectedOptionsJson,
+            out var optionsAdditionalPrice))
+        {
+            return Result.Failure(new Error(
+                "Cart.InvalidProductOptions",
+                "Selected product options are invalid or do not satisfy the required selection rules."));
+        }
+
         var unitPrice = product.Price;
         var availableStock = product.StockQuantity;
         Guid? variantId = null;
@@ -93,7 +105,23 @@ internal sealed class AddToCartCommandHandler
     unitPrice,
     cancellationToken);
 
-        unitPrice = pricing.FinalUnitPrice;
+        unitPrice = Money.Create(
+            pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
+            pricing.FinalUnitPrice.Currency);
+
+        var quantityInOtherOptionLines = cart.Items
+            .Where(x =>
+                x.ProductId == product.Id &&
+                x.VariantId == variantId &&
+                !string.Equals(
+                    x.SelectedOptionsJson,
+                    selectedOptionsJson,
+                    StringComparison.Ordinal))
+            .Sum(x => x.Quantity.Value);
+
+        var stockAvailableForSelection = Math.Max(
+            0,
+            availableStock - quantityInOtherOptionLines);
 
         var result = cart.AddItem(
             product.Id,
@@ -101,7 +129,9 @@ internal sealed class AddToCartCommandHandler
             variantName,
             unitPrice,
             Quantity.Create(request.Quantity),
-            availableStock);
+            stockAvailableForSelection,
+            availableStock,
+            selectedOptionsJson);
 
         if (result.IsFailure)
             return result;

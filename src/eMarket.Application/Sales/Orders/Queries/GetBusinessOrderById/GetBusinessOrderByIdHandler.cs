@@ -1,4 +1,5 @@
 using eMarket.Application.Common.IRepositories;
+using eMarket.Application.Sales.Carts;
 using eMarket.Application.Sales.Orders.Queries.GetOrderById;
 using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Results;
@@ -57,7 +58,8 @@ internal sealed class GetBusinessOrderByIdHandler
                     x.UnitPrice.Amount,
                     x.UnitPrice.Currency.ToString(),
                     x.Quantity,
-                    x.TotalPrice))
+                    x.TotalPrice,
+                    ProductOptionSelection.Read(x.SelectedOptionsJson)))
             .ToList();
 
         return Result<GetBusinessOrderByIdResponse>.Success(

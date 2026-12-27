@@ -245,6 +245,11 @@ public sealed class MerchantReplenishmentPlanningService(
                 db.ProducerSupplyOfferBranchCoverages.Any(coverage =>
                     coverage.SupplyOfferId == offer.Id &&
                     coverage.BranchId == scopedBranchId && coverage.IsActive)
+            where productIds.Contains(offer.ProductId) &&
+                offer.IsVerified &&
+                offer.AvailableUnits > 0 &&
+                supplier.IsApproved &&
+                supplier.Status == BusinessStatus.Active
             select new
             {
                 ProductId = offer.ProductId.Value,
@@ -358,6 +363,8 @@ public sealed class MerchantReplenishmentPlanningService(
                 : (decimal?)null;
             var hasObservedSales = daysWithSales > 0;
             MerchantSupplierReplenishmentScenario[] supplierScenarios = completeDailyHistory && daysWithSales >= 6
+            var hasObservedSales = samples.Any(x => x.UnitsSold > 0);
+            MerchantSupplierReplenishmentScenario[] supplierScenarios = hasObservedSales
                 ? offers
                     .Where(x => x.ProductId == key.ProductId &&
                         x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
@@ -439,6 +446,30 @@ public sealed class MerchantReplenishmentPlanningService(
                     "BaselineOutperformedMovingAverage" => "The moving-average forecast underperformed at least one naive baseline on historical out-of-sample daily WAPE; purchase-order creation is blocked for this product.",
                     _ => "Historical forecast metrics are insufficient to approve purchase-order creation."
                 });
+                        offer.SupplierBusinessId, offer.IsLocal, offer.UnitPrice, offer.Currency,
+                        MerchantReplenishmentCalculator.Calculate(
+                            samples, serviceLevelPercent, offer.LeadTimeDays,
+                            eligibleOnHand,
+                            inboundByKey.GetValueOrDefault(key),
+                            offer.AvailableUnits,
+                            offer.MinimumOrderQuantity, offer.OrderMultipleUnits)))
+                    .ToArray()
+                : [];
+
+            var daysWithSales = samples.Count(x => x.UnitsSold > 0);
+            var warnings = new List<string>
+            {
+                "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
+                "Returns and post-sale adjustments are not currently deducted from historical unit demand.",
+                "Days without recorded orders are treated as zero sales; missing sales feeds and stockout-censored demand cannot be distinguished from true zero demand.",
+                "Verified supplier offers do not declare branch delivery coverage; confirm that each supplier can serve this branch before ordering."
+            };
+            if (inboundByKey.GetValueOrDefault(key) > 0)
+                warnings.Add("Accepted inbound units are counted without an expected-arrival date; arrival before the planning horizon is not verified.");
+            if (daysWithSales is > 0 and < 6)
+                warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; treat replenishment scenarios as low-coverage estimates, not calibrated demand forecasts.");
+            if (!hasObservedSales)
+                warnings.Add("No sales were recorded in the selected complete-day window; supplier recommendations were withheld because zero demand is not proof of zero future demand.");
             else if (supplierScenarios.Length == 0)
                 warnings.Add("No verified supplier offer in the product currency is available; a lead-time-based reorder point cannot be calculated.");
             if (lots.Any(x => x.ProductId == key.ProductId && x.BranchId == key.BranchId &&
@@ -454,6 +485,7 @@ public sealed class MerchantReplenishmentPlanningService(
             recommendations.Add(new MerchantProductReplenishment(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
                 observedDays, daysWithSales,
+                samples.Length, daysWithSales,
                 eligibleOnHand, inboundByKey.GetValueOrDefault(key),
                 supplierScenarios, warnings, forecastValidation));
         }

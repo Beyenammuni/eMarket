@@ -32,7 +32,7 @@ internal sealed class GetProductByIdHandler
             ProductId.Create(request.Id),
             cancellationToken);
 
-        if (product is null)
+        if (product is null || product.IsDeleted)
         {
             return Result<GetProductByIdResponse>
                 .Failure(ProductErrors.NotFound);
@@ -119,6 +119,26 @@ internal sealed class GetProductByIdHandler
                 x.Presence))
             .ToList();
 
+        var images = product.Images
+            .OrderBy(image => image.DisplayOrder)
+            .Select(image => new ProductImageResponse(
+                image.Id,
+                image.ImageUrl,
+                image.AltText,
+                image.DisplayOrder,
+                image.IsPrimary))
+            .ToList();
+
+        if (images.Count == 0 && !string.IsNullOrWhiteSpace(product.ImageUrl))
+        {
+            images.Add(new ProductImageResponse(
+                Guid.Empty,
+                product.ImageUrl,
+                product.Name.Value,
+                0,
+                true));
+        }
+
         return Result<GetProductByIdResponse>.Success(
             new GetProductByIdResponse(
                 product.Id.Value,
@@ -141,6 +161,7 @@ internal sealed class GetProductByIdHandler
                         group.MinSelections,
                         group.MaxSelections,
                         group.DisplayOrder,
+                        group.IsActive,
                         group.Options
                             .Select(option => new ProductOptionResponse(
                                 option.Id,
@@ -153,7 +174,8 @@ internal sealed class GetProductByIdHandler
                 nutrition,
                 allergens,
                 product.AllergenInformationStatus,
-                productPromotion));
+                productPromotion,
+                images));
     }
 
     private static PromotionPriceDto? CreatePromotionPrice(

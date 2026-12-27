@@ -91,19 +91,25 @@ internal sealed class SetMemberPermissionCommandHandler
                          x.Permission == request.Permission,
                     cancellationToken);
 
-        if (customPermission is null)
+        if (request.IsGranted is null)
+        {
+            if (customPermission is not null)
+            {
+                _businessDbContext.BusinessMemberPermissions.Remove(customPermission);
+            }
+        }
+        else if (customPermission is null)
         {
             customPermission = BusinessMemberPermission.Create(
                 targetMember.Id,
                 request.Permission,
-                request.IsGranted);
+                request.IsGranted.Value);
 
-            _businessDbContext.BusinessMemberPermissions.Add(
-                customPermission);
+            _businessDbContext.BusinessMemberPermissions.Add(customPermission);
         }
         else
         {
-            customPermission.SetGranted(request.IsGranted);
+            customPermission.SetGranted(request.IsGranted.Value);
         }
 
         _businessDbContext.BusinessActivityLogs.Add(
@@ -112,7 +118,7 @@ internal sealed class SetMemberPermissionCommandHandler
          currentUserId,
          targetMember.UserId,
          "MemberPermissionChanged",
-         $"تم {(request.IsGranted ? "Granted" : "Canceled")} Permission: {request.Permission}"
+         $"Permission override {(request.IsGranted is null ? "reset" : request.IsGranted.Value ? "granted" : "denied")}: {request.Permission}"
      ));
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);

@@ -158,6 +158,10 @@ public sealed class PazoraUnifiedDecisionEngine
                 warnings.Add(!forecast.IsObservationComplete
                     ? $"Product {forecast.ProductId} has incomplete daily demand observations ({forecast.SampleDays}/{ForecastSampleDays}). Missing dates are unknown, not zero; automatic procurement was withheld."
                     : $"Product {forecast.ProductId} has confirmed zero sales in the complete 7-day sample. Automatic procurement was withheld pending sufficient demand data.");
+            if (forecast.DaysWithSales == 0)
+            {
+                warnings.Add(
+                    $"Product {forecast.ProductId} has no observed sales in the 7-day sample. Automatic procurement was withheld pending sufficient demand data.");
 
                 output.Add(new ProcurementNeedResult(
                     forecast.ProductId,

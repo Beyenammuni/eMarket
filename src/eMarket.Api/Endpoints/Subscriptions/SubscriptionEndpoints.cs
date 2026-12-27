@@ -4,6 +4,7 @@ using eMarket.Application.Common.Constants;
 using eMarket.Application.Subscriptions.Commands.CancelSubscription;
 using eMarket.Application.Subscriptions.Commands.CreateSubscription;
 using eMarket.Application.Subscriptions.Commands.GenerateSubscriptionOrder;
+using eMarket.Application.Subscriptions.Commands.ManageBusinessSubscription;
 using eMarket.Application.Subscriptions.Commands.SkipSubscription;
 using eMarket.Application.Subscriptions.Commands.UpdateSubscription;
 using eMarket.Application.Subscriptions.Queries.GetBusinessSubscriptions;
@@ -25,6 +26,18 @@ public static class SubscriptionEndpoints
         group.MapPost("/{id:guid}/skip", Skip).RequireRoles(Roles.Customer);
         group.MapPost("/{id:guid}/cancel", Cancel).RequireRoles(Roles.Customer);
         group.MapPost("/{id:guid}/generate-order", GenerateOrder).RequireRoles(Roles.Admin, Roles.SuperAdmin);
+        group.MapPost(
+            "/business/{businessId:guid}/{subscriptionId:guid}/skip",
+            SkipBusinessSubscription)
+            .RequireBusinessPermission(Permissions.Subscriptions.Skip)
+            .RequireSellerPlanFeature(SellerPlanFeatureCodes.Subscriptions.Management);
+
+        group.MapPost(
+            "/business/{businessId:guid}/{subscriptionId:guid}/cancel",
+            CancelBusinessSubscription)
+            .RequireBusinessPermission(Permissions.Subscriptions.Cancel)
+            .RequireSellerPlanFeature(SellerPlanFeatureCodes.Subscriptions.Management);
+
         group.MapGet(
     "/business/{businessId:guid}",
     GetBusinessSubscriptions)
@@ -34,6 +47,26 @@ public static class SubscriptionEndpoints
         return app;
     }
     static async Task<IResult> Create(CreateSubscriptionCommand command, ISender sender, CancellationToken ct) => ToResult(await sender.Send(command, ct));
+    static async Task<IResult> SkipBusinessSubscription(
+        Guid businessId,
+        Guid subscriptionId,
+        ISender sender,
+        CancellationToken ct)
+    {
+        return ToResult(await sender.Send(
+            new SkipBusinessSubscriptionCommand(businessId, subscriptionId), ct));
+    }
+
+    static async Task<IResult> CancelBusinessSubscription(
+        Guid businessId,
+        Guid subscriptionId,
+        ISender sender,
+        CancellationToken ct)
+    {
+        return ToResult(await sender.Send(
+            new CancelBusinessSubscriptionCommand(businessId, subscriptionId), ct));
+    }
+
     static async Task<IResult> GetBusinessSubscriptions(
     Guid businessId,
     ISender sender,

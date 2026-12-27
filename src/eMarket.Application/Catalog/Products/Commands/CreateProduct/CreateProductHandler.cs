@@ -121,6 +121,15 @@ internal sealed class CreateProductCommandHandler
 
         var product = productResult.Value;
 
+        var imageUrls = request.ImageUrls?.Count > 0
+            ? request.ImageUrls
+            : string.IsNullOrWhiteSpace(request.ImageUrl)
+                ? Array.Empty<string>()
+                : new[] { request.ImageUrl };
+        var imagesResult = product.SetImages(imageUrls!);
+        if (imagesResult.IsFailure)
+            return Result<CreateProductResponse>.Failure(imagesResult.Error);
+
         if (request.PackageNetAmount.HasValue || request.PackageUnit.HasValue ||
             request.PackageUnitsPerPackage.HasValue || request.EdibleFraction.HasValue)
         {

@@ -1,4 +1,5 @@
 using eMarket.Domain.Common;
+using eMarket.Application.Sales.Carts;
 
 namespace eMarket.Application.Sales.Carts.Queries.GetCart;
 
@@ -6,9 +7,11 @@ public sealed record GetCartResponse(
     Guid Id,
     int TotalItems,
     decimal TotalAmount,
+    decimal ShippingFee,
     List<CartItemResponse> Items);
 
 public sealed record CartItemResponse(
+    Guid CartItemId,
     Guid ProductId,
     Guid? VariantId,
     decimal UnitPrice,
@@ -19,4 +22,6 @@ public sealed record CartItemResponse(
     string ProductStatus,
     Guid BusinessId,
     string Name,
-    string? ImageUrl);
+    string? ImageUrl,
+    IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);
+    IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);

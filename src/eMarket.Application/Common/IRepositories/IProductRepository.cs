@@ -42,6 +42,8 @@ public interface IProductRepository
         bool sortDescending,
         CancellationToken cancellationToken = default,
         bool activeOnly = false);
+        bool activeOnly = false,
+        bool inStockOnly = false);
 
     Task<List<Product>> GetByIdsAsync(
         IReadOnlyCollection<ProductId> ids,

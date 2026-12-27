@@ -47,7 +47,9 @@ Permissions.Promotions.Pause,
                 Payments.View,
                 Payments.Manage,
 
-                Permissions.Subscriptions.View
+                Permissions.Subscriptions.View,
+                Permissions.Subscriptions.Skip,
+                Permissions.Subscriptions.Cancel
 
             ],
 

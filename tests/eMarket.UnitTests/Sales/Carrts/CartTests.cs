@@ -159,6 +159,53 @@ public class CartTests
     }
 
     [Fact]
+    public void AddItem_Should_Keep_Different_Option_Combinations_As_Separate_Items()
+    {
+        var cart = CreateCart();
+        var productId = ProductId.New();
+        var price = Money.Create(125m, Currency.TRY);
+
+        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, "[{\\"optionId\\":\\"a\\"}]");
+        cart.AddItem(productId, null, null, price, Quantity.Create(2), 10, "[{\\"optionId\\":\\"b\\"}]");
+
+        cart.Items.Should().HaveCount(2);
+        cart.Items.Select(x => x.Quantity.Value).Should().BeEquivalentTo(new[] { 1, 2 });
+    }
+
+    [Fact]
+    public void AddItem_Should_Merge_The_Same_Option_Combination()
+    {
+        var cart = CreateCart();
+        var productId = ProductId.New();
+        var price = Money.Create(125m, Currency.TRY);
+        const string options = "[{\\"optionId\\":\\"a\\"}]";
+
+        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, options);
+        cart.AddItem(productId, null, null, price, Quantity.Create(2), 10, options);
+
+        cart.Items.Should().ContainSingle();
+        cart.Items.Single().Quantity.Value.Should().Be(3);
+    }
+
+    [Fact]
+    public void RemoveItem_ByCartItemId_Should_Remove_Only_Selected_Combination()
+    {
+        var cart = CreateCart();
+        var productId = ProductId.New();
+        var price = Money.Create(125m, Currency.TRY);
+
+        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, "[{\\"optionId\\":\\"a\\"}]");
+        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, "[{\\"optionId\\":\\"b\\"}]");
+        var selectedLineId = cart.Items.First().Id;
+
+        var result = cart.RemoveItem(selectedLineId);
+
+        result.IsSuccess.Should().BeTrue();
+        cart.Items.Should().ContainSingle();
+        cart.Items.Single().SelectedOptionsJson.Should().Contain("\\"b\\"");
+    }
+
+    [Fact]
     public void RemoveItem_Should_Remove_Item()
     {
         var cart = CreateCart();

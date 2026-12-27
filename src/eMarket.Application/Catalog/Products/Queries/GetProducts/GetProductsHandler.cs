@@ -44,6 +44,8 @@ internal sealed class GetProductsHandler
                 request.SortDescending,
                 cancellationToken,
                 request.ActiveOnly);
+                request.ActiveOnly,
+                request.InStockOnly);
 
         var promotionByProductId =
             new Dictionary<Guid, (Promotion Promotion, PromotionItem Item)>();

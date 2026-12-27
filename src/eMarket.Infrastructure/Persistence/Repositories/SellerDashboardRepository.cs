@@ -170,6 +170,9 @@ public sealed class SellerDashboardRepository(
         // Materialize only the two scalar columns before matching payment OrderIds.
         // Applying Contains to OrderId.Value inside the EF query is not translatable
         // because Order.Id is a converted value object.
+        // Order.Id is a converted value object. EF Core cannot translate a
+        // Contains over OrderId.Value here, so materialize only scalar mappings
+        // and perform the ID match in memory (never materialize Order entities).
         var orderCheckoutMappings = await context.Orders
             .AsNoTracking()
             .Select(order => new

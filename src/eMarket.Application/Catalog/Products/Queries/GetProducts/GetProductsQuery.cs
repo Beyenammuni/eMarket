@@ -13,4 +13,6 @@ using eMarket.SharedKernel.Results;
         string? SortBy = null,
         bool SortDescending = false,
         bool ActiveOnly = false)
+        bool ActiveOnly = false,
+        bool InStockOnly = false)
         : IRequest<Result<GetProductsResponse>>;

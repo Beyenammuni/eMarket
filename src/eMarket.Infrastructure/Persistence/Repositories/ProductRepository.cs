@@ -36,6 +36,7 @@ public sealed class ProductRepository : IProductRepository
         return await _context.Products
             .AsSplitQuery()
             .Include(x => x.Variants)
+            .Include(x => x.Images)
             .Include(x => x.OptionGroups)
                 .ThenInclude(x => x.Options)
             .Include(x => x.NutritionProfile)
@@ -54,6 +55,7 @@ public sealed class ProductRepository : IProductRepository
         return await _context.Products
             .AsSplitQuery()
             .Include(x => x.Variants)
+            .Include(x => x.Images)
             .Include(x => x.OptionGroups)
                 .ThenInclude(x => x.Options)
             .Include(x => x.NutritionProfile)
@@ -104,15 +106,25 @@ public sealed class ProductRepository : IProductRepository
         bool sortDescending,
         CancellationToken cancellationToken = default,
         bool activeOnly = false)
+        bool activeOnly = false,
+        bool inStockOnly = false)
     {
         var query = _context.Products
             .AsNoTracking()
             .Include(x => x.Variants)
+            .Where(x => !x.IsDeleted)
             .AsQueryable();
 
         if (activeOnly)
         {
             query = query.Where(x => x.Status == ProductStatus.Active);
+        }
+
+        if (inStockOnly)
+        {
+            query = query.Where(x =>
+                x.Variants.Any(v => v.IsActive && v.StockQuantity > 0) ||
+                (!x.Variants.Any(v => v.IsActive) && x.StockQuantity > 0));
         }
 
         // Business isolation

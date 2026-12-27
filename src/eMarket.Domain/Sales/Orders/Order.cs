@@ -96,7 +96,8 @@ private Order()
         Guid? variantId = null,
         string? variantName = null,
         Guid? promotionId = null,
-        string? promotionName = null)
+        string? promotionName = null,
+        string selectedOptionsJson = "[]")
     {
         if (quantity <= 0)
         {
@@ -114,7 +115,8 @@ private Order()
             variantId,
             variantName,
             promotionId,
-            promotionName);
+            promotionName,
+            selectedOptionsJson);
 
         _items.Add(item);
 

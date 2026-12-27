@@ -3,8 +3,4 @@ using MediatR;
 
 namespace eMarket.Application.Sales.Carts.Commands.UpdateCartItem;
 
-public sealed record UpdateCartItemCommand(
-    Guid ProductId,
-    int Quantity,
-    Guid? VariantId = null)
-    : IRequest<Result>;
+public sealed record UpdateCartItemCommand(Guid CartItemId, int Quantity) : IRequest<Result>;
