@@ -317,7 +317,7 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             var sparseRecommendation = Assert.Single(sparsePlan.Products);
             Assert.Equal(1, sparseRecommendation.DaysWithSales);
             Assert.Contains(sparseRecommendation.Warnings,
-                warning => warning.Contains("low-coverage estimates", StringComparison.OrdinalIgnoreCase));
+                warning => warning.Contains("at least 6 selling days", StringComparison.OrdinalIgnoreCase));
 
             var foreignBranchResult = Branch.Create(
                 BusinessId.New(),
