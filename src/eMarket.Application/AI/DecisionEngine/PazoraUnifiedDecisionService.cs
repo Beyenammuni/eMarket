@@ -170,7 +170,9 @@ public sealed class PazoraUnifiedDecisionService(
         var aggregateByKey = aggregateRows.GroupBy(x => (x.BranchId, x.ProductId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Available));
         var warnings = result.Warnings.ToList();
-        if (offers.Count > 0)
+        if (offers.Count == 0)
+            warnings.Add("No verified supplier offer with explicit coverage for the selected branches was found; procurement suggestions remain uncovered.");
+        else
             warnings.Add("Supplier offers are eligible only for branches explicitly covered by the supplier. The IsLocal flag is not treated as proof of branch serviceability.");
         if (inboundPurchaseOrders.Length > 0)
             warnings.Add("Only accepted or partially received inbound quantities with a future expected or supplier-committed ETA inside the selected planning horizon are included. Unconfirmed ETAs use the original supplier-offer lead-time estimate; overdue and out-of-horizon quantities are excluded.");
