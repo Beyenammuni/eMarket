@@ -169,36 +169,7 @@ public sealed class MerchantReplenishmentPlanningService(
             trainingDays: 7, horizonDays: 7, stepDays: 7);
         var forecastValidationByProduct = backtest.Products.ToDictionary(
             item => item.ProductId,
-            item =>
-            {
-                var baselineWapes = new[]
-                    {
-                        item.NaiveBaselineDailyWapePercent,
-                        item.SeasonalNaiveDailyWapePercent
-                    }
-                    .Where(value => value.HasValue)
-                    .Select(value => value!.Value)
-                    .ToArray();
-                bool? competitive = item.DailyWapePercent.HasValue && baselineWapes.Length > 0
-                    ? item.DailyWapePercent.Value <= baselineWapes.Min()
-                    : null;
-                var canCreatePurchaseOrder = item.EvaluationWindows >= 2 && competitive == true;
-                var status = canCreatePurchaseOrder
-                    ? "ChronologicalBaselinePassed"
-                    : item.EvaluationWindows < 2
-                        ? "InsufficientEvaluationWindows"
-                        : competitive == false
-                            ? "BaselineOutperformedMovingAverage"
-                            : "InsufficientMetricCoverage";
-                return new MerchantProductForecastValidation(
-                    item.EvaluationWindows,
-                    item.DailyWapePercent,
-                    item.NaiveBaselineDailyWapePercent,
-                    item.SeasonalNaiveDailyWapePercent,
-                    competitive,
-                    canCreatePurchaseOrder,
-                    status);
-            });
+            MerchantForecastCalibrationGate.Evaluate);
 
         var salesByKeyAndDate = salesRows
             .GroupBy(x => (x.ProductId, x.BranchId, Date: DateOnly.FromDateTime(x.SoldAtUtc)))
@@ -463,6 +434,45 @@ public sealed record MerchantProductForecastValidation(
     bool? MovingAverageCompetitive,
     bool CanCreatePurchaseOrder,
     string Status);
+
+public static class MerchantForecastCalibrationGate
+{
+    public static MerchantProductForecastValidation Evaluate(
+        MerchantProductDemandBacktestResult? result)
+    {
+        if (result is null)
+            return new MerchantProductForecastValidation(0, null, null, null, null, false, "NoBacktestSales");
+
+        var baselineWapes = new[]
+            {
+                result.NaiveBaselineDailyWapePercent,
+                result.SeasonalNaiveDailyWapePercent
+            }
+            .Where(value => value.HasValue)
+            .Select(value => value!.Value)
+            .ToArray();
+        bool? competitive = result.DailyWapePercent.HasValue && baselineWapes.Length > 0
+            ? result.DailyWapePercent.Value <= baselineWapes.Min()
+            : null;
+        var canCreatePurchaseOrder = result.EvaluationWindows >= 2 && competitive == true;
+        var status = canCreatePurchaseOrder
+            ? "ChronologicalBaselinePassed"
+            : result.EvaluationWindows < 2
+                ? "InsufficientEvaluationWindows"
+                : competitive == false
+                    ? "BaselineOutperformedMovingAverage"
+                    : "InsufficientMetricCoverage";
+
+        return new MerchantProductForecastValidation(
+            result.EvaluationWindows,
+            result.DailyWapePercent,
+            result.NaiveBaselineDailyWapePercent,
+            result.SeasonalNaiveDailyWapePercent,
+            competitive,
+            canCreatePurchaseOrder,
+            status);
+    }
+}
 
 public sealed record MerchantSupplierReplenishmentScenario(
     Guid SupplierBusinessId, Guid SupplyOfferId, bool IsLocal, decimal UnitPrice, string Currency,
