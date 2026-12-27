@@ -176,7 +176,10 @@ public sealed class PazoraUnifiedDecisionEngine
                     x.Currency.Equals(currency, StringComparison.OrdinalIgnoreCase) && x.IsVerified &&
                     x.AvailableUnits > 0 && x.UnitPrice > 0 && x.LeadTimeDays <= request.RetailPlanningHorizonDays)
                 .OrderBy(x => request.PreferLocalProducers && x.IsLocal ? 0 : 1)
-                .ThenBy(x => x.UnitPrice).ThenBy(x => x.LeadTimeDays).ThenBy(x => x.ProducerId);
+                .ThenBy(x => x.UnitPrice).ThenBy(x => x.LeadTimeDays).ThenBy(x => x.ProducerId)
+                .ToArray();
+            if (offers.Length == 0 && request.ProducerOffers.Any(x => x.ProductId == forecast.ProductId))
+                warnings.Add($"No verified supplier offer explicitly covers branch {forecast.BranchId} for product {forecast.ProductId}.");
             foreach (var offer in offers)
             {
                 if (remaining == 0 || procurementBudget < offer.UnitPrice) break;
