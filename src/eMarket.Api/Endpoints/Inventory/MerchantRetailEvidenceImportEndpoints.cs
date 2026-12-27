@@ -39,7 +39,8 @@ public static class MerchantRetailEvidenceImportEndpoints
                 {
                     await using var stream = file.OpenReadStream();
                     using var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
-                    var csvText = await reader.ReadToEndAsync(ct);\n                    var records = CsvRecords.Parse(csvText, MaxDataRows + 1);
+                    var csvText = await reader.ReadToEndAsync(ct);
+                    var records = CsvRecords.Parse(csvText, MaxDataRows + 1);
                     if (records.Count < 2)
                         return Results.BadRequest(new { Error = "CSV must contain a header and at least one data row." });
 
@@ -216,7 +217,7 @@ internal static class CsvRecords
                 continue;
             }
 
-            if (afterQuote && ch is not (',' or '\\r' or '\\n' or ' ' or '\\t'))
+            if (afterQuote && ch is not (',' or '\r' or '\n' or ' ' or '\t'))
                 throw new FormatException("Unexpected character after a quoted CSV field.");
 
             if (ch == '"' && field.Length == 0 && !afterQuote)
@@ -233,9 +234,9 @@ internal static class CsvRecords
                 continue;
             }
 
-            if (ch is '\\r' or '\\n')
+            if (ch is '\r' or '\n')
             {
-                if (ch == '\\r' && i + 1 < input.Length && input[i + 1] == '\\n') i++;
+                if (ch == '\r' && i + 1 < input.Length && input[i + 1] == '\n') i++;
                 fields.Add(field.ToString());
                 field.Clear();
                 afterQuote = false;
