@@ -268,6 +268,7 @@ public static class SupplierPurchaseOrderEndpoints
         app.MapPost("/api/b2b/purchase-orders/{purchaseOrderId:guid}/receive", async (
             Guid purchaseOrderId, Guid buyerBusinessId,
             ReceiveSupplierPurchaseOrderRequest request,
+            HttpContext httpContext,
             ICurrentUser currentUser, IBusinessAuthorization authorization,
             IBusinessDbContext db, CancellationToken ct) =>
         {
@@ -277,11 +278,16 @@ public static class SupplierPurchaseOrderEndpoints
                 request.Quantity <= 0 || string.IsNullOrWhiteSpace(request.LotCode))
                 return Results.BadRequest(new { Error = "Valid order, buyer, lot code and positive received quantity are required." });
 
+            var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].ToString().Trim();
+            if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 120)
+                return Results.BadRequest(new { Error = "A valid Idempotency-Key header (1-120 characters) is required for receipt." });
+
             var buyerId = BusinessId.Create(buyerBusinessId);
             if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
 
             SupplierPurchaseOrder? updated = null;
+            var idempotentReplay = false;
             try
             {
                 await db.ExecuteInSerializableTransactionAsync(async token =>
@@ -289,6 +295,20 @@ public static class SupplierPurchaseOrderEndpoints
                     var order = await db.SupplierPurchaseOrders.FirstOrDefaultAsync(x =>
                         x.Id == purchaseOrderId && x.BuyerBusinessId == buyerId, token);
                     if (order is null) throw new KeyNotFoundException();
+
+                    var priorReceipt = await db.SupplierPurchaseOrderReceipts.FirstOrDefaultAsync(x =>
+                        x.SupplierPurchaseOrderId == purchaseOrderId &&
+                        x.IdempotencyKey == idempotencyKey, token);
+                    if (priorReceipt is not null)
+                    {
+                        if (!priorReceipt.MatchesRequest(
+                            request.Quantity, request.LotCode, request.ExpiryDate, request.StorageCondition))
+                            throw new InvalidOperationException("This Idempotency-Key was already used with a different receipt payload.");
+                        updated = order;
+                        idempotentReplay = true;
+                        return;
+                    }
+
                     var duplicateLot = await db.InventoryLots.AnyAsync(x =>
                         x.BranchId == order.DestinationBranchId && x.LotCode == request.LotCode.Trim(), token);
                     if (duplicateLot) throw new InvalidOperationException("This lot code already exists in the destination branch.");
@@ -313,9 +333,12 @@ public static class SupplierPurchaseOrderEndpoints
                     }
 
                     var lot = InventoryLot.Receive(order.DestinationBranchId, order.ProductId, order.VariantId,
-                        request.LotCode, DateTime.UtcNow, request.ExpiryDate, request.Quantity, request.StorageCondition,
+                        request.LotCode, nowUtc, request.ExpiryDate, request.Quantity, request.StorageCondition,
                         order.UnitPriceSnapshot, order.Currency);
                     db.InventoryLots.Add(lot);
+                    db.SupplierPurchaseOrderReceipts.Add(SupplierPurchaseOrderReceipt.Record(
+                        order.Id, lot.Id, idempotencyKey, request.Quantity, request.LotCode,
+                        request.ExpiryDate, request.StorageCondition, nowUtc));
                     updated = order;
                     await db.SaveChangesAsync(token);
                 }, ct);
@@ -333,6 +356,8 @@ public static class SupplierPurchaseOrderEndpoints
                 return Results.BadRequest(new { Error = ex.Message });
             }
 
+            if (idempotentReplay)
+                httpContext.Response.Headers["Idempotent-Replay"] = "true";
             return Results.Ok(ToResponse(updated!));
         })
         .RequireAuthorization()
