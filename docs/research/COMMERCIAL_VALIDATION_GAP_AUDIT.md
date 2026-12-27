@@ -29,7 +29,7 @@ The next implementation should therefore establish the merchant evidence/data fo
 | Lot expiry / FEFO risk | `MerchantExpiryWasteOpportunityBuilder` and seller endpoint | Implemented as an estimate using observed sales |
 | Cost-backed markdown ceiling | Lot cost and margin-floor calculation | Implemented as a safety ceiling, not price optimization |
 | Synthetic stockout censoring research | `SyntheticStockoutCensoringEvaluator` and research tooling | Implemented for synthetic data only; oracle latent demand is not deployable ground truth |
-| Real merchant ingestion | CSV templates and `REAL_MERCHANT_DATA_REQUIREMENTS.md` | Specification only; no production ingestion workflow verified |
+| Real merchant ingestion | `MerchantRetailEvidenceService`, four authenticated seller write endpoints, SQL tables, idempotency keys, and v1 CSV templates | Single-record JSON write path implemented; bulk CSV/POS connector, correction workflow, and end-to-end merchant ingestion validation remain incomplete |
 | Real merchant validation | No authorized merchant dataset in the repository evidence | Blocked by external data |
 
 ## 3. Code-verified gaps
@@ -44,25 +44,25 @@ The names must not be conflated:
 
 For commercial retail validation, the seller planner and merchant analytics/data pipeline are the primary path. The customer-facing unified decision engine should only be extended where a shared, well-defined capability is genuinely reusable. Do not move seller authorization, merchant validation, or seller replenishment responsibilities into the customer endpoint, and do not create a second planner.
 
-### 3.1 No authoritative daily closeout / observation ledger
+### 3.1 Daily closeout and observation ledger — foundation implemented; ingestion still limited
 
 The merchant analytics repository aggregates existing order rows. It does not establish that a missing product/day row represents a confirmed zero-sales day. The data-quality analyzer correctly reports missing calendar dates as informational because it cannot distinguish zero sales from a missing source record.
 
-Repository searches did not find an implemented daily closeout, sales-observation, or closeout-import workflow. The existing merchant CSV templates are header-only specifications.
+Implemented on `feat/pazora-commercial-validation-foundation`: `MerchantDailyCloseout`, `MerchantDailySalesObservation`, SQL constraints/indexes, an authenticated write service, and closeout/sales-observation API endpoints. Complete observations require a reconciled closeout; explicit zero-sales observations require an all-zero complete row and a closeout reference. Reused idempotency keys with conflicting payloads are rejected.
 
-**Required work:** introduce an auditable, idempotent observation/closeout ingestion path that records source, business date/timezone, product/variant/branch, completeness, reconciliation state, and explicit zero-sales observations. Do not derive zero sales from the absence of order rows.
+Still missing: bulk CSV parsing/upload, a POS connector, audited correction/versioning, and SQL Server execution evidence for the new migration. The v1 CSV files are templates only, not an implemented importer.
 
-### 3.2 Historical sellable availability and failed demand are not persisted
+### 3.2 Availability and unfulfilled demand — persistence implemented; interval reconstruction incomplete
 
-The current production schema does not expose an append-only history of sellable availability transitions or persisted failed/partially fulfilled demand events. Current inventory quantity and update timestamps cannot reconstruct past availability.
+Implemented on the working branch: append-only branch/product/variant availability snapshots and unfulfilled-demand event records, with quantity reconciliation constraints and authenticated endpoints. Snapshots explicitly separate on-hand, reserved, unavailable, and sellable quantities. Unfulfilled events require requested = fulfilled + unavailable.
 
-**Required work:** add branch/product/variant-scoped availability observations or transitions, and an auditable unavailable-demand event record. A product-day whose availability history is incomplete must remain unknown. A day with any stockout interval must be identified as censored rather than treated as an ordinary zero-sales day.
+Still missing: source/POS event capture, a validated snapshot cadence, stockout interval reconstruction, and a real-world event completeness signal. A point-in-time zero snapshot is not proof of a full-day stockout.
 
-### 3.3 Variant-level forecasting is not implemented in the merchant planner
+### 3.3 Variant-level evidence is stored; planner remains product-level
 
 The planner groups order lines and inventory by `ProductId`. `OrderItem` does persist `VariantId`, and inventory lots can be variant-scoped, but the merchant replenishment pipeline does not use that identity for demand and inventory planning.
 
-**Required work:** carry the nullable variant identity consistently through sales observations, availability, inventory position, lot eligibility, forecasts, backtests, and recommendations. Preserve a product-level aggregate only as an explicit roll-up; never distribute product totals across variants without evidence.
+VariantId is now persisted in sales observations, availability snapshots, and unfulfilled-demand events, and the write service verifies that a variant belongs to the supplied product. The current replenishment planner deliberately uses product-level observations only and does not silently aggregate variant rows. Variant-level forecast and replenishment output remains outstanding; supplier offers also need variant-aware terms before variant-specific purchase orders can be supported.
 
 ### 3.4 Returns and post-sale adjustments are not reflected in demand facts
 
@@ -132,3 +132,32 @@ Synthetic simulations, public catalog snapshots, passing CI, and the existence o
 - Latest CI run observed for that head: [run 52150476798](https://github.com/Beyenammuni/eMarket/actions/runs/52150476798), completed successfully.
 - The previous run on parent commit `092e92f89ec183bbf0e6b1dba3a12ab1de9e3e8e` failed; the subsequent commit updated the zero-sales test assertion and the latest run passed.
 - These CI results verify the committed code at that head; they do not verify uncommitted local files or real-world predictive accuracy.
+
+
+## 8. Implementation completed on the commercial-validation branch
+
+Branch: `feat/pazora-commercial-validation-foundation`
+
+The following code has been added or updated:
+- Four domain evidence records: daily closeout, daily sales observation, inventory availability observation, and unfulfilled-demand event.
+- EF Core configurations, DbSets, SQL Server migration `20261227150000_AddMerchantRetailEvidenceFoundation`, and model snapshot updates.
+- Authorized seller write service and four API routes under `/api/seller/ai/retail-evidence/{businessId}`.
+- Idempotency keys and conflict checks; product/variant ownership and branch/business authorization.
+- Unit tests for domain invariants and forecast calibration gate completeness requirements.
+- SQL Server migration smoke test for all four tables.
+- Seller replenishment planning now prefers reconciled complete product-level observations, keeps missing dates unknown, uses net units after returns, and adds only explicitly recorded out-of-stock unavailable units to planning demand.
+- Data dictionary, ingestion guide, and v1 CSV templates.
+
+### Remaining blockers after this implementation
+
+1. Run and pass CI against the final branch head; a queued run on an earlier branch commit is not final verification.
+2. Execute SQL Server integration tests for the new migration and data paths.
+3. Implement bulk CSV import and a real POS integration or merchant upload workflow.
+4. Implement audited corrections/versioning for closeouts and observations.
+5. Complete variant-level forecasting and variant-aware supplier replenishment.
+6. Reconstruct stockout intervals and validate demand recovery against actual captured demand attempts.
+7. Incorporate returns, cancellations, and post-sale adjustments from authoritative transaction records into the canonical demand facts.
+8. Add expected supplier arrival timestamps, partial receipt history, and supplier-to-branch serviceability.
+9. Complete shadow-mode and prospective commercial validation with authorized real merchant data.
+
+No real merchant dataset has been evaluated by this implementation. Research and commercial validation therefore remain blocked by external merchant evidence.
