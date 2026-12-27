@@ -346,6 +346,50 @@ public class ProductTests
             .ContainSingle(x => x is ProductDeactivatedDomainEvent);
     }
 
+
+    [Fact]
+    public void SetImages_Should_Store_Ordered_Images_And_Set_First_As_Primary()
+    {
+        var product = CreateProduct()!;
+
+        var result = product.SetImages(new[]
+        {
+            "https://cdn.example.com/front.jpg",
+            "https://cdn.example.com/side.jpg"
+        });
+
+        result.IsSuccess.Should().BeTrue();
+        product.Images.Should().HaveCount(2);
+        product.Images.OrderBy(x => x.DisplayOrder).First().IsPrimary.Should().BeTrue();
+        product.Images.OrderBy(x => x.DisplayOrder).Last().IsPrimary.Should().BeFalse();
+        product.ImageUrl.Should().Be("https://cdn.example.com/front.jpg");
+    }
+
+    [Fact]
+    public void SetImages_Should_Reject_NonHttpImageUrls()
+    {
+        var product = CreateProduct()!;
+
+        var result = product.SetImages(new[] { "javascript:alert(1)" });
+
+        result.IsFailure.Should().BeTrue();
+        product.Images.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void SetImages_Should_Reject_More_Than_Ten_Images()
+    {
+        var product = CreateProduct()!;
+        var urls = Enumerable.Range(1, 11)
+            .Select(index => $"https://cdn.example.com/{index}.jpg")
+            .ToArray();
+
+        var result = product.SetImages(urls);
+
+        result.IsFailure.Should().BeTrue();
+        product.Images.Should().BeEmpty();
+    }
+
     private static Product? CreateProduct()
     {
         return Product.Create(
