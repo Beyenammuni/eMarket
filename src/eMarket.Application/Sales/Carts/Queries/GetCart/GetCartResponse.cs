@@ -7,6 +7,7 @@ public sealed record GetCartResponse(
     Guid Id,
     int TotalItems,
     decimal TotalAmount,
+    decimal ShippingFee,
     List<CartItemResponse> Items);
 
 public sealed record CartItemResponse(
