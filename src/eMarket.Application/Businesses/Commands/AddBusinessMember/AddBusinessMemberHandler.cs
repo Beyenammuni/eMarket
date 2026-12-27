@@ -75,7 +75,9 @@ internal sealed class AddBusinessMemberCommandHandler
 
         var limits = await _usageLimitService.GetLimitsAsync(
             request.BusinessId, cancellationToken);
-        if (business.Members.Count >= limits.MaxStaffMembers)
+        var activeStaffCount = business.Members.Count(x =>
+            x.IsActive && x.Role != BusinessRole.Owner);
+        if (activeStaffCount >= limits.MaxStaffMembers)
         {
             return Result<AddBusinessMemberResponse>.Failure(new Error(
                 "SellerPlan.StaffLimitReached",
