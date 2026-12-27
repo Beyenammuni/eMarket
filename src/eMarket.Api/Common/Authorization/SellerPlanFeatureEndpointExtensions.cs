@@ -29,6 +29,12 @@ public static class SellerPlanFeatureEndpointExtensions
                 businessId = routeId;
             }
             else if (Guid.TryParse(
+                httpContext.Request.Query["businessId"].FirstOrDefault(),
+                out var queryId))
+            {
+                businessId = queryId;
+            }
+            else if (Guid.TryParse(
                 httpContext.Request.Headers["X-Business-Id"].FirstOrDefault(),
                 out var headerId))
             {
