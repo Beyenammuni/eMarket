@@ -86,7 +86,7 @@ public sealed class MerchantRetailEvidenceEntityTests
         Assert.Throws<ArgumentException>(() =>
             MerchantInventoryAvailabilityObservation.Create(
                 BusinessId, BranchId, ProductId, null, UtcNow,
-                onHandUnits: 10, reservedUnits: 3, sellableUnits: 8,
+                onHandUnits: 10, reservedUnits: 3, unavailableUnits: 1, sellableUnits: 8,
                 "PosImport", "availability-1"));
     }
 
@@ -95,7 +95,7 @@ public sealed class MerchantRetailEvidenceEntityTests
     {
         var observation = MerchantInventoryAvailabilityObservation.Create(
             BusinessId, BranchId, ProductId, null, UtcNow,
-            onHandUnits: 5, reservedUnits: 5, sellableUnits: 0,
+            onHandUnits: 5, reservedUnits: 5, unavailableUnits: 0, sellableUnits: 0,
             "PosImport", "availability-2");
 
         Assert.True(observation.IsStockout);
