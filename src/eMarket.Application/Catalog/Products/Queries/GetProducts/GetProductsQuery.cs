@@ -12,5 +12,6 @@ using eMarket.SharedKernel.Results;
         Guid? CategoryId = null,
         string? SortBy = null,
         bool SortDescending = false,
-        bool ActiveOnly = false)
+        bool ActiveOnly = false,
+        bool InStockOnly = false)
         : IRequest<Result<GetProductsResponse>>;

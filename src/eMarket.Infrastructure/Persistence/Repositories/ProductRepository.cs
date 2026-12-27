@@ -103,7 +103,8 @@ public sealed class ProductRepository : IProductRepository
         string? sortBy,
         bool sortDescending,
         CancellationToken cancellationToken = default,
-        bool activeOnly = false)
+        bool activeOnly = false,
+        bool inStockOnly = false)
     {
         var query = _context.Products
             .AsNoTracking()
@@ -114,6 +115,13 @@ public sealed class ProductRepository : IProductRepository
         if (activeOnly)
         {
             query = query.Where(x => x.Status == ProductStatus.Active);
+        }
+
+        if (inStockOnly)
+        {
+            query = query.Where(x =>
+                x.Variants.Any(v => v.IsActive && v.StockQuantity > 0) ||
+                (!x.Variants.Any(v => v.IsActive) && x.StockQuantity > 0));
         }
 
         // Business isolation
