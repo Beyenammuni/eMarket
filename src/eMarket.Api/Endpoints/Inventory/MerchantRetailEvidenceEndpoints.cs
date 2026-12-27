@@ -10,7 +10,6 @@ public static class MerchantRetailEvidenceEndpoints
     {
         var group = app.MapGroup("/api/seller/ai/retail-evidence/{businessId:guid}")
             .RequireAuthorization()
-            .RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting)
             .WithTags("Seller AI", "Retail Evidence");
 
         group.MapPost("/closeouts", async (
@@ -32,7 +31,7 @@ public static class MerchantRetailEvidenceEndpoints
             catch (KeyNotFoundException ex) { return Results.NotFound(new { Error = ex.Message }); }
             catch (InvalidOperationException ex) { return Results.Conflict(new { Error = ex.Message }); }
             catch (ArgumentException ex) { return Results.BadRequest(new { Error = ex.Message }); }
-        }).WithName("RecordMerchantDailyCloseout");
+        }).WithName("RecordMerchantDailyCloseout").RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting);
 
         group.MapPost("/sales-observations", async (
             Guid businessId,
@@ -56,7 +55,7 @@ public static class MerchantRetailEvidenceEndpoints
             catch (KeyNotFoundException ex) { return Results.NotFound(new { Error = ex.Message }); }
             catch (InvalidOperationException ex) { return Results.Conflict(new { Error = ex.Message }); }
             catch (ArgumentException ex) { return Results.BadRequest(new { Error = ex.Message }); }
-        }).WithName("RecordMerchantDailySalesObservation");
+        }).WithName("RecordMerchantDailySalesObservation").RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting);
 
         group.MapPost("/availability-observations", async (
             Guid businessId,
@@ -76,7 +75,7 @@ public static class MerchantRetailEvidenceEndpoints
             catch (KeyNotFoundException ex) { return Results.NotFound(new { Error = ex.Message }); }
             catch (InvalidOperationException ex) { return Results.Conflict(new { Error = ex.Message }); }
             catch (ArgumentException ex) { return Results.BadRequest(new { Error = ex.Message }); }
-        }).WithName("RecordMerchantAvailabilityObservation");
+        }).WithName("RecordMerchantAvailabilityObservation").RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting);
 
         group.MapPost("/unfulfilled-demand", async (
             Guid businessId,
@@ -97,7 +96,7 @@ public static class MerchantRetailEvidenceEndpoints
             catch (KeyNotFoundException ex) { return Results.NotFound(new { Error = ex.Message }); }
             catch (InvalidOperationException ex) { return Results.Conflict(new { Error = ex.Message }); }
             catch (ArgumentException ex) { return Results.BadRequest(new { Error = ex.Message }); }
-        }).WithName("RecordMerchantUnfulfilledDemand");
+        }).WithName("RecordMerchantUnfulfilledDemand").RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting);
 
         return app;
     }
