@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
+using Microsoft.EntityFrameworkCore;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
@@ -21,17 +22,23 @@ internal sealed class CreateProductCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IBusinessAuthorization _authorization;
+    private readonly IBusinessDbContext _businessDbContext;
+    private readonly ISellerPlanUsageLimitService _usageLimitService;
 
     public CreateProductCommandHandler(
         IProductRepository productRepository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        IBusinessAuthorization authorization)
+        IBusinessAuthorization authorization,
+        IBusinessDbContext businessDbContext,
+        ISellerPlanUsageLimitService usageLimitService)
     {
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _authorization = authorization;
+        _businessDbContext = businessDbContext;
+        _usageLimitService = usageLimitService;
     }
 
     public async Task<Result<CreateProductResponse>> Handle(
@@ -56,6 +63,17 @@ internal sealed class CreateProductCommandHandler
         {
             return Result<CreateProductResponse>.Failure(
                 ProductErrors.Forbidden);
+        }
+
+        var limits = await _usageLimitService.GetLimitsAsync(
+            businessId.Value, cancellationToken);
+        var currentProductCount = await _businessDbContext.Products
+            .CountAsync(x => x.BusinessId == businessId && !x.IsDeleted, cancellationToken);
+        if (currentProductCount >= limits.MaxProducts)
+        {
+            return Result<CreateProductResponse>.Failure(new Error(
+                "SellerPlan.ProductLimitReached",
+                $"Your current plan allows up to {limits.MaxProducts} active catalog products. Upgrade your plan to add another product."));
         }
 
         var categoryId =
