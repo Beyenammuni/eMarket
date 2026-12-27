@@ -176,7 +176,7 @@ public sealed class MerchantReplenishmentPlanningService(
         productsWithUnvalidatedStockoutDemand.UnionWith(productsWithSampledStockout);
 
         var lots = await db.InventoryLots.AsNoTracking()
-            .Where(x => x.BranchId == scopedBranchId)
+            .Where(x => x.BranchId == scopedBranchId && x.VariantId == null)
             .Select(x => new
             {
                 ProductId = x.ProductId.Value,
@@ -189,7 +189,7 @@ public sealed class MerchantReplenishmentPlanningService(
             .ToListAsync(cancellationToken);
 
         var inventoryRows = await db.BranchInventories.AsNoTracking()
-            .Where(x => x.BranchId == scopedBranchId)
+            .Where(x => x.BranchId == scopedBranchId && x.VariantId == null)
             .Select(x => new
             {
                 ProductId = x.ProductId.Value,
