@@ -1,4 +1,5 @@
 using eMarket.Domain.Common;
+using eMarket.Application.Sales.Carts;
 
 namespace eMarket.Application.Sales.Carts.Queries.GetCart;
 
