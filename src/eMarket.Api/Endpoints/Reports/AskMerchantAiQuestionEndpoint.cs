@@ -1,6 +1,4 @@
 using eMarket.Api.Common;
-using eMarket.Application.Common.Constants;
-using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Reports.Commands.AskMerchantAiQuestion;
 using MediatR;
 
@@ -16,19 +14,8 @@ public static class AskMerchantAiQuestionEndpoint
             async (
                 AskMerchantAiQuestionRequest request,
                 ISender sender,
-                ISellerPlanFeatureService featureService,
                 CancellationToken cancellationToken) =>
             {
-                if (!await featureService.HasFeatureAsync(
-                    request.BusinessId,
-                    SellerPlanFeatureCodes.AI.MerchantAssistant,
-                    cancellationToken))
-                {
-                    return Results.Problem(
-                        statusCode: StatusCodes.Status403Forbidden,
-                        title: "This feature requires an active Pazora Pro subscription.");
-                }
-
                 var result = await sender.Send(
                     new AskMerchantAiQuestionCommand(
                         request.BusinessId,
