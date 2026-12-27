@@ -243,7 +243,7 @@ This CI evidence establishes software build/test integrity for the commit. It do
 ## 15. Supplier ETA commitments and observed delivery reliability (2026-12-27)
 
 - New purchase orders snapshot `ExpectedArrivalAtUtc` from the supplier offer's `LeadTimeDays`. The migration backfills existing orders from their linked offer lead time and creation timestamp; this is a historical estimate, not proof of a supplier promise.
-- Suppliers can publish or revise a committed ETA only after accepting an order or while it is partially received. Each change is append-only, records the previous and new ETA, revision number, user, timestamp, and optional reason.
+- Suppliers can publish or revise a committed ETA only after accepting an order or while it is partially received. The first commitment must be recorded before any receipt; later revisions may be recorded during partial receipt. Each change is append-only, recording previous/new ETA, revision number, user, timestamp, and optional reason.
 - Buyer and supplier businesses can read the authorized ETA revision history. The current commitment is also returned with purchase-order details.
 - Merchant replenishment now counts only accepted or partially received inbound quantities whose expected or supplier-committed ETA is in the future and falls within the candidate offer's lead-time horizon. Submitted, overdue, and out-of-horizon units are excluded from that scenario's inventory position.
 - Unified procurement applies the same future-ETA and planning-horizon boundary. An unconfirmed ETA uses the original supplier offer lead-time estimate and is not presented as a supplier-confirmed promise.
