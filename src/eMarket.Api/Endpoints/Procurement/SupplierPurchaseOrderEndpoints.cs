@@ -125,17 +125,21 @@ public static class SupplierPurchaseOrderEndpoints
 
 
         app.MapGet("/api/b2b/supply-offers", async (
-            Guid businessId, ICurrentUser currentUser,
+            Guid businessId, Guid branchId, ICurrentUser currentUser,
             IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
         {
             if (!currentUser.IsAuthenticated || currentUser.UserId is null)
                 return Results.Unauthorized();
-            if (businessId == Guid.Empty)
-                return Results.BadRequest(new { Error = "A valid buyer businessId is required." });
+            if (businessId == Guid.Empty || branchId == Guid.Empty)
+                return Results.BadRequest(new { Error = "Valid buyer businessId and destination branchId are required." });
 
             var buyerId = BusinessId.Create(businessId);
             if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
+            var branchIsActive = await db.Branches.AsNoTracking().AnyAsync(x =>
+                x.Id.Value == branchId && x.BusinessId == buyerId && x.IsActive, ct);
+            if (!branchIsActive)
+                return Results.BadRequest(new { Error = "Destination branch is not active or does not belong to the buyer." });
 
             var offers = await (
                 from offer in db.ProducerSupplyOffers.AsNoTracking()
@@ -145,7 +149,11 @@ public static class SupplierPurchaseOrderEndpoints
                     on offer.ProductId equals product.Id
                 where offer.IsVerified && offer.AvailableUnits > 0 &&
                     offer.ProducerBusinessId != buyerId &&
-                    supplier.Status == BusinessStatus.Active && !product.IsDeleted
+                    supplier.IsApproved && supplier.Status == BusinessStatus.Active &&
+                    !product.IsDeleted &&
+                    db.ProducerSupplyOfferBranchCoverages.Any(coverage =>
+                        coverage.SupplyOfferId == offer.Id &&
+                        coverage.BranchId.Value == branchId && coverage.IsActive)
                 orderby offer.IsLocal descending, offer.UnitPrice ascending
                 select new
                 {
@@ -165,7 +173,7 @@ public static class SupplierPurchaseOrderEndpoints
                     offer.VerifiedAtUtc
                 }).ToListAsync(ct);
 
-            return Results.Ok(new { BuyerBusinessId = businessId, Offers = offers });
+            return Results.Ok(new { BuyerBusinessId = businessId, DestinationBranchId = branchId, Offers = offers });
         })
         .RequireAuthorization()
         .WithName("GetB2BSupplyOffers")
