@@ -58,7 +58,7 @@ public sealed class MerchantReplenishmentPlanningService(
         var periodStartUtc = periodStartDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
         var periodEndUtc = asOfDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
-        var salesRows = await db.Orders.AsNoTracking()
+        var orderSalesRows = await db.Orders.AsNoTracking()
             .Where(x => x.BusinessId == scopedBusinessId &&
                 x.BranchId == scopedBranchId &&
                 DemandStatuses.Contains(x.Status) &&
@@ -68,8 +68,82 @@ public sealed class MerchantReplenishmentPlanningService(
                 ProductId = item.ProductId.Value,
                 BranchId = order.BranchId!.Value,
                 SoldAtUtc = order.CreatedAt,
-                item.Quantity
+                Quantity = item.Quantity
             }))
+            .ToListAsync(cancellationToken);
+
+        // Imported product/variant observations take precedence over order-derived
+        // aggregates for that product. Never merge the two sources: that would double count.
+        var importedDailyObservations = await db.MerchantDailySalesObservations.AsNoTracking()
+            .Where(x => x.BusinessId == businessId && x.BranchId == branchId &&
+                x.BusinessDate >= periodStartDate && x.BusinessDate < asOfDate)
+            .Select(x => new
+            {
+                ProductId = x.ProductId,
+                VariantId = x.VariantId,
+                BranchId = x.BranchId,
+                x.BusinessDate,
+                x.UnitsSold,
+                x.ReturnedUnits,
+                x.IsComplete,
+                x.CloseoutId
+            })
+            .ToListAsync(cancellationToken);
+
+        var observedProductIds = importedDailyObservations
+            .Select(x => x.ProductId).Distinct().ToHashSet();
+
+        var trustedProductDailyRows = await db.MerchantDailySalesObservations.AsNoTracking()
+            .Where(x => x.BusinessId == businessId && x.BranchId == branchId &&
+                x.VariantId == null && x.BusinessDate >= periodStartDate &&
+                x.BusinessDate < asOfDate && x.IsComplete && x.CloseoutId != null &&
+                db.MerchantDailyCloseouts.Any(closeout =>
+                    closeout.Id == x.CloseoutId && closeout.BusinessId == businessId &&
+                    closeout.BranchId == branchId && closeout.BusinessDate == x.BusinessDate &&
+                    closeout.ReconciliationStatus == "Reconciled"))
+            .Select(x => new
+            {
+                ProductId = x.ProductId,
+                BranchId = x.BranchId,
+                x.BusinessDate,
+                x.UnitsSold,
+                x.ReturnedUnits
+            })
+            .ToListAsync(cancellationToken);
+
+        var trustedDailySalesRows = trustedProductDailyRows.Select(x => new
+        {
+            ProductId = x.ProductId,
+            BranchId = x.BranchId,
+            SoldAtUtc = x.BusinessDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            Quantity = x.UnitsSold - x.ReturnedUnits
+        });
+
+        var salesRows = orderSalesRows
+            .Where(x => !observedProductIds.Contains(x.ProductId))
+            .Concat(trustedDailySalesRows)
+            .ToList();
+
+        var completeProductObservationIds = trustedProductDailyRows
+            .GroupBy(x => x.ProductId)
+            .Where(group => group.Select(x => x.BusinessDate).Distinct().Count() == lookbackDays)
+            .Select(group => group.Key)
+            .ToHashSet();
+
+        // These are directly observed unavailable units, not estimated latent demand.
+        // Absence of an event is never interpreted as zero lost demand.
+        var confirmedUnfulfilledRows = await db.MerchantUnfulfilledDemandEvents.AsNoTracking()
+            .Where(x => x.BusinessId == businessId && x.BranchId == branchId &&
+                x.VariantId == null && x.Reason == "OutOfStock" &&
+                x.OccurredAtUtc >= periodStartUtc && x.OccurredAtUtc < periodEndUtc &&
+                x.UnavailableUnits > 0)
+            .Select(x => new
+            {
+                ProductId = x.ProductId,
+                BranchId = x.BranchId,
+                x.OccurredAtUtc,
+                x.UnavailableUnits
+            })
             .ToListAsync(cancellationToken);
 
         var lots = await db.InventoryLots.AsNoTracking()
@@ -154,7 +228,8 @@ public sealed class MerchantReplenishmentPlanningService(
             .ToListAsync(cancellationToken);
 
         var backtestFacts = salesRows
-            .Where(x => productById.ContainsKey(x.ProductId))
+            .Where(x => productById.ContainsKey(x.ProductId) &&
+                completeProductObservationIds.Contains(x.ProductId))
             .GroupBy(x => x.ProductId)
             .OrderByDescending(group => group.Sum(row => row.Quantity))
             .Take(100)
@@ -169,14 +244,23 @@ public sealed class MerchantReplenishmentPlanningService(
         var backtest = MerchantDemandBacktestEvaluator.Evaluate(
             backtestFacts, periodStartUtc, periodEndUtc,
             trainingDays: 7, horizonDays: 7, stepDays: 7);
-        var forecastValidationByProduct = backtest.Products.ToDictionary(
-            item => item.ProductId,
-            item => MerchantForecastCalibrationGate.Evaluate(
-                item, hasCompleteDailyObservations: false));
+        var backtestByProduct = backtest.Products.ToDictionary(item => item.ProductId);
+        var forecastValidationByProduct = salesRows
+            .Select(x => x.ProductId).Distinct()
+            .ToDictionary(productId => productId, productId =>
+                backtestByProduct.TryGetValue(productId, out var result)
+                    ? MerchantForecastCalibrationGate.Evaluate(
+                        result, completeProductObservationIds.Contains(productId))
+                    : MerchantForecastCalibrationGate.Evaluate(
+                        (MerchantProductDemandBacktestResult?)null,
+                        completeProductObservationIds.Contains(productId)));
 
         var salesByKeyAndDate = salesRows
             .GroupBy(x => (x.ProductId, x.BranchId, Date: DateOnly.FromDateTime(x.SoldAtUtc)))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Quantity));
+        var confirmedUnfulfilledByKeyAndDate = confirmedUnfulfilledRows
+            .GroupBy(x => (x.ProductId, x.BranchId, Date: DateOnly.FromDateTime(x.OccurredAtUtc)))
+            .ToDictionary(x => x.Key, x => x.Sum(row => row.UnavailableUnits));
         var eligibleLotStockByKey = lots
             .Where(x => !x.IsBlocked && x.StorageVerifiedAtUtc.HasValue &&
                 x.AvailableQuantity > 0 && (!x.ExpiryDate.HasValue || x.ExpiryDate.Value >= asOfDate))
@@ -208,10 +292,12 @@ public sealed class MerchantReplenishmentPlanningService(
                 .Select(offset =>
                 {
                     var date = periodStartDate.AddDays(offset);
-                    return new ReplenishmentDemandSample(date,
-                        salesByKeyAndDate.TryGetValue((key.ProductId, key.BranchId, date), out var units)
-                            ? units
-                            : null);
+                    if (!salesByKeyAndDate.TryGetValue((key.ProductId, key.BranchId, date), out var units))
+                        return new ReplenishmentDemandSample(date, null);
+
+                    var confirmedLostUnits = confirmedUnfulfilledByKeyAndDate
+                        .GetValueOrDefault((key.ProductId, key.BranchId, date));
+                    return new ReplenishmentDemandSample(date, checked(units + confirmedLostUnits));
                 }).ToArray();
 
             var eligibleLotStock = eligibleLotStockByKey.GetValueOrDefault(key);
@@ -246,13 +332,26 @@ public sealed class MerchantReplenishmentPlanningService(
             var forecastValidation = forecastValidationByProduct.GetValueOrDefault(key.ProductId)
                 ?? new MerchantProductForecastValidation(0, null, null, null, null, false,
                     hasObservedSales ? "OutsideBacktestScope" : "NoBacktestSales");
+            var hasVariantObservations = importedDailyObservations.Any(x =>
+                x.ProductId == key.ProductId && x.VariantId.HasValue);
+            var hasProductLevelObservations = importedDailyObservations.Any(x =>
+                x.ProductId == key.ProductId && !x.VariantId.HasValue);
+            var confirmedLostUnitsForProduct = confirmedUnfulfilledByKeyAndDate
+                .Where(x => x.Key.ProductId == key.ProductId && x.Key.BranchId == key.BranchId)
+                .Sum(x => x.Value);
             var warnings = new List<string>
             {
-                "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
-                "Returns and post-sale adjustments are not currently deducted from historical unit demand.",
-                "A date without a sales row is an unknown observation, not a confirmed zero; this order source cannot identify feed gaps or stockout-censored demand.",
-                "Verified supplier offers do not declare branch delivery coverage; confirm that each supplier can serve this branch before ordering."
+                "Supplier offers do not currently declare branch delivery coverage; confirm branch serviceability before ordering."
             };
+            if (!hasProductLevelObservations && hasVariantObservations)
+                warnings.Add("Variant-level sales evidence exists, but this replenishment workflow is still product-level; variant demand is not silently aggregated or used to create a product-level order.");
+            if (!hasProductLevelObservations)
+                warnings.Add("This product is still using legacy order-derived sales or has no product-level observation feed. Such rows do not prove complete daily coverage.");
+            if (hasProductLevelObservations && !completeProductObservationIds.Contains(key.ProductId))
+                warnings.Add("Imported product-level sales observations do not cover every day with a reconciled closeout; incomplete days remain unknown and are not converted to zero.");
+            if (confirmedLostUnitsForProduct > 0)
+                warnings.Add($"The planning demand includes {confirmedLostUnitsForProduct} explicitly recorded out-of-stock unavailable units. This is a lower bound of observed lost demand; unrecorded customer attempts are not inferred.");
+
             if (inboundByKey.GetValueOrDefault(key) > 0)
                 warnings.Add("Submitted, accepted, and partially received inbound units are counted without a verified expected-arrival date; supplier acceptance and arrival before the planning horizon are not guaranteed.");
             if (missingDays > 0)
