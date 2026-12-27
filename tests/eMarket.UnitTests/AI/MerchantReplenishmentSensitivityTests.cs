@@ -60,6 +60,42 @@ public sealed class MerchantReplenishmentSensitivityTests
         Assert.True(medium.SuggestedOrderUnits <= high.SuggestedOrderUnits);
     }
 
+    [Fact]
+    public void CalibrationGate_RequiresCompleteMerchantDailyObservations()
+    {
+        var withoutCompleteCoverage = MerchantForecastCalibrationGate.Evaluate(
+            evaluationWindows: 6,
+            movingAverageDailyWapePercent: 8m,
+            naiveDailyWapePercent: 12m,
+            seasonalNaiveDailyWapePercent: 12m,
+            hasCompleteDailyObservations: false);
+        var withCompleteCoverage = MerchantForecastCalibrationGate.Evaluate(
+            evaluationWindows: 6,
+            movingAverageDailyWapePercent: 8m,
+            naiveDailyWapePercent: 12m,
+            seasonalNaiveDailyWapePercent: 12m,
+            hasCompleteDailyObservations: true);
+
+        Assert.False(withoutCompleteCoverage.CanCreatePurchaseOrder);
+        Assert.Equal("IncompleteObservationCoverage", withoutCompleteCoverage.Status);
+        Assert.True(withCompleteCoverage.CanCreatePurchaseOrder);
+        Assert.Equal("ChronologicalBaselinePassed", withCompleteCoverage.Status);
+    }
+
+    [Fact]
+    public void CalibrationGate_DoesNotPassWithFewerThanFourEvaluationWindows()
+    {
+        var result = MerchantForecastCalibrationGate.Evaluate(
+            evaluationWindows: 3,
+            movingAverageDailyWapePercent: 8m,
+            naiveDailyWapePercent: 12m,
+            seasonalNaiveDailyWapePercent: 12m,
+            hasCompleteDailyObservations: true);
+
+        Assert.False(result.CanCreatePurchaseOrder);
+        Assert.Equal("InsufficientEvaluationWindows", result.Status);
+    }
+
     private static ReplenishmentDemandSample[] CreateConstantDemand(int units) =>
         Enumerable.Range(0, 28)
             .Select(offset => new ReplenishmentDemandSample(
