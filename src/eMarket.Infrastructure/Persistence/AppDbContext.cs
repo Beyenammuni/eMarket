@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.AI;
+using eMarket.Domain.AI.Retail;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
@@ -41,6 +42,10 @@ public sealed class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
     public DbSet<MerchantAiUsageEvent> MerchantAiUsageEvents => Set<MerchantAiUsageEvent>();
+    public DbSet<MerchantDailyCloseout> MerchantDailyCloseouts => Set<MerchantDailyCloseout>();
+    public DbSet<MerchantDailySalesObservation> MerchantDailySalesObservations => Set<MerchantDailySalesObservation>();
+    public DbSet<MerchantInventoryAvailabilityObservation> MerchantInventoryAvailabilityObservations => Set<MerchantInventoryAvailabilityObservation>();
+    public DbSet<MerchantUnfulfilledDemandEvent> MerchantUnfulfilledDemandEvents => Set<MerchantUnfulfilledDemandEvent>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
     public DbSet<CustomerWishlistItem> CustomerWishlistItems => Set<CustomerWishlistItem>();
     public DbSet<Business> Businesses => Set<Business>();
