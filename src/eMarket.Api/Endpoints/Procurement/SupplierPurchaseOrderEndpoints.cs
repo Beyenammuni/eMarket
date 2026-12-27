@@ -300,7 +300,11 @@ public static class SupplierPurchaseOrderEndpoints
                     if (order is null) throw new KeyNotFoundException();
 
                     var nowUtc = DateTime.UtcNow;
-                    var previousEta = order.SupplierCommittedArrivalAtUtc;
+                    // SQL Server datetime2 values are materialized with Unspecified Kind;
+                    // restore the repository's UTC convention before creating the audit record.
+                    var previousEta = order.SupplierCommittedArrivalAtUtc.HasValue
+                        ? DateTime.SpecifyKind(order.SupplierCommittedArrivalAtUtc.Value, DateTimeKind.Utc)
+                        : null;
                     var revision = order.UpdateSupplierCommittedArrival(request.CommittedArrivalAtUtc, nowUtc);
                     db.SupplierPurchaseOrderEtaRevisions.Add(SupplierPurchaseOrderEtaRevision.Record(
                         order.Id, revision, previousEta, request.CommittedArrivalAtUtc,
