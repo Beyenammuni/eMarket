@@ -53,11 +53,13 @@ public static class MerchantReplenishmentEndpoints
         .WithTags("Seller AI", "Inventory Planning");
 
         app.MapPost("/api/seller/ai/replenishment/purchase-orders", async (
+            Guid businessId,
             CreateReplenishmentPurchaseOrdersRequest request,
             MerchantReplenishmentPlanningService planner,
             CancellationToken ct) =>
         {
-            if (request.BusinessId == Guid.Empty || request.BranchId == Guid.Empty ||
+            if (businessId == Guid.Empty || businessId != request.BusinessId ||
+                request.BranchId == Guid.Empty ||
                 request.SelectedOrders is null || request.SelectedOrders.Count is < 1 or > 20)
                 return Results.BadRequest(new { Error = "A valid business, branch, and between one and twenty selected recommendations are required." });
 
