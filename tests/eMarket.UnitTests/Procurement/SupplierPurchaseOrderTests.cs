@@ -34,6 +34,41 @@ public sealed class SupplierPurchaseOrderTests
     }
 
     [Fact]
+    public void Submit_SnapshotsExpectedArrivalFromSupplierOfferLeadTime()
+    {
+        var now = Now;
+        var order = SupplierPurchaseOrder.Submit(
+            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(),
+            ProductId.New(), 4, 15m, "TRY", 2m, now, leadTimeDays: 6);
+
+        Assert.Equal(now.AddDays(6), order.ExpectedArrivalAtUtc);
+        Assert.Null(order.SupplierCommittedArrivalAtUtc);
+        Assert.Equal(0, order.EtaRevision);
+    }
+
+    [Fact]
+    public void SupplierEta_RequiresAcceptedOrderAndIncrementsRevision()
+    {
+        var order = Create();
+        var firstEta = Now.AddDays(3);
+        Assert.Throws<InvalidOperationException>(() =>
+            order.UpdateSupplierCommittedArrival(firstEta, Now.AddMinutes(1)));
+
+        order.Accept(Now.AddMinutes(1));
+        Assert.Equal(1, order.UpdateSupplierCommittedArrival(firstEta, Now.AddMinutes(2)));
+        Assert.Equal(firstEta, order.SupplierCommittedArrivalAtUtc);
+
+        var secondEta = Now.AddDays(4);
+        Assert.Equal(2, order.UpdateSupplierCommittedArrival(secondEta, Now.AddMinutes(3)));
+        Assert.Equal(secondEta, order.SupplierCommittedArrivalAtUtc);
+        Assert.Equal(2, order.EtaRevision);
+        Assert.Throws<InvalidOperationException>(() =>
+            order.UpdateSupplierCommittedArrival(secondEta, Now.AddMinutes(4)));
+        Assert.Throws<ArgumentException>(() =>
+            order.UpdateSupplierCommittedArrival(Now.AddMinutes(2), Now.AddMinutes(4)));
+    }
+
+    [Fact]
     public void Submit_SnapshotsCommercialTermsAndStartsSubmitted()
     {
         var order = Create();
