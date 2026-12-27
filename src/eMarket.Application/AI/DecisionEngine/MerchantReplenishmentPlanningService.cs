@@ -201,15 +201,16 @@ public sealed class MerchantReplenishmentPlanningService(
         var inboundRows = await db.SupplierPurchaseOrders.AsNoTracking()
             .Where(x => x.BuyerBusinessId == scopedBusinessId &&
                 x.DestinationBranchId == scopedBranchId && x.VariantId == null &&
-                (x.Status == SupplierPurchaseOrderStatus.Submitted ||
-                 x.Status == SupplierPurchaseOrderStatus.Accepted ||
+                (x.Status == SupplierPurchaseOrderStatus.Accepted ||
                  x.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
                 x.OrderedUnits > x.ReceivedUnits)
             .Select(x => new
             {
                 ProductId = x.ProductId.Value,
                 BranchId = x.DestinationBranchId.Value,
-                OutstandingUnits = x.OrderedUnits - x.ReceivedUnits
+                OutstandingUnits = x.OrderedUnits - x.ReceivedUnits,
+                PlannedArrivalAtUtc = x.SupplierCommittedArrivalAtUtc ?? x.ExpectedArrivalAtUtc,
+                HasSupplierCommittedEta = x.SupplierCommittedArrivalAtUtc.HasValue
             })
             .ToListAsync(cancellationToken);
 
@@ -363,7 +364,12 @@ public sealed class MerchantReplenishmentPlanningService(
                         MerchantReplenishmentCalculator.Calculate(
                             samples, serviceLevelPercent, offer.LeadTimeDays,
                             eligibleOnHand,
-                            inboundByKey.GetValueOrDefault(key),
+                            inboundRows.Where(inbound =>
+                                inbound.ProductId == key.ProductId &&
+                                inbound.BranchId == key.BranchId &&
+                                inbound.PlannedArrivalAtUtc > asOfUtc &&
+                                inbound.PlannedArrivalAtUtc <= asOfUtc.AddDays(offer.LeadTimeDays))
+                                .Sum(inbound => inbound.OutstandingUnits),
                             offer.AvailableUnits,
                             offer.MinimumOrderQuantity, offer.OrderMultipleUnits,
                             recentAverageDailyDemand)))
@@ -404,8 +410,14 @@ public sealed class MerchantReplenishmentPlanningService(
                 warnings.Add("Purchase-order creation remains locked because stockout-censored demand recovery has not yet passed a separate historical validation.");
             }
 
+            var overdueInboundUnits = inboundRows
+                .Where(x => x.ProductId == key.ProductId && x.BranchId == key.BranchId &&
+                    x.PlannedArrivalAtUtc <= asOfUtc)
+                .Sum(x => x.OutstandingUnits);
             if (inboundByKey.GetValueOrDefault(key) > 0)
-                warnings.Add("Submitted, accepted, and partially received inbound units are counted without a verified expected-arrival date; supplier acceptance and arrival before the planning horizon are not guaranteed.");
+                warnings.Add("Only accepted and partially received supplier orders are considered inbound. Each supplier scenario includes only outstanding units with a future planned arrival inside that offer's lead-time horizon; unconfirmed ETAs use the original offer lead-time estimate.");
+            if (overdueInboundUnits > 0)
+                warnings.Add($"Overdue supplier inbound units ({overdueInboundUnits}) are excluded from inventory position until received or given a future supplier ETA.");
             if (missingDays > 0)
                 warnings.Add($"Daily demand history is incomplete: {missingDays} of {lookbackDays} calendar days have no explicit observation. Missing dates are not assumed to be zero; lead-time supplier scenarios are withheld.");
             if (daysWithSales is > 0 and < 6)
@@ -535,9 +547,10 @@ public sealed class MerchantReplenishmentPlanningService(
                     .Where(x => x.BuyerBusinessId == scopedBusinessId &&
                         x.DestinationBranchId == scopedBranchId &&
                         x.ProductId == productId && x.VariantId == null &&
-                        (x.Status == SupplierPurchaseOrderStatus.Submitted ||
-                         x.Status == SupplierPurchaseOrderStatus.Accepted ||
-                         x.Status == SupplierPurchaseOrderStatus.PartiallyReceived))
+                        (x.Status == SupplierPurchaseOrderStatus.Accepted ||
+                         x.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
+                        (x.SupplierCommittedArrivalAtUtc ?? x.ExpectedArrivalAtUtc) > nowUtc &&
+                        (x.SupplierCommittedArrivalAtUtc ?? x.ExpectedArrivalAtUtc) <= nowUtc.AddDays(item.LeadTimeDays))
                     .SumAsync(x => (int?)(x.OrderedUnits - x.ReceivedUnits), token) ?? 0;
 
                 var plannedProduct = plan.Products.Single(x => x.ProductId == item.ProductId);
@@ -574,7 +587,8 @@ public sealed class MerchantReplenishmentPlanningService(
                 var order = SupplierPurchaseOrder.Submit(
                     scopedBusinessId, scopedBranchId, offer.ProducerBusinessId,
                     offer.Id, commissionPolicy.Id, productId, item.Quantity,
-                    offer.UnitPrice, offer.Currency, commissionPolicy.Rate, nowUtc);
+                    offer.UnitPrice, offer.Currency, commissionPolicy.Rate, nowUtc,
+                    leadTimeDays: offer.LeadTimeDays);
                 db.SupplierPurchaseOrders.Add(order);
                 created.Add(order);
             }
