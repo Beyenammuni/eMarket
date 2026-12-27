@@ -22,6 +22,11 @@ public sealed class CartItemConfiguration
         builder.Property(x => x.VariantId)
     .IsRequired(false);
 
+        builder.Property(x => x.SelectedOptionsJson)
+            .HasColumnType("nvarchar(max)")
+            .HasDefaultValue("[]")
+            .IsRequired();
+
         builder.Property(x => x.VariantName)
             .HasMaxLength(100)
             .IsRequired(false);
