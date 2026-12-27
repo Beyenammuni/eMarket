@@ -716,6 +716,43 @@ namespace eMarket.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.ProductImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AltText")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("nvarchar(2048)");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("ProductId", "DisplayOrder")
+                        .IsUnique();
+
+                    b.ToTable("ProductImages", (string)null);
+                });
+
             modelBuilder.Entity("eMarket.Domain.Catalog.Products.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2041,6 +2078,15 @@ namespace eMarket.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Catalog.Products.ProductImage", b =>
+                {
+                    b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
+                        .WithMany("Images")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("eMarket.Domain.Catalog.Products.Product", b =>
                 {
                     b.HasOne("eMarket.Domain.Catalog.Categories.Category", null)
@@ -2840,6 +2886,8 @@ namespace eMarket.Infrastructure.Migrations
                     b.Navigation("DietaryClassifications");
 
                     b.Navigation("NutritionProfile");
+
+                    b.Navigation("Images");
 
                     b.Navigation("OptionGroups");
 
