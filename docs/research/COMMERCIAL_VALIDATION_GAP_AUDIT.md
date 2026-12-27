@@ -34,6 +34,16 @@ The next implementation should therefore establish the merchant evidence/data fo
 
 ## 3. Code-verified gaps
 
+
+### 3.0 Important ownership clarification: customer decision engine vs seller retail planner
+
+The names must not be conflated:
+
+- `PazoraUnifiedDecisionEngine` is registered in the API and invoked by the customer unified-decision endpoint. Its current responsibility includes household basket allocation, household needs, lot/expiry review, and a simple product/branch observed-sales forecast with candidate procurement calculations.
+- `MerchantReplenishmentPlanningService` is the seller-authorized retail replenishment workflow exposed through `/api/seller/ai/replenishment`. It builds product-level branch demand samples, runs the merchant backtest/calibration diagnostics, and creates purchase orders only through a separate explicit seller-confirmed endpoint.
+
+For commercial retail validation, the seller planner and merchant analytics/data pipeline are the primary path. The customer-facing unified decision engine should only be extended where a shared, well-defined capability is genuinely reusable. Do not move seller authorization, merchant validation, or seller replenishment responsibilities into the customer endpoint, and do not create a second planner.
+
 ### 3.1 No authoritative daily closeout / observation ledger
 
 The merchant analytics repository aggregates existing order rows. It does not establish that a missing product/day row represents a confirmed zero-sales day. The data-quality analyzer correctly reports missing calendar dates as informational because it cannot distinguish zero sales from a missing source record.
