@@ -59,7 +59,7 @@ The server records the authenticated user as `ClosedByUserId`; clients cannot im
 
 The closeout ID must refer to a reconciled closeout for the same business, branch, and date. A complete observation must reference such a closeout. Use `isExplicitZeroSales=true` only when the source has positively confirmed zero sales for that product/variant day. Never create these rows from missing order lines.
 
-For a product with sales, provide the actual units, returns, cancellations, gross/net revenue, discount, and currency. Do not include cancelled units in `unitsSold` if the source's order export already excludes cancellations.
+For a product with sales, provide the actual fulfilled units, returns processed on that business date, cancellations, gross/net revenue, discount, and currency. Do not include cancelled units in `unitsSold` if the source's order export already excludes cancellations. Returns may relate to earlier sales, so `returnedUnits` can exceed same-day `unitsSold`; do not subtract returns from the demand forecast target. `netRevenue` may be negative on a refund-heavy day.
 
 ### 3. Record an availability snapshot
 
