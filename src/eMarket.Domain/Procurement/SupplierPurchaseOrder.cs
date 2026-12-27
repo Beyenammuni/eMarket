@@ -21,7 +21,7 @@ public sealed class SupplierPurchaseOrder
         Guid id, BusinessId buyerBusinessId, BranchId destinationBranchId,
         BusinessId supplierBusinessId, Guid supplyOfferId, Guid commissionPolicyId, ProductId productId, Guid? variantId,
         int orderedUnits, decimal unitPrice, string currency, decimal commissionRate,
-        DateTime nowUtc)
+        DateTime nowUtc, int leadTimeDays)
     {
         Id = id;
         BuyerBusinessId = buyerBusinessId;
@@ -43,6 +43,7 @@ public sealed class SupplierPurchaseOrder
         Status = SupplierPurchaseOrderStatus.Submitted;
         CreatedAtUtc = nowUtc;
         UpdatedAtUtc = nowUtc;
+        ExpectedArrivalAtUtc = nowUtc.AddDays(leadTimeDays);
     }
 
     public Guid Id { get; private set; }
@@ -66,6 +67,9 @@ public sealed class SupplierPurchaseOrder
     public SupplierPurchaseOrderStatus Status { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime UpdatedAtUtc { get; private set; }
+    public DateTime ExpectedArrivalAtUtc { get; private set; }
+    public DateTime? SupplierCommittedArrivalAtUtc { get; private set; }
+    public int EtaRevision { get; private set; }
     public DateTime? AcceptedAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
     public DateTime? PaymentConfirmedAtUtc { get; private set; }
@@ -75,7 +79,7 @@ public sealed class SupplierPurchaseOrder
         BusinessId buyerBusinessId, BranchId destinationBranchId,
         BusinessId supplierBusinessId, Guid supplyOfferId, Guid commissionPolicyId, ProductId productId,
         int orderedUnits, decimal unitPrice, string currency,
-        decimal commissionRate, DateTime nowUtc, Guid? variantId = null)
+        decimal commissionRate, DateTime nowUtc, Guid? variantId = null, int leadTimeDays = 0)
     {
         ArgumentNullException.ThrowIfNull(buyerBusinessId);
         ArgumentNullException.ThrowIfNull(destinationBranchId);
@@ -91,9 +95,10 @@ public sealed class SupplierPurchaseOrder
         if (commissionRate < 0 || commissionRate > 100) throw new ArgumentOutOfRangeException(nameof(commissionRate));
         if (string.IsNullOrWhiteSpace(currency) || currency.Length > 10) throw new ArgumentException("A valid currency is required.");
         if (nowUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.");
+        if (leadTimeDays < 0 || leadTimeDays > 365) throw new ArgumentOutOfRangeException(nameof(leadTimeDays));
         return new SupplierPurchaseOrder(Guid.NewGuid(), buyerBusinessId, destinationBranchId,
             supplierBusinessId, supplyOfferId, commissionPolicyId, productId, variantId, orderedUnits, unitPrice,
-            currency.Trim().ToUpperInvariant(), commissionRate, nowUtc);
+            currency.Trim().ToUpperInvariant(), commissionRate, nowUtc, leadTimeDays);
     }
 
     public void Accept(DateTime nowUtc)
@@ -113,6 +118,22 @@ public sealed class SupplierPurchaseOrder
             throw new InvalidOperationException("Only submitted purchase orders can be rejected.");
         Status = SupplierPurchaseOrderStatus.Rejected;
         UpdatedAtUtc = nowUtc;
+    }
+
+    public int UpdateSupplierCommittedArrival(DateTime committedArrivalAtUtc, DateTime nowUtc)
+    {
+        EnsureUtc(committedArrivalAtUtc);
+        EnsureUtc(nowUtc);
+        if (Status is not (SupplierPurchaseOrderStatus.Accepted or SupplierPurchaseOrderStatus.PartiallyReceived))
+            throw new InvalidOperationException("A supplier ETA can only be updated for an accepted or partially received purchase order.");
+        if (committedArrivalAtUtc < nowUtc)
+            throw new ArgumentException("A supplier ETA must be in the future.", nameof(committedArrivalAtUtc));
+        if (SupplierCommittedArrivalAtUtc == committedArrivalAtUtc)
+            throw new InvalidOperationException("The supplier ETA is unchanged.");
+        SupplierCommittedArrivalAtUtc = committedArrivalAtUtc;
+        EtaRevision = checked(EtaRevision + 1);
+        UpdatedAtUtc = nowUtc;
+        return EtaRevision;
     }
 
     public void RecordReceipt(int quantity, DateTime nowUtc)
