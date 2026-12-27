@@ -236,7 +236,8 @@ public sealed class MerchantReplenishmentPlanningService(
                 : [];
 
             var forecastValidation = forecastValidationByProduct.GetValueOrDefault(key.ProductId)
-                ?? new MerchantProductForecastValidation(0, null, null, null, null, false, "NoBacktestSales");
+                ?? new MerchantProductForecastValidation(0, null, null, null, null, false,
+                    hasObservedSales ? "OutsideBacktestScope" : "NoBacktestSales");
             var warnings = new List<string>
             {
                 "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
@@ -254,6 +255,7 @@ public sealed class MerchantReplenishmentPlanningService(
                 warnings.Add(forecastValidation.Status switch
                 {
                     "NoBacktestSales" => "No product sales history was available for chronological backtesting; the engine will not create a purchase order from this product's recommendation.",
+                    "OutsideBacktestScope" => "This product is outside the top 100 products by recorded sales volume included in the current backtest; purchase-order creation remains locked.",
                     "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 2 are required before converting this recommendation into a purchase order.",
                     "BaselineOutperformedMovingAverage" => "The moving-average forecast underperformed at least one naive baseline on historical out-of-sample daily WAPE; purchase-order creation is blocked for this product.",
                     _ => "Historical forecast metrics are insufficient to approve purchase-order creation."
