@@ -62,7 +62,16 @@ internal sealed class UpdateCartItemCommandHandler
         var availableStock = variant?.StockQuantity ?? product.StockQuantity;
         if (request.Quantity <= 0)
             return Result.Failure(CartErrors.InvalidQuantity);
-        if (request.Quantity > availableStock)
+
+        var quantityInOtherOptionLines = cart.Items
+            .Where(x =>
+                x.Id != cartItem.Id &&
+                x.ProductId == cartItem.ProductId &&
+                x.VariantId == cartItem.VariantId)
+            .Sum(x => x.Quantity.Value);
+
+        var stockAvailableForLine = Math.Max(0, availableStock - quantityInOtherOptionLines);
+        if (request.Quantity > stockAvailableForLine)
             return Result.Failure(CartErrors.InsufficientStock);
 
         var optionsAdditionalPrice =
