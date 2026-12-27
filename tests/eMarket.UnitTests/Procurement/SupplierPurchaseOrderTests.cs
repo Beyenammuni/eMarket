@@ -57,6 +57,7 @@ public sealed class SupplierPurchaseOrderTests
         order.Accept(Now.AddMinutes(1));
         Assert.Equal(1, order.UpdateSupplierCommittedArrival(firstEta, Now.AddMinutes(2)));
         Assert.Equal(firstEta, order.SupplierCommittedArrivalAtUtc);
+        order.RecordReceipt(2, Now.AddMinutes(2).AddSeconds(30));
 
         var secondEta = Now.AddDays(4);
         Assert.Equal(2, order.UpdateSupplierCommittedArrival(secondEta, Now.AddMinutes(3)));
@@ -69,7 +70,19 @@ public sealed class SupplierPurchaseOrderTests
     }
 
     [Fact]
+    public void SupplierEta_CannotBeFirstDeclaredAfterPartialReceipt()
+    {
+        var order = Create();
+        order.Accept(Now.AddMinutes(1));
+        order.RecordReceipt(2, Now.AddMinutes(2));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            order.UpdateSupplierCommittedArrival(Now.AddDays(2), Now.AddMinutes(3)));
+    }
+
+    [Fact]
     public void Submit_SnapshotsCommercialTermsAndStartsSubmitted()
+
     {
         var order = Create();
 
