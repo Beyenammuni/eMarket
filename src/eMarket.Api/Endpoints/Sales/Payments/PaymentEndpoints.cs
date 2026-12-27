@@ -276,6 +276,7 @@ public static class PaymentEndpoints
      [FromServices] IConfiguration configuration,
      [FromServices] ILoggerFactory loggerFactory,
      [FromServices] IBusinessDbContext businessDb,
+     [FromServices] IWebHostEnvironment environment,
      CancellationToken cancellationToken)
     {
         if (!HttpMethods.IsPost(request.Method) ||
@@ -303,9 +304,23 @@ public static class PaymentEndpoints
             new CompleteSellerPlanCheckoutCommand(paymentId, token),
             cancellationToken);
 
-        var returnUrl = configuration["Payments:SellerPlanReturnUrl"]
-            ?? "/seller-plans";
+        var logger = loggerFactory.CreateLogger("SellerPlanPayment");
+        var configuredReturnUrl = configuration["Payments:SellerPlanReturnUrl"];
+        if (!Uri.TryCreate(configuredReturnUrl, UriKind.Absolute, out var returnUri) ||
+            !string.IsNullOrEmpty(returnUri.UserInfo) ||
+            (environment.IsProduction() &&
+             (returnUri.Scheme != Uri.UriSchemeHttps || returnUri.IsLoopback)) ||
+            (!environment.IsProduction() &&
+             returnUri.Scheme != Uri.UriSchemeHttps &&
+             returnUri.Scheme != Uri.UriSchemeHttp))
+        {
+            logger.LogError("Seller plan return URL is missing or invalid.");
+            return Results.Problem(
+                statusCode: StatusCodes.Status500InternalServerError,
+                title: "Seller plan return URL is not configured correctly.");
+        }
 
+        var returnUrl = returnUri.AbsoluteUri.TrimEnd('/');
         var separator = returnUrl.Contains('?') ? "&" : "?";
         var businessId = await businessDb.SellerPlanPayments
             .AsNoTracking()
@@ -315,7 +330,6 @@ public static class PaymentEndpoints
         var businessQuery = businessId == Guid.Empty
             ? string.Empty
             : $"&businessId={Uri.EscapeDataString(businessId.ToString())}";
-        var logger = loggerFactory.CreateLogger("SellerPlanPayment");
         if (result.IsFailure)
         {
             logger.LogError(
