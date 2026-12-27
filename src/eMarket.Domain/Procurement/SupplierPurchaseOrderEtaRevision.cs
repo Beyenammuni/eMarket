@@ -50,7 +50,7 @@ public sealed class SupplierPurchaseOrderEtaRevision
             throw new ArgumentException("Change timestamp must be UTC.", nameof(changedAtUtc));
         if (committedArrivalAtUtc < changedAtUtc)
             throw new ArgumentException("Committed ETA must be in the future.", nameof(committedArrivalAtUtc));
-        if (reason?.Trim().Length > 500)
+        if (reason is { } reasonValue && reasonValue.Trim().Length > 500)
             throw new ArgumentException("ETA change reason cannot exceed 500 characters.", nameof(reason));
 
         return new SupplierPurchaseOrderEtaRevision(
