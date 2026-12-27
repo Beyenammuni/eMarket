@@ -10,6 +10,7 @@ public sealed record GetCartResponse(
     List<CartItemResponse> Items);
 
 public sealed record CartItemResponse(
+    Guid CartItemId,
     Guid ProductId,
     Guid? VariantId,
     decimal UnitPrice,
