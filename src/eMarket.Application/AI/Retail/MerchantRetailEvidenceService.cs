@@ -50,7 +50,7 @@ public sealed class MerchantRetailEvidenceService(
             idempotencyKey, closedAtUtc, currentUser.UserId?.Value,
             reconciliationStatus, externalReference);
         db.MerchantDailyCloseouts.Add(closeout);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveEvidenceAsync(cancellationToken);
         return closeout.Id;
     }
 
@@ -100,7 +100,7 @@ public sealed class MerchantRetailEvidenceService(
             discountAmount, currency, isComplete, isExplicitZeroSales,
             source, sourceRecordKey, observedAtUtc, closeoutId);
         db.MerchantDailySalesObservations.Add(observation);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveEvidenceAsync(cancellationToken);
         return observation.Id;
     }
 
@@ -128,7 +128,7 @@ public sealed class MerchantRetailEvidenceService(
             businessId, branchId, productId, variantId, capturedAtUtc,
             onHandUnits, reservedUnits, sellableUnits, source, sourceRecordKey);
         db.MerchantInventoryAvailabilityObservations.Add(observation);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveEvidenceAsync(cancellationToken);
         return observation.Id;
     }
 
@@ -157,8 +157,22 @@ public sealed class MerchantRetailEvidenceService(
             businessId, branchId, productId, variantId, occurredAtUtc,
             requestedUnits, fulfilledUnits, unavailableUnits, reason, source, sourceEventKey);
         db.MerchantUnfulfilledDemandEvents.Add(demandEvent);
-        await db.SaveChangesAsync(cancellationToken);
+        await SaveEvidenceAsync(cancellationToken);
         return demandEvent.Id;
+    }
+
+    private async Task SaveEvidenceAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+        {
+            throw new InvalidOperationException(
+                "A duplicate or conflicting evidence write was rejected by the database. Retry using the original idempotency key or reconcile the source record.",
+                exception);
+        }
     }
 
     private async Task EnsureBranchAccessAsync(
