@@ -1,4 +1,5 @@
 using eMarket.Domain.Identity;
+using eMarket.Domain.Identity.Entities;
 using eMarket.Domain.Procurement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
