@@ -76,6 +76,7 @@ public sealed class MerchantRetailEvidenceService(
                 existing.NetRevenue != netRevenue || existing.DiscountAmount != discountAmount ||
                 existing.Currency != currency.Trim().ToUpperInvariant() ||
                 existing.IsComplete != isComplete || existing.IsExplicitZeroSales != isExplicitZeroSales ||
+                existing.Source != source || existing.ObservedAtUtc != observedAtUtc ||
                 existing.CloseoutId != closeoutId)
                 throw new InvalidOperationException("The source record key was already used for a different sales observation payload.");
             return existing.Id;
@@ -118,7 +119,7 @@ public sealed class MerchantRetailEvidenceService(
             if (existing.BranchId != branchId || existing.ProductId != productId ||
                 existing.VariantId != variantId || existing.CapturedAtUtc != capturedAtUtc ||
                 existing.OnHandUnits != onHandUnits || existing.ReservedUnits != reservedUnits ||
-                existing.SellableUnits != sellableUnits)
+                existing.SellableUnits != sellableUnits || existing.Source != source)
                 throw new InvalidOperationException("The source record key was already used for a different availability observation payload.");
             return existing.Id;
         }
@@ -146,7 +147,8 @@ public sealed class MerchantRetailEvidenceService(
             if (existing.BranchId != branchId || existing.ProductId != productId ||
                 existing.VariantId != variantId || existing.OccurredAtUtc != occurredAtUtc ||
                 existing.RequestedUnits != requestedUnits || existing.FulfilledUnits != fulfilledUnits ||
-                existing.UnavailableUnits != unavailableUnits || existing.Reason != reason)
+                existing.UnavailableUnits != unavailableUnits || existing.Reason != reason ||
+                existing.Source != source)
                 throw new InvalidOperationException("The source event key was already used for a different demand event payload.");
             return existing.Id;
         }
