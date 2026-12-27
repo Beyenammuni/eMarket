@@ -152,6 +152,7 @@ public sealed class MerchantReplenishmentPlanningService(
             .ToListAsync(cancellationToken);
 
         var backtestFacts = salesRows
+            .Where(x => productById.ContainsKey(x.ProductId))
             .GroupBy(x => x.ProductId)
             .OrderByDescending(group => group.Sum(row => row.Quantity))
             .Take(100)
@@ -254,11 +255,13 @@ public sealed class MerchantReplenishmentPlanningService(
                             eligibleOnHand,
                             inboundByKey.GetValueOrDefault(key),
                             offer.AvailableUnits,
-                            offer.MinimumOrderQuantity, offer.OrderMultipleUnits)))
+                            offer.MinimumOrderQuantity, offer.OrderMultipleUnits,
+                            recentAverageDailyDemand))
                     .ToArray()
                 : [];
 
             var daysWithSales = samples.Count(x => x.UnitsSold > 0);
+            var recentAverageDailyDemand = samples.TakeLast(7).Average(x => (decimal)x.UnitsSold);
             var forecastValidation = forecastValidationByProduct.GetValueOrDefault(key.ProductId)
                 ?? new MerchantProductForecastValidation(0, null, null, null, null, false, "NoBacktestSales");
             var warnings = new List<string>
