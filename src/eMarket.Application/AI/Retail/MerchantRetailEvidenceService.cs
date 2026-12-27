@@ -107,7 +107,7 @@ public sealed class MerchantRetailEvidenceService(
     public async Task<Guid> RecordAvailabilityAsync(
         Guid businessId, Guid branchId, Guid productId, Guid? variantId,
         DateTime capturedAtUtc, int onHandUnits, int reservedUnits,
-        int sellableUnits, string source, string sourceRecordKey,
+        int unavailableUnits, int sellableUnits, string source, string sourceRecordKey,
         CancellationToken cancellationToken = default)
     {
         await EnsureProductScopeAsync(businessId, branchId, productId, variantId, cancellationToken);
@@ -119,14 +119,14 @@ public sealed class MerchantRetailEvidenceService(
             if (existing.BranchId != branchId || existing.ProductId != productId ||
                 existing.VariantId != variantId || existing.CapturedAtUtc != capturedAtUtc ||
                 existing.OnHandUnits != onHandUnits || existing.ReservedUnits != reservedUnits ||
-                existing.SellableUnits != sellableUnits || existing.Source != source)
+                existing.UnavailableUnits != unavailableUnits || existing.SellableUnits != sellableUnits || existing.Source != source)
                 throw new InvalidOperationException("The source record key was already used for a different availability observation payload.");
             return existing.Id;
         }
 
         var observation = MerchantInventoryAvailabilityObservation.Create(
             businessId, branchId, productId, variantId, capturedAtUtc,
-            onHandUnits, reservedUnits, sellableUnits, source, sourceRecordKey);
+            onHandUnits, reservedUnits, unavailableUnits, sellableUnits, source, sourceRecordKey);
         db.MerchantInventoryAvailabilityObservations.Add(observation);
         await db.SaveChangesAsync(cancellationToken);
         return observation.Id;
