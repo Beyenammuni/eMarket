@@ -346,7 +346,8 @@ public sealed class MerchantReplenishmentPlanningService(
             if (!hasProductLevelObservations && hasVariantObservations)
                 warnings.Add("Variant-level sales evidence exists, but this replenishment workflow is still product-level; variant demand is not silently aggregated or used to create a product-level order.");
             if (!hasProductLevelObservations)
-                warnings.Add("This product is still using legacy order-derived sales or has no product-level observation feed. Such rows do not prove complete daily coverage.");
+                warnings.Add("This product is still using legacy order-derived sales or has no product-level observation feed. Such rows do not prove complete daily coverage; returns and post-sale adjustments are not reconciled in this legacy path.");
+            warnings.Add("Availability snapshots are persisted, but this planner does not yet reconstruct stockout intervals from snapshot history; only explicitly recorded OutOfStock demand events are added.");
             if (hasProductLevelObservations && !completeProductObservationIds.Contains(key.ProductId))
                 warnings.Add("Imported product-level sales observations do not cover every day with a reconciled closeout; incomplete days remain unknown and are not converted to zero.");
             if (confirmedLostUnitsForProduct > 0)
