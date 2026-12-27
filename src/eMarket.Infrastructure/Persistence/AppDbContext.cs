@@ -10,6 +10,7 @@ using eMarket.Domain.Catalog.Products.Variants;
 using eMarket.Domain.Identity;
 using eMarket.Domain.Identity.Entities;
 using eMarket.Domain.Identity.Health;
+using eMarket.Domain.Identity.Wishlist;
 using eMarket.Domain.Nutrition.Recipes;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Notifications.Entities;
@@ -41,6 +42,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<User> Users => Set<User>();
     public DbSet<MerchantAiUsageEvent> MerchantAiUsageEvents => Set<MerchantAiUsageEvent>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
+    public DbSet<CustomerWishlistItem> CustomerWishlistItems => Set<CustomerWishlistItem>();
     public DbSet<Business> Businesses => Set<Business>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();

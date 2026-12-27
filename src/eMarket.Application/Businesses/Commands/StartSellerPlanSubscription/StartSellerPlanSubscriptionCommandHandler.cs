@@ -139,6 +139,18 @@ public sealed class StartSellerPlanSubscriptionCommandHandler
         if (string.IsNullOrWhiteSpace(identityNumber))
             throw new InvalidOperationException("Invalid buyer identity number.");
 
+        // Validate the callback configuration before persisting pending checkout records.
+        var callbackBaseUrl = _configuration["Payments:SellerPlanCallbackUrl"];
+
+        if (string.IsNullOrWhiteSpace(callbackBaseUrl) ||
+            !Uri.TryCreate(callbackBaseUrl, UriKind.Absolute, out var callbackUri) ||
+            callbackUri.Scheme != Uri.UriSchemeHttps ||
+            !string.IsNullOrEmpty(callbackUri.UserInfo))
+        {
+            throw new InvalidOperationException(
+                "Seller plan callback URL must be configured as a valid HTTPS URL.");
+        }
+
         // 7. Create pending subscription and payment records first.
         var subscription = SellerPlanSubscription.CreatePending(
             businessId,
@@ -158,16 +170,6 @@ public sealed class StartSellerPlanSubscriptionCommandHandler
 
         // 8. Create iyzico checkout
         PaymentGatewayResult gatewayResult;
-
-        var callbackBaseUrl = _configuration["Payments:SellerPlanCallbackUrl"];
-
-        if (string.IsNullOrWhiteSpace(callbackBaseUrl) ||
-            !Uri.TryCreate(callbackBaseUrl, UriKind.Absolute, out var callbackUri) ||
-            callbackUri.Scheme != Uri.UriSchemeHttps)
-        {
-            throw new InvalidOperationException(
-                "Seller plan callback URL must be configured as an HTTPS URL.");
-        }
 
         var callbackUrl = $"{callbackBaseUrl}?paymentId={payment.Id}";
 

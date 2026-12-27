@@ -26,7 +26,7 @@ public sealed class MerchantSurplusOpportunityBuilderTests
     }
 
     [Fact]
-    public void Build_Should_FlagDormantStockButMarkConfidenceLow()
+    public void Build_Should_AbstainFromQuantifyingDormantStockAsSurplus()
     {
         var result = MerchantSurplusOpportunityBuilder.Build(
         [
@@ -34,9 +34,11 @@ public sealed class MerchantSurplusOpportunityBuilderTests
         ]);
 
         result.Should().ContainSingle();
-        result[0].EstimatedExcessUnits.Should().Be(12);
+        result[0].EstimatedExcessUnits.Should().Be(0);
+        result[0].Estimated14DayDemand.Should().Be(0);
         result[0].EstimatedStockCoverDays.Should().BeNull();
-        result[0].Confidence.Should().Be("Low");
+        result[0].Confidence.Should().Be("Insufficient recent demand history");
+        result[0].RecommendedAction.Should().Contain("Do not treat all available stock as excess");
         result[0].Signal.Should().Contain("No sales in the latest 30 days");
         result[0].RequiresExpiryReview.Should().BeTrue();
     }
@@ -52,6 +54,29 @@ public sealed class MerchantSurplusOpportunityBuilderTests
         ]);
 
         result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Build_Should_RejectDuplicateProductSignals()
+    {
+        var productId = Guid.NewGuid();
+        var signal = new MerchantProductSignal(productId, "Apples", 12, 0, 8);
+
+        var act = () => MerchantSurplusOpportunityBuilder.Build([signal, signal]);
+
+        act.Should().Throw<ArgumentException>()
+            .WithMessage("*one row per product*");
+    }
+
+    [Fact]
+    public void Build_Should_RejectMissingProductName()
+    {
+        var act = () => MerchantSurplusOpportunityBuilder.Build(
+        [
+            new MerchantProductSignal(Guid.NewGuid(), "", 12, 4, 8)
+        ]);
+
+        act.Should().Throw<ArgumentException>();
     }
 
     [Fact]

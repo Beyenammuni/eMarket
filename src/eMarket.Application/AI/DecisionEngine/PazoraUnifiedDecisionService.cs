@@ -1,6 +1,8 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
+using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Procurement;
 using eMarket.Domain.Sales.Orders;
 using Microsoft.EntityFrameworkCore;
 
@@ -30,9 +32,15 @@ public sealed class PazoraUnifiedDecisionService(
 
         var scopedBranchIds = branchIds.Select(BranchId.Create).ToArray();
         var branchIdValues = scopedBranchIds.Select(x => x.Value).ToArray();
-        var activeBranches = await db.Branches.AsNoTracking()
-            .Where(x => scopedBranchIds.Contains(x.Id) && x.IsActive)
-            .Select(x => x.Id)
+        var activeBranches = await (
+            from branch in db.Branches.AsNoTracking()
+            join business in db.Businesses.AsNoTracking()
+                on branch.BusinessId equals business.Id
+            where scopedBranchIds.Contains(branch.Id) &&
+                branch.IsActive &&
+                business.IsApproved &&
+                business.Status == BusinessStatus.Active
+            select branch.Id)
             .ToListAsync(cancellationToken);
         if (activeBranches.Count != scopedBranchIds.Length)
             throw new KeyNotFoundException("One or more selected branches are inactive or unavailable.");
@@ -52,12 +60,13 @@ public sealed class PazoraUnifiedDecisionService(
 
         var asOfUtc = DateTime.UtcNow;
         var asOfDate = DateOnly.FromDateTime(asOfUtc);
-        var salesStartUtc = asOfUtc.AddDays(-7);
+        var salesStartUtc = asOfUtc.Date.AddDays(-7);
+        var salesEndUtc = asOfUtc.Date;
         var salesRows = await db.Orders.AsNoTracking()
             .Where(x => x.BranchId != null &&
                 branchIdValues.Contains(x.BranchId.Value) &&
                 DemandStatuses.Contains(x.Status) &&
-                x.CreatedAt >= salesStartUtc && x.CreatedAt < asOfUtc)
+                x.CreatedAt >= salesStartUtc && x.CreatedAt < salesEndUtc)
             .SelectMany(order => order.Items.Select(item => new
             {
                 ProductId = item.ProductId.Value,
@@ -83,8 +92,38 @@ public sealed class PazoraUnifiedDecisionService(
         }
         var demand = demandRows.ToArray();
 
-        var offers = await db.ProducerSupplyOffers.AsNoTracking()
-            .Where(x => x.IsVerified && x.AvailableUnits > 0 && productIds.Contains(x.ProductId))
+        var inboundRows = await (
+            from purchaseOrder in db.SupplierPurchaseOrders.AsNoTracking()
+            join branch in db.Branches.AsNoTracking()
+                on purchaseOrder.DestinationBranchId equals branch.Id
+            where branchIdValues.Contains(branch.Id.Value) &&
+                purchaseOrder.BuyerBusinessId == branch.BusinessId &&
+                productIds.Contains(purchaseOrder.ProductId) &&
+                (purchaseOrder.Status == SupplierPurchaseOrderStatus.Accepted ||
+                 purchaseOrder.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
+                purchaseOrder.OrderedUnits > purchaseOrder.ReceivedUnits
+            select new
+            {
+                ProductId = purchaseOrder.ProductId.Value,
+                BranchId = purchaseOrder.DestinationBranchId.Value,
+                OutstandingUnits = purchaseOrder.OrderedUnits - purchaseOrder.ReceivedUnits
+            })
+            .ToListAsync(cancellationToken);
+        var inboundPurchaseOrders = inboundRows
+            .Select(x => new InboundPurchaseOrderSnapshot(
+                x.ProductId, x.BranchId, x.OutstandingUnits))
+            .ToArray();
+
+        var offers = await (
+            from offer in db.ProducerSupplyOffers.AsNoTracking()
+            join supplier in db.Businesses.AsNoTracking()
+                on offer.ProducerBusinessId equals supplier.Id
+            where offer.IsVerified &&
+                offer.AvailableUnits > 0 &&
+                productIds.Contains(offer.ProductId) &&
+                supplier.IsApproved &&
+                supplier.Status == BusinessStatus.Active
+            select offer)
             .ToListAsync(cancellationToken);
 
         var lotSnapshots = lots.Select(lot =>
@@ -114,7 +153,8 @@ public sealed class PazoraUnifiedDecisionService(
         var result = engine.Evaluate(new UnifiedDecisionRequest(
             asOfDate, asOfUtc, household, lotSnapshots, demand, producerOffers,
             request.RetailPlanningHorizonDays, request.NearExpiryWindowDays,
-            request.ProcurementBudget, request.PreferLocalProducers));
+            request.ProcurementBudget, request.PreferLocalProducers,
+            inboundPurchaseOrders));
 
         var aggregateRows = await db.BranchInventories.AsNoTracking()
             .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
@@ -125,6 +165,10 @@ public sealed class PazoraUnifiedDecisionService(
         var aggregateByKey = aggregateRows.GroupBy(x => (x.BranchId, x.ProductId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Available));
         var warnings = result.Warnings.ToList();
+        if (offers.Count > 0)
+            warnings.Add("Verified supplier offers do not declare branch delivery coverage; procurement allocations are candidate offers, not confirmation that a supplier can serve the selected branch.");
+        if (inboundPurchaseOrders.Length > 0)
+            warnings.Add("Accepted and partially received inbound quantities are included, but supplier purchase orders have no expected-arrival date; arrival before the planning horizon is not verified.");
         foreach (var row in aggregateByKey)
         {
             var tracked = trackedByKey.GetValueOrDefault(row.Key);

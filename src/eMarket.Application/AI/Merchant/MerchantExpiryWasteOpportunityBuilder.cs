@@ -18,6 +18,9 @@ public static class MerchantExpiryWasteOpportunityBuilder
         if (minimumMarginPercent is < 0m or >= 100m)
             throw new ArgumentOutOfRangeException(nameof(minimumMarginPercent));
 
+        if (candidates.Select(candidate => candidate.LotId).Distinct().Count() != candidates.Count)
+            throw new ArgumentException("Lot identifiers must be unique.", nameof(candidates));
+
         foreach (var candidate in candidates)
         {
             if (candidate.LotId == Guid.Empty || candidate.ProductId == Guid.Empty ||
@@ -32,7 +35,12 @@ public static class MerchantExpiryWasteOpportunityBuilder
             .GroupBy(candidate => candidate.ProductId)
             .OrderBy(group => group.Key))
         {
-            var dailySalesRate = productLots.First().UnitsLast30Days / 30m;
+            var salesTotals = productLots.Select(candidate => candidate.UnitsLast30Days).Distinct().ToArray();
+            if (salesTotals.Length != 1)
+                throw new ArgumentException("Product-level 30-day sales must be consistent across all lot candidates.", nameof(candidates));
+
+            var unitsLast30Days = salesTotals[0];
+            var dailySalesRate = unitsLast30Days / 30m;
             var orderedLots = productLots
                 .Where(candidate => candidate.ExpiryDate.HasValue && candidate.AvailableUnits > 0)
                 .OrderBy(candidate => candidate.ExpiryDate)
@@ -102,6 +110,15 @@ public static class MerchantExpiryWasteOpportunityBuilder
                         lot, daysUntilExpiry, dailySalesRate, lot.AvailableUnits,
                         "StorageReviewRequired", false, null, null, null, knownCostExposure,
                         "This lot is not eligible for sale. Resolve the block or complete storage verification before considering any markdown."));
+                    continue;
+                }
+
+                if (unitsLast30Days == 0)
+                {
+                    opportunities.Add(CreateOpportunity(
+                        lot, daysUntilExpiry, dailySalesRate, 0,
+                        "DemandHistoryInsufficient", false, null, null, null, null,
+                        "No units were sold in the recent 30-day window. Expiry exposure cannot be estimated from this history; review stock and data coverage manually. No markdown is recommended."));
                     continue;
                 }
 
