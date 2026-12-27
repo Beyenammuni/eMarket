@@ -180,7 +180,7 @@ public sealed class SellerDashboardRepository(
             .ToListAsync(cancellationToken);
 
         var successfulPaymentOrderIdSet = successfulPaymentOrderIds.ToHashSet();
-        var successfulCheckoutIds = orderCheckoutMappings
+        var successfulCheckoutIdSet = orderCheckoutMappings
             .Where(order => successfulPaymentOrderIdSet.Contains(order.OrderId))
             .Select(order => order.CheckoutId ?? order.OrderId)
             .ToHashSet();
