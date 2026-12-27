@@ -138,6 +138,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationDbContext>(
     provider => provider.GetRequiredService<AppDbContext>());
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductReviewRepository, ProductReviewRepository>();
         services.AddScoped<IMerchantAnalyticsRepository, MerchantAnalyticsRepository>();
         services.AddScoped<MerchantAiAssistant>();
         services.AddScoped<IMerchantAiUsageQuota, SqlMerchantAiUsageQuota>();
