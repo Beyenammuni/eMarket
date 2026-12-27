@@ -212,6 +212,8 @@ public sealed class MerchantReplenishmentPlanningService(
             var eligibleLotStock = eligibleLotStockByKey.GetValueOrDefault(key);
             var aggregateAvailableStock = aggregateStockByKey.GetValueOrDefault(key);
             var eligibleOnHand = Math.Min(eligibleLotStock, aggregateAvailableStock);
+            var daysWithSales = samples.Count(x => x.UnitsSold > 0);
+            var recentAverageDailyDemand = samples.TakeLast(7).Average(x => (decimal)x.UnitsSold);
             var hasObservedSales = samples.Any(x => x.UnitsSold > 0);
             MerchantSupplierReplenishmentScenario[] supplierScenarios = daysWithSales >= 6
                 ? offers
@@ -231,8 +233,6 @@ public sealed class MerchantReplenishmentPlanningService(
                     .ToArray()
                 : [];
 
-            var daysWithSales = samples.Count(x => x.UnitsSold > 0);
-            var recentAverageDailyDemand = samples.TakeLast(7).Average(x => (decimal)x.UnitsSold);
             var forecastValidation = forecastValidationByProduct.GetValueOrDefault(key.ProductId)
                 ?? new MerchantProductForecastValidation(0, null, null, null, null, false, "NoBacktestSales");
             var warnings = new List<string>
