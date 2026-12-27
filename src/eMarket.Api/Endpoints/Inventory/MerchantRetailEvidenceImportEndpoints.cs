@@ -37,7 +37,7 @@ public static class MerchantRetailEvidenceImportEndpoints
 
                 try
                 {
-                    await using var stream = file.OpenReadStream(MaxFileBytes);
+                    await using var stream = file.OpenReadStream();
                     using var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
                     var csvText = await reader.ReadToEndAsync(ct);\n                    var records = CsvRecords.Parse(csvText, MaxDataRows + 1);
                     if (records.Count < 2)
@@ -140,6 +140,7 @@ public static class MerchantRetailEvidenceImportEndpoints
                 }
             })
             .RequireAuthorization()
+            .DisableAntiforgery()
             .RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting)
             .WithTags("Seller AI", "Retail Evidence")
             .WithName("ImportMerchantRetailEvidenceCsv");
