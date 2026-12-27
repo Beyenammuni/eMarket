@@ -1,5 +1,6 @@
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Identity;
+using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Results;
 
 namespace eMarket.Domain.Catalog.Products;
@@ -11,7 +12,7 @@ public sealed class ProductReview
     private ProductReview(
         ProductId productId,
         UserId customerId,
-        Guid orderId,
+        OrderId orderId,
         int rating,
         string? title,
         string comment)
@@ -29,7 +30,7 @@ public sealed class ProductReview
     public Guid Id { get; private set; }
     public ProductId ProductId { get; private set; } = default!;
     public UserId CustomerId { get; private set; } = default!;
-    public Guid OrderId { get; private set; }
+    public OrderId OrderId { get; private set; }
     public int Rating { get; private set; }
     public string? Title { get; private set; }
     public string Comment { get; private set; } = string.Empty;
@@ -43,7 +44,7 @@ public sealed class ProductReview
         string? title,
         string comment)
     {
-        if (orderId == Guid.Empty)
+        if (orderId.Value == Guid.Empty)
             return Result<ProductReview>.Failure(new Error(
                 "ProductReview.InvalidOrder",
                 "A valid delivered order is required."));
