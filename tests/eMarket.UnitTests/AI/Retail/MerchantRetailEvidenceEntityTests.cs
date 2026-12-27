@@ -59,6 +59,21 @@ public sealed class MerchantRetailEvidenceEntityTests
     }
 
     [Fact]
+    public void ExplicitZeroSales_CanIncludeReturnsFromEarlierSales()
+    {
+        var observation = MerchantDailySalesObservation.Create(
+            BusinessId, BranchId, ProductId, null, BusinessDate,
+            0, 2, 0, 0m, -20m, 0m, "TRY",
+            isComplete: true, isExplicitZeroSales: true,
+            "PosImport", "zero-sales-with-return", UtcNow, Guid.NewGuid());
+
+        Assert.True(observation.IsExplicitZeroSales);
+        Assert.Equal(0, observation.UnitsSold);
+        Assert.Equal(2, observation.ReturnedUnits);
+        Assert.Equal(-2, observation.NetUnitMovement);
+    }
+
+    [Fact]
     public void IncompleteObservation_CannotBeMarkedAsExplicitZero()
     {
         Assert.Throws<ArgumentException>(() =>
