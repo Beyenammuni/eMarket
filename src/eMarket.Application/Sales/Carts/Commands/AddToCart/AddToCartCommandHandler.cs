@@ -109,13 +109,27 @@ internal sealed class AddToCartCommandHandler
             pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
             pricing.FinalUnitPrice.Currency);
 
+        var quantityInOtherOptionLines = cart.Items
+            .Where(x =>
+                x.ProductId == product.Id &&
+                x.VariantId == variantId &&
+                !string.Equals(
+                    x.SelectedOptionsJson,
+                    selectedOptionsJson,
+                    StringComparison.Ordinal))
+            .Sum(x => x.Quantity.Value);
+
+        var stockAvailableForSelection = Math.Max(
+            0,
+            availableStock - quantityInOtherOptionLines);
+
         var result = cart.AddItem(
             product.Id,
             variantId,
             variantName,
             unitPrice,
             Quantity.Create(request.Quantity),
-            availableStock,
+            stockAvailableForSelection,
             selectedOptionsJson);
 
         if (result.IsFailure)
