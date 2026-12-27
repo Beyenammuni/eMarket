@@ -145,7 +145,7 @@ The following code has been added or updated:
 - Idempotency keys and conflict checks; product/variant ownership and branch/business authorization.
 - Unit tests for domain invariants and forecast calibration gate completeness requirements.
 - SQL Server migration smoke test for all four tables.
-- Seller replenishment planning now prefers reconciled complete product-level observations, keeps missing dates unknown, uses net units after returns, and adds only explicitly recorded out-of-stock unavailable units to planning demand.
+- Seller replenishment planning now prefers reconciled complete product-level observations, keeps missing dates unknown, uses gross fulfilled units as the demand target (returns remain separate), and adds only explicitly recorded out-of-stock unavailable units to planning samples; products with stockout-censored demand remain blocked from purchase-order creation.
 - Data dictionary, ingestion guide, and v1 CSV templates.
 
 ### Remaining blockers after this implementation
@@ -163,7 +163,20 @@ The following code has been added or updated:
 No real merchant dataset has been evaluated by this implementation. Research and commercial validation therefore remain blocked by external merchant evidence.
 
 
-## 9. CI evidence for the implementation
+## 9. CSV ingestion and variant forecast implementation
+
+- Added authenticated multipart CSV ingestion at `POST /api/seller/ai/retail-evidence/{businessId}/imports/{dataset}` for `closeouts`, `sales`, `availability`, and `unfulfilled-demand`.
+- Upload limits: 10 MiB and 10,000 data rows. The endpoint validates UTF-8, required headers, business scope, and each row through the existing authorized evidence service. It returns accepted/rejected counts and bounded row-level errors. Imports are row-oriented and can partially succeed; they are not whole-file transactions.
+- Added `GET /api/seller/ai/variant-demand-forecast` with branch authorization and plan-feature enforcement. It isolates each variant by `VariantId`, only accepts complete daily observations backed by reconciled closeouts, requires a full requested calendar window, and calculates a transparent seven-day seasonal-naive observed-sales baseline plus rolling backtest WAPE.
+- Variant forecast results include variant-level branch inventory and explicit stockout-censoring warnings. The endpoint is read-only and always reports `CanCreatePurchaseOrders = false`; variant supplier offers and variant purchase-order execution are not supported by the current procurement model.
+- Variant series with incomplete daily history are returned as withheld rather than filling missing dates with zero. Forecasts are observed-sales baselines, not latent-demand estimates.
+
+### Verification
+
+- CSV ingestion commit `fad1f61faad74fdf2bf6ac8250d183f458441217` passed CI in [run 52157581244](https://github.com/Beyenammuni/eMarket/actions/runs/52157581244), including build, unit/integration tests, vulnerability audit step, and production container build.
+- Variant forecast implementation is on the same branch and requires its own CI completion before it is considered verified.
+
+## 10. CI evidence for the implementation
 
 - Verified implementation commit: `86ff3b88025332cf8ad3b04ee51bc835cc7909c1`.
 - Workflow run: [52156145900](https://github.com/Beyenammuni/eMarket/actions/runs/52156145900).
