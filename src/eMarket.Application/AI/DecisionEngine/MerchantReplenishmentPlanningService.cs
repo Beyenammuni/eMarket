@@ -246,7 +246,139 @@ public sealed class MerchantReplenishmentPlanningService(
         return new MerchantReplenishmentPlan(businessId, asOfUtc, lookbackDays,
             serviceLevelPercent, recommendations);
     }
+
+    public async Task<IReadOnlyList<SupplierPurchaseOrder>> CreatePurchaseOrdersAsync(
+        Guid businessId,
+        Guid branchId,
+        int serviceLevelPercent,
+        int lookbackDays,
+        IReadOnlyCollection<SelectedReplenishmentOrder> selectedOrders,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(selectedOrders);
+        if (selectedOrders.Count is < 1 or > 20 ||
+            selectedOrders.Any(x => x.ProductId == Guid.Empty || x.SupplyOfferId == Guid.Empty) ||
+            selectedOrders.Select(x => (x.ProductId, x.SupplyOfferId)).Distinct().Count() != selectedOrders.Count)
+            throw new ArgumentException("Select between one and twenty distinct product and supplier-offer recommendations.");
+
+        // Rebuild the plan on the server. Never trust quantities or prices sent by the browser.
+        var plan = await PlanAsync(
+            businessId, branchId, serviceLevelPercent, lookbackDays, cancellationToken);
+        var selected = new List<(Guid ProductId, Guid SupplyOfferId, int Quantity, decimal UnitPrice, string Currency, int LeadTimeDays)>();
+
+        foreach (var item in selectedOrders)
+        {
+            var product = plan.Products.SingleOrDefault(x => x.ProductId == item.ProductId)
+                ?? throw new InvalidOperationException("A selected product is no longer part of the replenishment plan.");
+            if (product.DaysWithSales < 6)
+                throw new InvalidOperationException($"Insufficient observed selling days for {product.ProductName}; at least 6 days are required before creating a supplier order.");
+
+            var scenario = product.SupplierScenarios.SingleOrDefault(x => x.SupplyOfferId == item.SupplyOfferId)
+                ?? throw new InvalidOperationException("A selected supplier offer is no longer eligible for this product and branch.");
+            var calculation = scenario.Calculation;
+            if (calculation.SuggestedOrderUnits <= 0 || !calculation.SupplierCanFulfilSuggestion)
+                throw new InvalidOperationException("The selected scenario has no valid positive order quantity or the supplier cannot fulfil it.");
+
+            selected.Add((item.ProductId, item.SupplyOfferId, calculation.SuggestedOrderUnits,
+                scenario.UnitPrice, scenario.Currency, calculation.LeadTimeDays));
+        }
+
+        var created = new List<SupplierPurchaseOrder>();
+        var scopedBusinessId = BusinessId.Create(businessId);
+        var scopedBranchId = BranchId.Create(branchId);
+        var nowUtc = DateTime.UtcNow;
+        var asOfDate = DateOnly.FromDateTime(nowUtc);
+
+        await db.ExecuteInSerializableTransactionAsync(async token =>
+        {
+            var branch = await db.Branches.FirstOrDefaultAsync(x =>
+                x.Id == scopedBranchId && x.BusinessId == scopedBusinessId && x.IsActive, token);
+            if (branch is null)
+                throw new KeyNotFoundException("The selected branch is inactive or does not belong to this business.");
+
+            var commissionPolicy = await db.B2BCommissionPolicies.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.IsActive, token);
+            if (commissionPolicy is null)
+                throw new InvalidOperationException("B2B commission policy is not configured.");
+
+            foreach (var item in selected)
+            {
+                var productId = ProductId.Create(item.ProductId);
+                var aggregateRows = await db.BranchInventories.AsNoTracking()
+                    .Where(x => x.BranchId == scopedBranchId && x.ProductId == productId)
+                    .Select(x => x.Quantity - x.ReservedQuantity)
+                    .ToListAsync(token);
+                var aggregateAvailable = aggregateRows.Sum();
+
+                var lotRows = await db.InventoryLots.AsNoTracking()
+                    .Where(x => x.BranchId == scopedBranchId && x.ProductId == productId)
+                    .Select(x => new
+                    {
+                        x.AvailableQuantity,
+                        x.ExpiryDate,
+                        x.StorageVerifiedAtUtc,
+                        x.IsBlocked
+                    })
+                    .ToListAsync(token);
+                var eligibleLotStock = lotRows
+                    .Where(x => !x.IsBlocked && x.StorageVerifiedAtUtc.HasValue &&
+                        x.AvailableQuantity > 0 && (!x.ExpiryDate.HasValue || x.ExpiryDate.Value >= asOfDate))
+                    .Sum(x => x.AvailableQuantity);
+                var eligibleOnHand = Math.Min(eligibleLotStock, aggregateAvailable);
+
+                var inboundUnits = await db.SupplierPurchaseOrders
+                    .Where(x => x.BuyerBusinessId == scopedBusinessId &&
+                        x.DestinationBranchId == scopedBranchId &&
+                        x.ProductId == productId &&
+                        (x.Status == SupplierPurchaseOrderStatus.Submitted ||
+                         x.Status == SupplierPurchaseOrderStatus.Accepted ||
+                         x.Status == SupplierPurchaseOrderStatus.PartiallyReceived))
+                    .SumAsync(x => (int?)(x.OrderedUnits - x.ReceivedUnits), token) ?? 0;
+
+                var plannedProduct = plan.Products.Single(x => x.ProductId == item.ProductId);
+                var plannedScenario = plannedProduct.SupplierScenarios.Single(x => x.SupplyOfferId == item.SupplyOfferId);
+                if (eligibleOnHand + inboundUnits != plannedScenario.Calculation.InventoryPositionUnits)
+                    throw new InvalidOperationException("Inventory or open purchase orders changed after the recommendation was calculated. Refresh the plan and try again.");
+
+                var offer = await db.ProducerSupplyOffers.FirstOrDefaultAsync(x =>
+                    x.Id == item.SupplyOfferId && x.ProductId == productId &&
+                    x.ProducerBusinessId != scopedBusinessId && x.IsVerified, token);
+                if (offer is null ||
+                    !await db.Businesses.AnyAsync(x =>
+                        x.Id == offer.ProducerBusinessId && x.IsApproved &&
+                        x.Status == BusinessStatus.Active, token))
+                    throw new InvalidOperationException("The selected supplier offer is no longer verified or the supplier is inactive.");
+
+                if (offer.UnitPrice != item.UnitPrice ||
+                    !offer.Currency.Equals(item.Currency, StringComparison.OrdinalIgnoreCase) ||
+                    offer.LeadTimeDays != item.LeadTimeDays)
+                    throw new InvalidOperationException("Supplier terms changed after the recommendation was calculated. Refresh the plan.");
+
+                var outstandingForOffer = await db.SupplierPurchaseOrders
+                    .Where(x => x.SupplyOfferId == offer.Id &&
+                        (x.Status == SupplierPurchaseOrderStatus.Submitted ||
+                         x.Status == SupplierPurchaseOrderStatus.Accepted ||
+                         x.Status == SupplierPurchaseOrderStatus.PartiallyReceived))
+                    .SumAsync(x => (int?)(x.OrderedUnits - x.ReceivedUnits), token) ?? 0;
+                if (item.Quantity > offer.AvailableUnits - outstandingForOffer)
+                    throw new InvalidOperationException("Supplier capacity changed and can no longer fulfil the recommended quantity.");
+
+                var order = SupplierPurchaseOrder.Submit(
+                    scopedBusinessId, scopedBranchId, offer.ProducerBusinessId,
+                    offer.Id, commissionPolicy.Id, productId, item.Quantity,
+                    offer.UnitPrice, offer.Currency, commissionPolicy.Rate, nowUtc);
+                db.SupplierPurchaseOrders.Add(order);
+                created.Add(order);
+            }
+
+            await db.SaveChangesAsync(token);
+        }, cancellationToken);
+
+        return created;
+    }
 }
+
+public sealed record SelectedReplenishmentOrder(Guid ProductId, Guid SupplyOfferId);
 
 public sealed record MerchantReplenishmentPlan(
     Guid BusinessId, DateTime GeneratedAtUtc, int LookbackDays, int ServiceLevelPercent,
