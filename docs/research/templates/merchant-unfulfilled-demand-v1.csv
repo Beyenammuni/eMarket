@@ -1,0 +1,1 @@
+business_id,branch_id,product_id,variant_id,occurred_at_utc,requested_units,fulfilled_units,unavailable_units,reason,source,source_event_key
