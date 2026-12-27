@@ -8,6 +8,7 @@ using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Businesses.ValueObjects;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Catalog.Products.Variants;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Identity;
 using eMarket.Domain.Sales.Orders.ValueObjects;
@@ -127,6 +128,8 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.True(productResult.IsSuccess);
             var product = productResult.Value!;
             Assert.True(product.Activate().IsSuccess);
+            var variant = ProductVariant.Create(product.Id, "Large Pack", "RPL-LARGE", 12m, 0);
+            Assert.True(product.AddVariant(variant).IsSuccess);
 
             var supplierMerchantDetails = BusinessMerchantDetails.Create(
                 MerchantType.Personal,
@@ -162,6 +165,12 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 leadTimeDays: 5, nowUtc: offerTimeUtc,
                 minimumOrderQuantity: 12, orderMultipleUnits: 5);
             offer.Verify(isLocal: true, verifiedAtUtc: offerTimeUtc.AddSeconds(1));
+            var variantOffer = ProducerSupplyOffer.Create(
+                supplierBusinessId, product.Id,
+                availableUnits: 100, unitPrice: 9m, currency: "TRY",
+                leadTimeDays: 2, nowUtc: offerTimeUtc,
+                variantId: variant.Id);
+            variantOffer.Verify(isLocal: true, verifiedAtUtc: offerTimeUtc.AddSeconds(1));
 
             var eligibleLot = InventoryLot.Receive(
                 branch.Id, product.Id, null, $"ELIGIBLE-{Guid.NewGuid():N}",
@@ -173,6 +182,11 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 offerTimeUtc, DateOnly.FromDateTime(offerTimeUtc).AddDays(30),
                 quantity: 7, storageCondition: "Refrigerated");
             blockedLot.Block("Quality hold", offerTimeUtc.AddSeconds(2));
+            var variantLot = InventoryLot.Receive(
+                branch.Id, product.Id, variant.Id, $"VARIANT-{Guid.NewGuid():N}",
+                offerTimeUtc, DateOnly.FromDateTime(offerTimeUtc).AddDays(30),
+                quantity: 100, storageCondition: "Dry");
+            variantLot.VerifyStorage("Verified variant fixture", offerTimeUtc.AddSeconds(2));
 
             var supplierOrderAccepted = SupplierPurchaseOrder.Submit(
                 BusinessId.Create(businessId.Value), branch.Id, supplierBusinessId,
@@ -186,6 +200,12 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 unitPrice: 8m, currency: "TRY", commissionRate: 0m, nowUtc: offerTimeUtc);
             supplierOrderPartial.Accept(offerTimeUtc.AddSeconds(3));
             supplierOrderPartial.RecordReceipt(2, offerTimeUtc.AddSeconds(4));
+            var variantSupplierOrder = SupplierPurchaseOrder.Submit(
+                BusinessId.Create(businessId.Value), branch.Id, supplierBusinessId,
+                variantOffer.Id, Guid.NewGuid(), product.Id, orderedUnits: 7,
+                unitPrice: 9m, currency: "TRY", commissionRate: 0m,
+                nowUtc: offerTimeUtc, variantId: variant.Id);
+            variantSupplierOrder.Accept(offerTimeUtc.AddSeconds(3));
 
             var deliveryAddress = DeliveryAddress.Create(
                 "Integration Test Customer", "+905000000000",
@@ -216,10 +236,12 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
 
             db.Categories.Add(category);
             db.Products.Add(product);
-            db.ProducerSupplyOffers.Add(offer);
-            db.InventoryLots.AddRange(eligibleLot, blockedLot);
-            db.BranchInventories.Add(BranchInventory.Create(branch.Id, product.Id, null, 15));
-            db.SupplierPurchaseOrders.AddRange(supplierOrderAccepted, supplierOrderPartial);
+            db.ProducerSupplyOffers.AddRange(offer, variantOffer);
+            db.InventoryLots.AddRange(eligibleLot, blockedLot, variantLot);
+            db.BranchInventories.AddRange(
+                BranchInventory.Create(branch.Id, product.Id, null, 15),
+                BranchInventory.Create(branch.Id, product.Id, variant.Id, 100));
+            db.SupplierPurchaseOrders.AddRange(supplierOrderAccepted, supplierOrderPartial, variantSupplierOrder);
             db.Orders.AddRange(salesOrders.Select(x => x.Order));
             await db.SaveChangesAsync();
 
