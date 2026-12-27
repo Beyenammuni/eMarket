@@ -2,6 +2,7 @@
 using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
 using eMarket.Application.Businesses.Commands.SetMemberPermission;
+using eMarket.Application.Businesses.Queries.GetMemberPermissions;
 using eMarket.Application.Common.Authorization;
 using MediatR;
 
