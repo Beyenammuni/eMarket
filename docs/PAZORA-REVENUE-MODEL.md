@@ -309,4 +309,5 @@ The migration consistency assertion reports affected tables, columns, constraint
   - Body: `{ "businessId": "{supplierBusinessId}", "branchId": "{buyerBranchId}", "isServiceable": true }`
 - The supplier must be authorized for the offer's business. The destination branch must be active and owned by an approved active buyer business.
 - `GET /api/seller/producers/offers?businessId={supplierBusinessId}` returns each offer's active `serviceableBranchIds`.
+- Buyers discover only eligible offers for a selected destination branch through `GET /api/b2b/supply-offers?businessId={buyerBusinessId}&branchId={branchId}`.
 - B2B purchase-order creation rejects offers without active coverage for the selected destination branch. Replenishment and unified procurement use the same explicit coverage boundary; `IsLocal` alone never implies serviceability.
