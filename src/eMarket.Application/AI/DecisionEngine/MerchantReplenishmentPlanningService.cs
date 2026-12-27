@@ -151,6 +151,54 @@ public sealed class MerchantReplenishmentPlanningService(
             })
             .ToListAsync(cancellationToken);
 
+        var backtestFacts = salesRows
+            .GroupBy(x => x.ProductId)
+            .OrderByDescending(group => group.Sum(row => row.Quantity))
+            .Take(100)
+            .SelectMany(group => group
+                .GroupBy(row => DateTime.SpecifyKind(row.SoldAtUtc.Date, DateTimeKind.Utc))
+                .Select(day => new MerchantProductDailySales(
+                    group.Key,
+                    productById[group.Key].ProductName,
+                    day.Key,
+                    day.Sum(row => row.Quantity))))
+            .ToArray();
+        var backtest = MerchantDemandBacktestEvaluator.Evaluate(
+            backtestFacts, periodStartUtc, periodEndUtc,
+            trainingDays: 7, horizonDays: 7, stepDays: 7);
+        var forecastValidationByProduct = backtest.Products.ToDictionary(
+            item => item.ProductId,
+            item =>
+            {
+                var baselineWapes = new[]
+                    {
+                        item.NaiveBaselineDailyWapePercent,
+                        item.SeasonalNaiveDailyWapePercent
+                    }
+                    .Where(value => value.HasValue)
+                    .Select(value => value!.Value)
+                    .ToArray();
+                bool? competitive = item.DailyWapePercent.HasValue && baselineWapes.Length > 0
+                    ? item.DailyWapePercent.Value <= baselineWapes.Min()
+                    : null;
+                var canCreatePurchaseOrder = item.EvaluationWindows >= 2 && competitive == true;
+                var status = canCreatePurchaseOrder
+                    ? "ChronologicalBaselinePassed"
+                    : item.EvaluationWindows < 2
+                        ? "InsufficientEvaluationWindows"
+                        : competitive == false
+                            ? "BaselineOutperformedMovingAverage"
+                            : "InsufficientMetricCoverage";
+                return new MerchantProductForecastValidation(
+                    item.EvaluationWindows,
+                    item.DailyWapePercent,
+                    item.NaiveBaselineDailyWapePercent,
+                    item.SeasonalNaiveDailyWapePercent,
+                    competitive,
+                    canCreatePurchaseOrder,
+                    status);
+            });
+
         var salesByKeyAndDate = salesRows
             .GroupBy(x => (x.ProductId, x.BranchId, Date: DateOnly.FromDateTime(x.SoldAtUtc)))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Quantity));
@@ -211,6 +259,8 @@ public sealed class MerchantReplenishmentPlanningService(
                 : [];
 
             var daysWithSales = samples.Count(x => x.UnitsSold > 0);
+            var forecastValidation = forecastValidationByProduct.GetValueOrDefault(key.ProductId)
+                ?? new MerchantProductForecastValidation(0, null, null, null, null, false, "NoBacktestSales");
             var warnings = new List<string>
             {
                 "Demand and inventory are aggregated at ProductId level; distinct product variants are not forecast separately.",
@@ -224,6 +274,14 @@ public sealed class MerchantReplenishmentPlanningService(
                 warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; supplier order scenarios are withheld until at least 6 selling days are observed. This is a minimum data gate, not forecast calibration.");
             if (!hasObservedSales)
                 warnings.Add("No sales were recorded in the selected complete-day window; supplier recommendations were withheld because zero demand is not proof of zero future demand.");
+            if (!forecastValidation.CanCreatePurchaseOrder)
+                warnings.Add(forecastValidation.Status switch
+                {
+                    "NoBacktestSales" => "No product sales history was available for chronological backtesting; the engine will not create a purchase order from this product's recommendation.",
+                    "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 2 are required before converting this recommendation into a purchase order.",
+                    "BaselineOutperformedMovingAverage" => "The moving-average forecast underperformed at least one naive baseline on historical out-of-sample daily WAPE; purchase-order creation is blocked for this product.",
+                    _ => "Historical forecast metrics are insufficient to approve purchase-order creation."
+                });
             else if (supplierScenarios.Length == 0)
                 warnings.Add("No verified supplier offer in the product currency is available; a lead-time-based reorder point cannot be calculated.");
             if (lots.Any(x => x.ProductId == key.ProductId && x.BranchId == key.BranchId &&
@@ -240,7 +298,7 @@ public sealed class MerchantReplenishmentPlanningService(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
                 samples.Length, daysWithSales,
                 eligibleOnHand, inboundByKey.GetValueOrDefault(key),
-                supplierScenarios, warnings));
+                supplierScenarios, warnings, forecastValidation));
         }
 
         return new MerchantReplenishmentPlan(businessId, asOfUtc, lookbackDays,
@@ -273,6 +331,8 @@ public sealed class MerchantReplenishmentPlanningService(
                 ?? throw new InvalidOperationException("A selected product is no longer part of the replenishment plan.");
             if (product.DaysWithSales < 6)
                 throw new InvalidOperationException($"Insufficient observed selling days for {product.ProductName}; at least 6 days are required before creating a supplier order.");
+            if (!product.ForecastValidation.CanCreatePurchaseOrder)
+                throw new InvalidOperationException($"Historical forecast validation has not passed for {product.ProductName}; purchase-order creation is blocked.");
 
             var scenario = product.SupplierScenarios.SingleOrDefault(x => x.SupplyOfferId == item.SupplyOfferId)
                 ?? throw new InvalidOperationException("A selected supplier offer is no longer eligible for this product and branch.");
@@ -389,7 +449,17 @@ public sealed record MerchantProductReplenishment(
     Guid ProductId, string ProductName, Guid BranchId, string BranchName,
     int ObservedDays, int DaysWithSales, int EligibleOnHandUnits, int AcceptedInboundUnits,
     IReadOnlyList<MerchantSupplierReplenishmentScenario> SupplierScenarios,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings,
+    MerchantProductForecastValidation ForecastValidation);
+
+public sealed record MerchantProductForecastValidation(
+    int EvaluationWindows,
+    decimal? MovingAverageDailyWapePercent,
+    decimal? NaiveDailyWapePercent,
+    decimal? SeasonalNaiveDailyWapePercent,
+    bool? MovingAverageCompetitive,
+    bool CanCreatePurchaseOrder,
+    string Status);
 
 public sealed record MerchantSupplierReplenishmentScenario(
     Guid SupplierBusinessId, Guid SupplyOfferId, bool IsLocal, decimal UnitPrice, string Currency,
