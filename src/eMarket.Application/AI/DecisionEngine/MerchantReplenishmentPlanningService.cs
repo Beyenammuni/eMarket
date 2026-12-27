@@ -309,6 +309,7 @@ public sealed class MerchantReplenishmentPlanningService(
             .GroupBy(x => (x.ProductId, x.BranchId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.AvailableQuantity));
         var inboundByKey = inboundRows
+            .Where(x => x.PlannedArrivalAtUtc > asOfUtc)
             .GroupBy(x => (x.ProductId, x.BranchId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.OutstandingUnits));
         var aggregateStockByKey = inventoryRows
