@@ -300,3 +300,13 @@ The migration consistency assertion reports affected tables, columns, constraint
   - `GET /api/seller/b2b/procurement/supplier-reliability?businessId={businessId}&lookbackDays=365`
   - Uses completed purchase orders and the first supplier commitment (revision 1), reports ETA coverage and observed on-time completion metrics, and marks samples below three completed orders as insufficient history.
 - Replenishment calculations include only accepted/partially received inbound quantities with a future ETA inside the candidate supplier's lead-time horizon. The unified planning workflow uses its selected planning horizon. Overdue and out-of-horizon inbound quantities are not treated as available stock.
+
+
+## Explicit supplier branch serviceability
+
+- Suppliers manage the destination branches for each offer:
+  - `PUT /api/seller/producers/offers/{offerId}/branch-coverage`
+  - Body: `{ "businessId": "{supplierBusinessId}", "branchId": "{buyerBranchId}", "isServiceable": true }`
+- The supplier must be authorized for the offer's business. The destination branch must be active and owned by an approved active buyer business.
+- `GET /api/seller/producers/offers?businessId={supplierBusinessId}` returns each offer's active `serviceableBranchIds`.
+- B2B purchase-order creation rejects offers without active coverage for the selected destination branch. Replenishment and unified procurement use the same explicit coverage boundary; `IsLocal` alone never implies serviceability.
