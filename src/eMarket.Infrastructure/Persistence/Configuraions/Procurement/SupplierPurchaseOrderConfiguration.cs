@@ -43,6 +43,9 @@ public sealed class SupplierPurchaseOrderConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(40).IsRequired();
         builder.Property(x => x.CreatedAtUtc).IsRequired();
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
+        builder.Property(x => x.ExpectedArrivalAtUtc).IsRequired();
+        builder.Property(x => x.SupplierCommittedArrivalAtUtc);
+        builder.Property(x => x.EtaRevision).IsRequired();
         builder.Property(x => x.AcceptedAtUtc);
         builder.Property(x => x.CompletedAtUtc);
         builder.Property(x => x.PaymentConfirmedAtUtc);
