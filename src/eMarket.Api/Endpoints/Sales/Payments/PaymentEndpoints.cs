@@ -301,7 +301,7 @@ public static class PaymentEndpoints
             cancellationToken);
 
         var returnUrl = configuration["Payments:SellerPlanReturnUrl"]
-            ?? "http://localhost:5173/dashboard";
+            ?? "/seller-plans";
 
         var separator = returnUrl.Contains('?') ? "&" : "?";
         var logger = loggerFactory.CreateLogger("SellerPlanPayment");
