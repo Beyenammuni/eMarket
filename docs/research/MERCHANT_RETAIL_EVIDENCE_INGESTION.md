@@ -130,3 +130,34 @@ For a defensible historical validation set, provide at least 90 consecutive days
 - lot/expiry/waste/markdown outcomes.
 
 Use pseudonymized, authorized merchant exports. Keep synthetic research data separate from merchant data. The current API is not a substitute for a validated POS connector or CSV bulk-import pipeline.
+
+## 5. CSV bulk import (implemented)
+
+The seller API now accepts the four versioned CSV templates through one bounded multipart endpoint:
+
+`POST /api/seller/ai/retail-evidence/{businessId}/imports/{dataset}`
+
+Supported `dataset` values:
+
+| Dataset | Template |
+|---|---|
+| `closeouts` | `merchant-daily-closeouts-v1.csv` |
+| `sales` | `merchant-daily-sales-observations-v1.csv` |
+| `availability` | `merchant-availability-observations-v1.csv` |
+| `unfulfilled-demand` | `merchant-unfulfilled-demand-v1.csv` |
+
+Example (PowerShell):
+
+```powershell
+curl.exe -X POST "https://YOUR_API/api/seller/ai/retail-evidence/BUSINESS_GUID/imports/sales" `
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" `
+  -F "file=@merchant-daily-sales-observations-v1.csv;type=text/csv"
+```
+
+The upload is limited to 10 MiB and 10,000 data rows. CSV is parsed as UTF-8 and supports quoted commas, escaped quotes, and quoted multiline fields. Header names must match the template; required columns are checked before processing. The `business_id` column is checked against the business ID in the URL. Every row then passes through the same authorized domain/application write service as the single-record endpoints.
+
+**Import semantics are row-oriented, not all-or-nothing.** Valid rows are committed independently; invalid rows are reported with their CSV row number (up to 100 detailed errors). The response includes total, accepted, rejected, partial-import, and truncation fields. Re-uploading the same file is safe only when the source keys are stable and payloads are unchanged; a reused key with a changed payload is rejected. If the response reports rejected rows, correct the source and re-upload those rows with the original stable keys.
+
+Import closeouts before complete sales observations. A sales row that references a closeout will be rejected unless that closeout already exists, is reconciled, and matches the same business, branch, and date. Do not treat an HTTP 200 response as proof that every row was accepted: inspect `RejectedRows` and `Errors`.
+
+This is a first bounded CSV ingestion path, not yet a POS connector. It does not provide background jobs, resumable uploads, transactional whole-file rollback, automatic product mapping, correction/version workflows, or automated data-quality reconciliation across files. Availability snapshots still do not reconstruct stockout intervals.
