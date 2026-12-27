@@ -150,7 +150,7 @@ The following code has been added or updated:
 
 ### Remaining blockers after this implementation
 
-1. Run and pass CI against the final branch head; a queued run on an earlier branch commit is not final verification.
+1. CI passed for implementation commit `86ff3b88025332cf8ad3b04ee51bc835cc7909c1` in [run 52156145900](https://github.com/Beyenammuni/eMarket/actions/runs/52156145900): solution build succeeded, 383 unit tests passed, 6 SQL Server integration tests passed, and the production container built successfully. Re-run CI after any subsequent code changes.
 2. Execute SQL Server integration tests for the new migration and data paths.
 3. Implement bulk CSV import and a real POS integration or merchant upload workflow.
 4. Implement audited corrections/versioning for closeouts and observations.
@@ -161,3 +161,16 @@ The following code has been added or updated:
 9. Complete shadow-mode and prospective commercial validation with authorized real merchant data.
 
 No real merchant dataset has been evaluated by this implementation. Research and commercial validation therefore remain blocked by external merchant evidence.
+
+
+## 9. CI evidence for the implementation
+
+- Verified implementation commit: `86ff3b88025332cf8ad3b04ee51bc835cc7909c1`.
+- Workflow run: [52156145900](https://github.com/Beyenammuni/eMarket/actions/runs/52156145900).
+- Solution build: succeeded; 0 errors (105 existing compiler warnings were reported).
+- Unit tests: 383 passed.
+- SQL Server integration tests: 6 passed, including the new retail-evidence migration smoke test.
+- Vulnerability audit: informational step completed.
+- Production container build: succeeded.
+
+This CI evidence establishes software build/test integrity for the commit. It does not establish forecasting accuracy on real merchant data or commercial impact.
