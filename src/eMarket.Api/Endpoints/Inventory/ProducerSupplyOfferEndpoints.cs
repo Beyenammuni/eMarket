@@ -17,7 +17,7 @@ public static class ProducerSupplyOfferEndpoints
         {
             if (!currentUser.IsAuthenticated || currentUser.UserId is null)
                 return Results.Unauthorized();
-            if (request.BusinessId == Guid.Empty || request.ProductId == Guid.Empty ||
+            if (request.BusinessId == Guid.Empty || request.ProductId == Guid.Empty || request.VariantId == Guid.Empty ||
                 request.AvailableUnits <= 0 || request.LeadTimeDays < 0 ||
                 request.MinimumOrderQuantity is <= 0 || request.OrderMultipleUnits is <= 0)
                 return Results.BadRequest(new { Error = "Business/product IDs, positive capacity and non-negative lead time are required." });
@@ -31,20 +31,29 @@ public static class ProducerSupplyOfferEndpoints
             if (product is null)
                 return Results.BadRequest(new { Error = "The producer product does not belong to this business." });
 
+            var variant = request.VariantId.HasValue
+                ? product.Variants.FirstOrDefault(x => x.Id == request.VariantId.Value && x.IsActive)
+                : null;
+            if (request.VariantId.HasValue && variant is null)
+                return Results.BadRequest(new { Error = "The selected active variant does not belong to this product." });
+            var offerPrice = variant?.Price ?? product.Price.Amount;
+            if (offerPrice <= 0m)
+                return Results.BadRequest(new { Error = "The product or variant must have a positive supplier offer price." });
+
             var existing = await db.ProducerSupplyOffers.FirstOrDefaultAsync(x =>
-                x.ProducerBusinessId == businessId && x.ProductId == product.Id, ct);
+                x.ProducerBusinessId == businessId && x.ProductId == product.Id && x.VariantId == request.VariantId, ct);
             if (existing is not null)
                 return Results.Conflict(new { Error = "A supply offer already exists for this producer and product. Update its capacity instead of creating a duplicate." });
 
             var offer = ProducerSupplyOffer.Create(businessId, product.Id,
-                request.AvailableUnits, product.Price.Amount, product.Price.Currency.ToString(),
+                request.AvailableUnits, offerPrice, product.Price.Currency.ToString(),
                 request.LeadTimeDays, DateTime.UtcNow,
-                request.MinimumOrderQuantity, request.OrderMultipleUnits);
+                request.MinimumOrderQuantity, request.OrderMultipleUnits, request.VariantId);
             db.ProducerSupplyOffers.Add(offer);
             await db.SaveChangesAsync(ct);
 
             return Results.Created($"/api/seller/producers/offers/{offer.Id}",
-                new { offer.Id, ProductId = offer.ProductId.Value, offer.AvailableUnits,
+                new { offer.Id, ProductId = offer.ProductId.Value, offer.VariantId, offer.AvailableUnits,
                     offer.UnitPrice, offer.Currency, offer.LeadTimeDays,
                     offer.MinimumOrderQuantity, offer.OrderMultipleUnits,
                     offer.IsVerified, Message = "Offer saved as pending verification. It will not be used for procurement until an administrator verifies it." });
@@ -98,6 +107,7 @@ public static class ProducerSupplyOfferEndpoints
                 {
                     x.Id,
                     ProductId = x.ProductId.Value,
+                    x.VariantId,
                     x.AvailableUnits,
                     x.UnitPrice,
                     x.Currency,
@@ -121,5 +131,5 @@ public static class ProducerSupplyOfferEndpoints
     }
 }
 
-public sealed record CreateProducerSupplyOfferRequest(Guid BusinessId, Guid ProductId, int AvailableUnits, int LeadTimeDays, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null);
+public sealed record CreateProducerSupplyOfferRequest(Guid BusinessId, Guid ProductId, int AvailableUnits, int LeadTimeDays, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null, Guid? VariantId = null);
 public sealed record VerifyProducerSupplyOfferRequest(bool IsLocal);
