@@ -2899,7 +2899,6 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("SupplyOfferId");
                     b.HasIndex("CommissionPolicyId");
                     b.HasIndex("DestinationBranchId");
-                    b.HasIndex("ProductId");
                     b.HasIndex("ProductId", "VariantId");
                     b.HasIndex("BuyerBusinessId", "CreatedAtUtc");
                     b.HasIndex("SupplierBusinessId", "Status", "CreatedAtUtc");
