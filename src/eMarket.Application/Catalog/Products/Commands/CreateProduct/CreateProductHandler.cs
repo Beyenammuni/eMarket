@@ -68,7 +68,8 @@ internal sealed class CreateProductCommandHandler
         var limits = await _usageLimitService.GetLimitsAsync(
             businessId.Value, cancellationToken);
         var currentProductCount = await _businessDbContext.Products
-            .CountAsync(x => x.BusinessId == businessId && !x.IsDeleted, cancellationToken);
+            .CountAsync(x => x.BusinessId == businessId &&
+                x.Status == ProductStatus.Active && !x.IsDeleted, cancellationToken);
         if (currentProductCount >= limits.MaxProducts)
         {
             return Result<CreateProductResponse>.Failure(new Error(
