@@ -138,6 +138,7 @@ builder.Services.AddSingleton<AdaptiveBasketOptimizer>();
 builder.Services.AddSingleton<PazoraUnifiedDecisionEngine>();
 builder.Services.AddScoped<PazoraUnifiedDecisionService>();
 builder.Services.AddScoped<MerchantReplenishmentPlanningService>();
+builder.Services.AddScoped<MerchantVariantDemandForecastService>();
 builder.Services.AddScoped<MerchantRetailEvidenceService>();
 builder.Services.AddHealthChecks()
 
@@ -224,6 +225,7 @@ app.MapGetMerchantSurplusOpportunitiesEndpoint();
 app.MapGetAdvancedInventoryEndpoint();
 app.MapInventoryLotEndpoints();
 app.MapMerchantReplenishmentEndpoints();
+app.MapMerchantVariantDemandForecastEndpoints();
 app.MapMerchantRetailEvidenceEndpoints();
 app.MapMerchantRetailEvidenceImportEndpoints();
 app.MapProducerSupplyOfferEndpoints();
