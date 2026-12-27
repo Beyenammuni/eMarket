@@ -224,7 +224,7 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Product-level seller replenishment and customer decision workflows explicitly exclude variant offers, variant purchase orders, variant lots, and variant inventory from product-level calculations. This prevents variant quantities from inflating a product-level demand or stock position.
 - Added migration `20261227170000_AddVariantAwareSupplierProcurement`, model snapshot updates, and unit tests for variant identity while preserving legacy product-only orders. SQL Server integration coverage now includes variant offer, lot, inventory, and inbound-order rows to verify product-level planner isolation.
 - Variant forecast endpoint remains read-only and `CanCreatePurchaseOrders = false`: no automated variant forecast-to-PO planner, variant-specific forecast calibration gate, supplier ETA/serviceability, or receipt idempotency workflow is claimed complete.
-- Current code must pass CI and SQL Server integration tests before this milestone is considered verified.
+- Variant procurement CI run 52163991659 also covers the branch head containing this milestone; the separate receipt-idempotency follow-up is recorded in section 14.
 
 
 ## 14. Supplier receipt idempotency and immutable partial-receipt history (2026-12-27)
@@ -236,4 +236,5 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Added a unique SQL index on purchase order + idempotency key, a unique receipt-to-lot index, immutable receipt history retrieval, EF configuration, model snapshot, and migration `20261227190000_AddSupplierPurchaseOrderReceiptIdempotency`.
 - The authorized receipt-history route is `GET /api/b2b/purchase-orders/{purchaseOrderId}/receipts?businessId={businessId}`; it is available to an authorized buyer or supplier business.
 - Unit tests cover payload equality and validation. SQL Server integration coverage verifies persistence and database-level duplicate-key rejection, plus migration rollback/re-apply.
-- This is not yet considered verified until the latest CI run passes. Supplier delivery ETA, partial shipment scheduling, supplier reliability metrics, discrepancy/quality claims, and supplier-specific SLA calibration remain separate work.
+- CI run [52163991659](https://github.com/Beyenammuni/eMarket/actions/runs/52163991659) passed: build, 393 unit tests, 6 SQL Server integration tests (including migration snapshot comparison, receipt persistence, and duplicate-key rejection), informational vulnerability audit, and production container build.
+- Supplier delivery ETA, partial shipment scheduling, supplier reliability metrics, discrepancy/quality claims, and supplier-specific SLA calibration remain separate work.
