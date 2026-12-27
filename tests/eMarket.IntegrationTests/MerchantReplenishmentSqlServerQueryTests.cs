@@ -207,6 +207,18 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 nowUtc: offerTimeUtc, variantId: variant.Id, leadTimeDays: 2);
             variantSupplierOrder.Accept(offerTimeUtc.AddSeconds(3));
 
+            var unacceptedSupplierOrder = SupplierPurchaseOrder.Submit(
+                BusinessId.Create(businessId.Value), branch.Id, supplierBusinessId,
+                offer.Id, Guid.NewGuid(), product.Id, orderedUnits: 4,
+                unitPrice: 8m, currency: "TRY", commissionRate: 0m,
+                nowUtc: offerTimeUtc, leadTimeDays: 5);
+            var overdueSupplierOrder = SupplierPurchaseOrder.Submit(
+                BusinessId.Create(businessId.Value), branch.Id, supplierBusinessId,
+                offer.Id, Guid.NewGuid(), product.Id, orderedUnits: 2,
+                unitPrice: 8m, currency: "TRY", commissionRate: 0m,
+                nowUtc: offerTimeUtc, leadTimeDays: 0);
+            overdueSupplierOrder.Accept(offerTimeUtc.AddSeconds(3));
+
             var deliveryAddress = DeliveryAddress.Create(
                 "Integration Test Customer", "+905000000000",
                 "Test address", "Batman", "Merkez", "72000",
@@ -241,7 +253,8 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             db.BranchInventories.AddRange(
                 BranchInventory.Create(branch.Id, product.Id, null, 15),
                 BranchInventory.Create(branch.Id, product.Id, variant.Id, 100));
-            db.SupplierPurchaseOrders.AddRange(supplierOrderAccepted, supplierOrderPartial, variantSupplierOrder);
+            db.SupplierPurchaseOrders.AddRange(supplierOrderAccepted, supplierOrderPartial, variantSupplierOrder,
+                unacceptedSupplierOrder, overdueSupplierOrder);
             db.Orders.AddRange(salesOrders.Select(x => x.Order));
             await db.SaveChangesAsync();
 
@@ -264,6 +277,10 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.Equal(14, recommendation.DaysWithSales);
             Assert.Equal(8, recommendation.EligibleOnHandUnits);
             Assert.Equal(8, recommendation.AcceptedInboundUnits);
+            Assert.Contains(recommendation.Warnings,
+                warning => warning.Contains("Overdue supplier inbound units (2) are excluded", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(recommendation.Warnings,
+                warning => warning.Contains("Only accepted and partially received supplier orders", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(recommendation.Warnings,
                 warning => warning.Contains("blocked, unverified, or expired", StringComparison.OrdinalIgnoreCase));
 
