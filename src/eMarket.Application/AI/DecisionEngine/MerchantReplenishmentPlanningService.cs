@@ -241,7 +241,10 @@ public sealed class MerchantReplenishmentPlanningService(
                 offer.IsVerified &&
                 offer.AvailableUnits > 0 &&
                 supplier.IsApproved &&
-                supplier.Status == BusinessStatus.Active
+                supplier.Status == BusinessStatus.Active &&
+                db.ProducerSupplyOfferBranchCoverages.Any(coverage =>
+                    coverage.SupplyOfferId == offer.Id &&
+                    coverage.BranchId == scopedBranchId && coverage.IsActive)
             select new
             {
                 ProductId = offer.ProductId.Value,
