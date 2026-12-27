@@ -165,6 +165,8 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                 leadTimeDays: 5, nowUtc: offerTimeUtc,
                 minimumOrderQuantity: 12, orderMultipleUnits: 5);
             offer.Verify(isLocal: true, verifiedAtUtc: offerTimeUtc.AddSeconds(1));
+            var offerCoverage = ProducerSupplyOfferBranchCoverage.Create(
+                offer.Id, branch.Id, offerTimeUtc);
             var variantOffer = ProducerSupplyOffer.Create(
                 supplierBusinessId, product.Id,
                 availableUnits: 100, unitPrice: 9m, currency: "TRY",
@@ -250,6 +252,7 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             db.Categories.Add(category);
             db.Products.Add(product);
             db.ProducerSupplyOffers.AddRange(offer, variantOffer);
+            db.ProducerSupplyOfferBranchCoverages.Add(offerCoverage);
             db.InventoryLots.AddRange(eligibleLot, blockedLot, variantLot);
             db.BranchInventories.AddRange(
                 BranchInventory.Create(branch.Id, product.Id, null, 15),
