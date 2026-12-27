@@ -302,7 +302,7 @@ public static class SupplierPurchaseOrderEndpoints
                     var nowUtc = DateTime.UtcNow;
                     // SQL Server datetime2 values are materialized with Unspecified Kind;
                     // restore the repository's UTC convention before creating the audit record.
-                    var previousEta = order.SupplierCommittedArrivalAtUtc.HasValue
+                    DateTime? previousEta = order.SupplierCommittedArrivalAtUtc.HasValue
                         ? DateTime.SpecifyKind(order.SupplierCommittedArrivalAtUtc.Value, DateTimeKind.Utc)
                         : null;
                     var revision = order.UpdateSupplierCommittedArrival(request.CommittedArrivalAtUtc, nowUtc);
