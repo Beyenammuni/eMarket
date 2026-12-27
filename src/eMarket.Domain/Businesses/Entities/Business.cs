@@ -304,19 +304,19 @@ public sealed class Business : AggregateRoot<BusinessId>
         UserId userId,
         BusinessRole newRole)
     {
-        if (newRole == BusinessRole.Owner)
-        {
-            return Result.Failure(new Error(
-                "Business.OwnerTransferRequired",
-                "Use the ownership transfer workflow to assign the owner role."));
-        }
-
         var member = GetActiveMember(userId);
 
         if (member is null)
         {
             return Result.Failure(
                 BusinessErrors.MemberNotFound);
+        }
+
+        if (newRole == BusinessRole.Owner)
+        {
+            return Result.Failure(new Error(
+                "Business.OwnerTransferRequired",
+                "Use the ownership transfer workflow to assign the owner role."));
         }
 
         if (member.Role == newRole)
