@@ -504,7 +504,7 @@ public sealed class MerchantReplenishmentPlanningService(
         var created = new List<SupplierPurchaseOrder>();
         var scopedBusinessId = BusinessId.Create(businessId);
         var scopedBranchId = BranchId.Create(branchId);
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = plan.GeneratedAtUtc;
         var asOfDate = DateOnly.FromDateTime(nowUtc);
 
         await db.ExecuteInSerializableTransactionAsync(async token =>
