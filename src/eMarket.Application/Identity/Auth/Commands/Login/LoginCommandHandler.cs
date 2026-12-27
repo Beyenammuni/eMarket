@@ -125,10 +125,11 @@ internal sealed class LoginCommandHandler
             cancellationToken);
 
         return Result<LoginResponse>.Success(
-    new LoginResponse(
-        user.Id.Value,
-        user.Email.Value,
-        accessToken,
-        refreshToken));
+            new LoginResponse(
+                user.Id.Value,
+                user.Email.Value,
+                accessToken,
+                refreshToken,
+                roles));
     }
 }

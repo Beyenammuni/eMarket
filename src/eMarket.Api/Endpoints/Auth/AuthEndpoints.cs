@@ -62,7 +62,8 @@ public static class AuthEndpoints
         {
             login.UserId,
             login.Email,
-            login.AccessToken
+            login.AccessToken,
+            login.Roles
         });
     }
 
@@ -90,7 +91,7 @@ public static class AuthEndpoints
                 new CookieOptions
                 {
                     Secure = true,
-                    SameSite = SameSiteMode.Lax,
+                    SameSite = SameSiteMode.None,
                     Path = "/api/auth"
                 });
 
@@ -106,7 +107,7 @@ public static class AuthEndpoints
             {
                 HttpOnly = true,
                 Secure = true,
-                SameSite = SameSiteMode.Lax,
+                SameSite = SameSiteMode.None,
                 Expires = DateTimeOffset.UtcNow.AddDays(7),
                 Path = "/api/auth"
             });
@@ -150,7 +151,7 @@ public static class AuthEndpoints
             {
                 HttpOnly = true,
                 Secure = true,
-                SameSite = SameSiteMode.Lax,
+                SameSite = SameSiteMode.None,
                 Path = "/api/auth"
             });
 
