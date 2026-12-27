@@ -275,3 +275,13 @@ The following are deliberately **not represented as completed**: multi-item B2C 
 Pro procurement analytics are derived from persisted supplier purchase orders and received spend, grouped by currency. They are operational reporting, not a trained or backtested forecasting model.
 The SQL Server integration test also compares the runtime EF model with the committed migration snapshot and fails with the pending operation types if they diverge.
 The migration consistency assertion reports affected tables, columns, constraints and indexes to make schema drift actionable.
+
+
+## Supplier purchase-order receiving contract
+
+- `POST /api/b2b/purchase-orders/{purchaseOrderId}/receive?buyerBusinessId={businessId}` records one delivery against an accepted purchase order.
+- Every receipt request must include an `Idempotency-Key` header (1–120 characters). Reuse the same key only when retrying the exact same receipt operation; do not generate a new key for a network retry.
+- A retry with the same key and identical quantity, lot code, expiry date, and storage condition returns the current purchase-order state without adding stock or creating another lot. The response includes `Idempotent-Replay: true`.
+- Reusing a key with a different payload returns HTTP 409. Each distinct partial delivery must use a new key and its own lot code.
+- Each accepted receipt is persisted as immutable `SupplierPurchaseOrderReceipt` history linked to the created `InventoryLot`.
+- `GET /api/b2b/purchase-orders/{purchaseOrderId}/receipts?businessId={businessId}` returns receipt history to an authorized buyer or supplier business.
