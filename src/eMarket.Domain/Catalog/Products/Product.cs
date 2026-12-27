@@ -65,6 +65,10 @@ public sealed class Product : AggregateRoot<ProductId>
 
     public bool IsDeleted { get; private set; }
 
+    private readonly List<ProductImage> _images = [];
+
+    public IReadOnlyCollection<ProductImage> Images => _images.AsReadOnly();
+
     private readonly List<ProductVariant> _variants = [];
 
     public IReadOnlyCollection<ProductVariant> Variants
@@ -194,6 +198,47 @@ public sealed class Product : AggregateRoot<ProductId>
         ImageUrl = imageUrl;
         UpdatedAt = DateTime.UtcNow;
 
+        return Result.Success();
+    }
+
+    public Result SetImages(IEnumerable<string>? imageUrls)
+    {
+        var urls = (imageUrls ?? Array.Empty<string>())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (urls.Count > 10)
+        {
+            return Result.Failure(new Error(
+                "Product.TooManyImages",
+                "A product can have at most 10 gallery images."));
+        }
+
+        if (urls.Any(url =>
+            url.Length > 2048 ||
+            !Uri.TryCreate(url, UriKind.Absolute, out var parsed) ||
+            (parsed.Scheme != Uri.UriSchemeHttps && parsed.Scheme != Uri.UriSchemeHttp)))
+        {
+            return Result.Failure(new Error(
+                "Product.InvalidImageUrl",
+                "Every product image must be a valid HTTP or HTTPS URL."));
+        }
+
+        _images.Clear();
+        for (var index = 0; index < urls.Count; index++)
+        {
+            _images.Add(ProductImage.Create(
+                Id,
+                urls[index],
+                Name.Value,
+                index,
+                index == 0));
+        }
+
+        ImageUrl = urls.FirstOrDefault();
+        UpdatedAt = DateTime.UtcNow;
         return Result.Success();
     }
 

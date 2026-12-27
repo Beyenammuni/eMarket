@@ -7,6 +7,7 @@ public sealed record GetCartResponse(
     Guid Id,
     int TotalItems,
     decimal TotalAmount,
+    decimal ShippingFee,
     List<CartItemResponse> Items);
 
 public sealed record CartItemResponse(
@@ -22,4 +23,5 @@ public sealed record CartItemResponse(
     Guid BusinessId,
     string Name,
     string? ImageUrl,
+    IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);
     IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);

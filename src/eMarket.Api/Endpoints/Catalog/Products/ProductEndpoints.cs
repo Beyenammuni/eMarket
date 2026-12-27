@@ -6,6 +6,9 @@ using eMarket.Application.Catalog.Products.Commands.AddProductOptionGroup;
 using eMarket.Application.Catalog.Products.Commands.AddProductVariant;
 using eMarket.Application.Catalog.Products.Commands.AddStock;
 using eMarket.Application.Catalog.Products.Commands.CreateProduct;
+using eMarket.Application.Catalog.Products.Commands.CreateProductReview;
+using eMarket.Application.Catalog.Products.Queries.GetProductReviews;
+using eMarket.Application.Catalog.Products.Queries.GetReviewableOrders;
 using eMarket.Application.Catalog.Products.Commands.DeactivateProduct;
 using eMarket.Application.Catalog.Products.Commands.DeleteProduct;
 using eMarket.Application.Catalog.Products.Commands.RemoveStock;
@@ -99,6 +102,21 @@ public static class ProductEndpoints
     "/{id:guid}/nutrition/verify",
     VerifyProductNutrition)
     .RequireBusinessPermission(Permissions.Products.Update);
+
+        group.MapGet(
+            "/{id:guid}/reviews",
+            GetProductReviews)
+            .AllowAnonymous();
+
+        group.MapPost(
+            "/{id:guid}/reviews",
+            CreateProductReview)
+            .RequireRoles(eMarket.SharedKernel.Constants.Roles.Customer);
+
+        group.MapGet(
+            "/{id:guid}/reviewable-orders",
+            GetReviewableOrders)
+            .RequireRoles(eMarket.SharedKernel.Constants.Roles.Customer);
 
         group.MapGet(
             "/{id:guid}",
@@ -440,6 +458,65 @@ public static class ProductEndpoints
         }
 
         return Results.Ok(result.Value);
+    }
+
+    public sealed record CreateProductReviewRequest(
+        Guid OrderId,
+        int Rating,
+        string? Title,
+        string Comment);
+
+    private static async Task<IResult> GetProductReviews(
+        Guid id,
+        [FromQuery] int page,
+        [FromQuery] int pageSize,
+        [FromServices] ISender sender,
+        CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new GetProductReviewsQuery(id, page <= 0 ? 1 : page, pageSize <= 0 ? 10 : pageSize),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ApiResults.Failure(result.Error)
+            : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetReviewableOrders(
+        Guid id,
+        [FromServices] ISender sender,
+        CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new GetReviewableOrdersQuery(id),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ApiResults.Failure(result.Error)
+            : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> CreateProductReview(
+        Guid id,
+        [FromBody] CreateProductReviewRequest request,
+        [FromServices] ISender sender,
+        CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new CreateProductReviewCommand(
+                id,
+                request.OrderId,
+                request.Rating,
+                request.Title,
+                request.Comment),
+            cancellationToken);
+
+        if (result.IsFailure)
+            return ApiResults.Failure(result.Error);
+
+        return Results.Created(
+            $"/api/products/{id}/reviews",
+            new { id = result.Value });
     }
 
     private static async Task<IResult> GetProductById(

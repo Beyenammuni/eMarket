@@ -102,6 +102,13 @@ public sealed class ProductConfiguration
     .WithOne()
     .HasForeignKey(x => x.ProductId)
     .OnDelete(DeleteBehavior.Cascade);
+        builder.HasMany(x => x.Images)
+            .WithOne()
+            .HasForeignKey(x => x.ProductId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Images)
+            .HasField("_images")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasMany(x => x.Allergens)
     .WithOne()
     .HasForeignKey(x => x.ProductId)

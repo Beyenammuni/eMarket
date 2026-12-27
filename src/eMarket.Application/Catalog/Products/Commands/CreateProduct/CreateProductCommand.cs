@@ -17,5 +17,6 @@ public sealed record CreateProductCommand(
     decimal? PackageNetAmount = null,
     PackageMeasurementUnit? PackageUnit = null,
     int? PackageUnitsPerPackage = null,
-    decimal? EdibleFraction = null)
+    decimal? EdibleFraction = null,
+    IReadOnlyCollection<string>? ImageUrls = null)
     : IRequest<Result<CreateProductResponse>>;

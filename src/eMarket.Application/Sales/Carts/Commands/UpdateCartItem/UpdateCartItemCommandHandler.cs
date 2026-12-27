@@ -80,14 +80,71 @@ internal sealed class UpdateCartItemCommandHandler
         var basePrice = variant is not null
             ? Money.Create(variant.Price, product.Price.Currency)
             : product.Price;
+        {
+            return Result.Failure(
+                ProductErrors.ProductNotAvailable);
+        }
+        var availableStock = product.StockQuantity;
+
+        if (request.VariantId is not null)
+        {
+            var variant = product.Variants.FirstOrDefault(
+                x => x.Id == request.VariantId.Value &&
+                     x.IsActive);
+
+            if (variant is null)
+            {
+                return Result.Failure(
+                    ProductErrors.NotFound);
+            }
+
+            availableStock = variant.StockQuantity;
+        }
+
+        if (request.Quantity > availableStock)
+        {
+            return Result.Failure(
+                CartErrors.InsufficientStock);
+        }
+        var cartItem = cart.Items.FirstOrDefault(x =>
+            x.ProductId == ProductId.Create(request.ProductId) &&
+            x.VariantId == request.VariantId);
+        if (cartItem is null)
+            return Result.Failure(CartErrors.ProductNotFound);
+
+        if (!ProductOptionSelection.AreStillValid(
+            product,
+            cartItem.SelectedOptionsJson,
+            out var optionsAdditionalPrice))
+        {
+            return Result.Failure(new Error(
+                "Cart.ProductOptionsChanged",
+                "Selected product options are no longer available. Remove this item and select the options again."));
+        }
+
+        var originalUnitPrice = request.VariantId.HasValue
+    ? Money.Create(
+        product.Variants.First(x => x.Id == request.VariantId.Value).Price,
+        product.Price.Currency)
+    : product.Price;
+
         var pricing = await _promotionPricingService.CalculateAsync(
             product.BusinessId, product.Id, basePrice, cancellationToken);
         var finalPriceWithOptions = Money.Create(
             pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
             pricing.FinalUnitPrice.Currency);
 
+        var finalPriceWithOptions = Money.Create(
+            pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
+            pricing.FinalUnitPrice.Currency);
+
         var result = cart.ChangeItemQuantity(
             cartItem.Id, Quantity.Create(request.Quantity), finalPriceWithOptions);
+          product.Id,
+          Quantity.Create(request.Quantity),
+          finalPriceWithOptions,
+          request.VariantId);
+
         if (result.IsFailure)
             return result;
 

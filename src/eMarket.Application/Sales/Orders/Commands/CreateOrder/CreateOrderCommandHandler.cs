@@ -173,6 +173,15 @@ internal sealed class CreateOrderCommandHandler
             var product = productsById[cartItem.ProductId];
             var additionalPrice =
                 ProductOptionSelection.GetSnapshotAdditionalPrice(cartItem.SelectedOptionsJson);
+            if (!ProductOptionSelection.AreStillValid(
+                product,
+                cartItem.SelectedOptionsJson,
+                out var additionalPrice))
+            {
+                return Result<CreateOrderResponse>.Failure(new Error(
+                    "Order.ProductOptionsChanged",
+                    "A selected product option is no longer available or its price changed. Refresh your cart and select the options again."));
+            }
 
             var variant = cartItem.VariantId.HasValue
                 ? product.Variants.FirstOrDefault(x =>

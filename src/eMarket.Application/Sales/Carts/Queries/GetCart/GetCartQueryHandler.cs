@@ -2,6 +2,7 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Sales.Carts;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Sales.Carts;
 using eMarket.Domain.Sales.Carts.ValueObjects;
@@ -18,19 +19,22 @@ internal sealed class GetCartQueryHandler
     private readonly IProductRepository _productRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPromotionPricingService _promotionPricingService;
+    private readonly IBusinessRepository _businessRepository;
 
     public GetCartQueryHandler(
         ICartRepository cartRepository,
         ICurrentUser currentUser,
         IProductRepository productRepository,
         IUnitOfWork unitOfWork,
-        IPromotionPricingService promotionPricingService)
+        IPromotionPricingService promotionPricingService,
+        IBusinessRepository businessRepository)
     {
         _cartRepository = cartRepository;
         _currentUser = currentUser;
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
         _promotionPricingService = promotionPricingService;
+        _businessRepository = businessRepository;
     }
 
     public async Task<Result<GetCartResponse>> Handle(
@@ -87,9 +91,23 @@ internal sealed class GetCartQueryHandler
                 ? Money.Create(variant.Price, product.Price.Currency)
                 : product.Price;
 
+            if (!ProductOptionSelection.AreStillValid(
+                product,
+                item.SelectedOptionsJson,
+                out var optionsAdditionalPrice))
+            {
+                cart.RemoveItem(item.ProductId, item.VariantId);
+                changed = true;
+                continue;
+            }
+
             var pricing = await _promotionPricingService.CalculateAsync(
                 product.BusinessId, product.Id, originalUnitPrice, cancellationToken);
 
+                product.BusinessId,
+                product.Id,
+                originalUnitPrice,
+                cancellationToken);
             var finalPriceWithOptions = Money.Create(
                 pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
                 pricing.FinalUnitPrice.Currency);
@@ -98,6 +116,15 @@ internal sealed class GetCartQueryHandler
             {
                 var priceResult = cart.UpdateItemPrice(item.Id, finalPriceWithOptions);
                 changed |= priceResult.IsSuccess;
+                var priceResult = cart.UpdateItemPrice(
+                    item.ProductId,
+                    finalPriceWithOptions,
+                    item.VariantId);
+
+                if (priceResult.IsSuccess)
+                {
+                    changed = true;
+                }
             }
 
             var stockKey = (item.ProductId.Value, item.VariantId);
@@ -118,6 +145,15 @@ internal sealed class GetCartQueryHandler
                     Quantity.Create(remainingStock),
                     finalPriceWithOptions);
                 changed |= quantityResult.IsSuccess;
+     item.ProductId,
+     Quantity.Create(availableStock),
+     finalPriceWithOptions,
+     item.VariantId);
+
+                if (quantityResult.IsSuccess)
+                {
+                    changed = true;
+                }
             }
 
             stockLimitByCartItemId[item.Id] = remainingStock;
@@ -161,5 +197,41 @@ internal sealed class GetCartQueryHandler
 
         return Result<GetCartResponse>.Success(new GetCartResponse(
             cart.Id.Value, cart.TotalItems, cart.TotalAmount, items));
+        }
+
+        decimal shippingFee = 0m;
+        foreach (var businessGroup in items.GroupBy(item => item.BusinessId))
+        {
+            if (businessGroup.Key == Guid.Empty)
+                return Result<GetCartResponse>.Failure(new Error(
+                    "Cart.BusinessUnavailable",
+                    "A product in your cart is not associated with a valid store."));
+
+            var business = await _businessRepository.GetByIdAsync(
+                BusinessId.Create(businessGroup.Key),
+                cancellationToken);
+
+            if (business is null)
+                return Result<GetCartResponse>.Failure(new Error(
+                    "Cart.BusinessUnavailable",
+                    "A store in your cart could not be found."));
+
+            var businessSubtotal = businessGroup.Sum(item => item.TotalPrice);
+            var qualifiesForFreeShipping =
+                business.FreeShippingThreshold.HasValue &&
+                businessSubtotal >= business.FreeShippingThreshold.Value;
+
+            if (!qualifiesForFreeShipping)
+                shippingFee += business.ShippingFee;
+        }
+
+        var response = new GetCartResponse(
+            cart.Id.Value,
+            cart.TotalItems,
+            cart.TotalAmount,
+            shippingFee,
+            items);
+
+        return Result<GetCartResponse>.Success(response);
     }
 }

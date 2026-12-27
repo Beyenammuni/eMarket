@@ -36,6 +36,7 @@ public sealed class ProductRepository : IProductRepository
         return await _context.Products
             .AsSplitQuery()
             .Include(x => x.Variants)
+            .Include(x => x.Images)
             .Include(x => x.OptionGroups)
                 .ThenInclude(x => x.Options)
             .Include(x => x.NutritionProfile)
@@ -54,6 +55,7 @@ public sealed class ProductRepository : IProductRepository
         return await _context.Products
             .AsSplitQuery()
             .Include(x => x.Variants)
+            .Include(x => x.Images)
             .Include(x => x.OptionGroups)
                 .ThenInclude(x => x.Options)
             .Include(x => x.NutritionProfile)

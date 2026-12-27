@@ -130,6 +130,7 @@ internal sealed class AddToCartCommandHandler
             unitPrice,
             Quantity.Create(request.Quantity),
             stockAvailableForSelection,
+            availableStock,
             selectedOptionsJson);
 
         if (result.IsFailure)

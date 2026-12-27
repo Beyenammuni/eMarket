@@ -71,6 +71,14 @@ public sealed class Cart : AggregateRoot<CartId>
             x.VariantId == variantId &&
             string.Equals(x.SelectedOptionsJson, selectedOptionsJson, StringComparison.Ordinal));
 
+        if (existingItem is not null &&
+            existingItem.SelectedOptionsJson != selectedOptionsJson)
+        {
+            return Result.Failure(new Error(
+                "Cart.ProductOptionsConflict",
+                "This product and variant are already in the cart with different options. Remove the existing item before choosing different options."));
+        }
+
         if (existingItem is not null)
         {
             var newQuantity = existingItem.Quantity.Value + quantity.Value;
@@ -89,6 +97,13 @@ public sealed class Cart : AggregateRoot<CartId>
         _items.Add(new CartItem(
             Id, productId, variantId, variantName,
             unitPrice, quantity, selectedOptionsJson));
+            Id,
+            productId,
+            variantId,
+            variantName,
+            unitPrice,
+            quantity,
+            selectedOptionsJson));
 
         UpdatedAt = DateTime.UtcNow;
         AddDomainEvent(new CartItemAddedDomainEvent(Id, productId));

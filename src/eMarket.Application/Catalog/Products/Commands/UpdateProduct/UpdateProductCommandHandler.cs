@@ -82,8 +82,25 @@ internal sealed class UpdateProductCommandHandler
         product.ChangeSku(
             Sku.Create(request.Sku));
 
-        product.ChangeImage(
-            request.ImageUrl);
+        product.ChangeImage(request.ImageUrl);
+
+        if (request.ImageUrls is not null)
+        {
+            var imagesResult = product.SetImages(request.ImageUrls);
+            if (imagesResult.IsFailure)
+                return Result<UpdateProductResponse>.Failure(imagesResult.Error);
+        }
+        else if (!string.Equals(product.Images.FirstOrDefault()?.ImageUrl ?? product.ImageUrl,
+                     request.ImageUrl,
+                     StringComparison.OrdinalIgnoreCase))
+        {
+            var imagesResult = product.SetImages(
+                string.IsNullOrWhiteSpace(request.ImageUrl)
+                    ? Array.Empty<string>()
+                    : new[] { request.ImageUrl });
+            if (imagesResult.IsFailure)
+                return Result<UpdateProductResponse>.Failure(imagesResult.Error);
+        }
 
         await _unitOfWork.SaveChangesAsync(
             cancellationToken);
