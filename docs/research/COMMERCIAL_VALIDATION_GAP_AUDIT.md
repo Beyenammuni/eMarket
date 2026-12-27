@@ -202,3 +202,14 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Therefore, enabling variant-level purchase-order creation by merely passing a variant ID into the forecast endpoint would be unsafe: supplier capacity, price, receipt inventory, lot identity, and downstream stock accounting would remain product-level.
 - Required next implementation: extend offer identity and constraints to support product-level offers and variant-specific offers without breaking existing rows; snapshot nullable `VariantId` on purchase orders; validate variant/product/offer ownership; receive into the matching variant-scoped branch inventory and lot; update variant stock consistently; preserve legacy product-only behavior; add migration, SQL Server integration tests, and idempotent receipt protection.
 - Until that end-to-end work is complete, `CanCreatePurchaseOrders = false` is intentional and must remain so. No commercial or research validation claim is made.
+
+
+## 12. Sampled stockout evidence reconstruction (2026-12-27)
+
+- Added `MerchantStockoutIntervalReconstructor` to group zero-sellable availability samples by product and optional variant.
+- The reconstructor preserves the observed first/last zero timestamps, sample count, observed span, maximum gap, and a nearby positive-availability recovery observation when present.
+- It does not claim continuous stockout between samples, extrapolate across gaps larger than the configured maximum, or infer latent demand.
+- Added unit tests for recovery observations, sparse gaps, product/variant isolation, duplicate timestamps, and invalid/future timestamps.
+- Integrated product-level sampled stockout evidence into `MerchantReplenishmentPlanningService`: any sampled product-level stockout now places the product behind the existing forecast/PO safety gate, even if no unfulfilled-demand event was captured. Explicitly recorded unavailable units remain the only lost-demand quantities added to demand samples.
+- This is a conservative safety gate and evidence grouping, not a completed demand-recovery model. Variant samples remain isolated and are not promoted into product-level demand.
+- CI must pass for the current PR head before this integration is considered verified. Real merchant validation remains outstanding.
