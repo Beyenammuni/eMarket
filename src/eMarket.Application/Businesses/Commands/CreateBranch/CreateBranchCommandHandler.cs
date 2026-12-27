@@ -76,7 +76,7 @@ public sealed class CreateBranchCommandHandler
 
         var limits = await _usageLimitService.GetLimitsAsync(
             request.BusinessId, cancellationToken);
-        if (business.Branches.Count >= limits.MaxBranches)
+        if (business.Branches.Count(x => x.IsActive) >= limits.MaxBranches)
         {
             return Result<Guid>.Failure(new Error(
                 "SellerPlan.BranchLimitReached",
