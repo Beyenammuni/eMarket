@@ -14,7 +14,7 @@ public sealed class MerchantForecastCalibrationGateTests
             seasonalNaiveDailyWapePercent: 20m);
 
         Assert.True(result.CanCreatePurchaseOrder);
-        Assert.True(result.MovingAverageCompetitive);
+        Assert.Equal(true, result.MovingAverageCompetitive);
         Assert.Equal("ChronologicalBaselinePassed", result.Status);
     }
 
