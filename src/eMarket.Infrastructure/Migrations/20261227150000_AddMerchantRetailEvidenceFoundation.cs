@@ -46,6 +46,7 @@ public sealed class AddMerchantRetailEvidenceFoundation : Migration
                 CapturedAtUtc = table.Column<DateTime>(type: "datetime2", nullable: false),
                 OnHandUnits = table.Column<int>(type: "int", nullable: false),
                 ReservedUnits = table.Column<int>(type: "int", nullable: false),
+                UnavailableUnits = table.Column<int>(type: "int", nullable: false),
                 SellableUnits = table.Column<int>(type: "int", nullable: false),
                 Source = table.Column<string>(type: "nvarchar(30)", maxLength: 30, nullable: false),
                 SourceRecordKey = table.Column<string>(type: "nvarchar(180)", maxLength: 180, nullable: false)
@@ -56,7 +57,7 @@ public sealed class AddMerchantRetailEvidenceFoundation : Migration
                 table.ForeignKey("FK_MerchantInventoryAvailabilityObservations_Businesses_BusinessId", x => x.BusinessId, "Businesses", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_MerchantInventoryAvailabilityObservations_Branches_BranchId", x => x.BranchId, "Branches", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_MerchantInventoryAvailabilityObservations_Products_ProductId", x => x.ProductId, "Products", "Id", onDelete: ReferentialAction.Restrict);
-                table.CheckConstraint("CK_MerchantInventoryAvailabilityObservations_Quantities", "[OnHandUnits] >= 0 AND [ReservedUnits] >= 0 AND [SellableUnits] >= 0 AND [ReservedUnits] <= [OnHandUnits] AND [SellableUnits] = [OnHandUnits] - [ReservedUnits]");
+                table.CheckConstraint("CK_MerchantInventoryAvailabilityObservations_Quantities", "[OnHandUnits] >= 0 AND [ReservedUnits] >= 0 AND [UnavailableUnits] >= 0 AND [SellableUnits] >= 0 AND [ReservedUnits] + [UnavailableUnits] <= [OnHandUnits] AND [SellableUnits] = [OnHandUnits] - [ReservedUnits] - [UnavailableUnits]");
             });
 
         migrationBuilder.CreateTable(
