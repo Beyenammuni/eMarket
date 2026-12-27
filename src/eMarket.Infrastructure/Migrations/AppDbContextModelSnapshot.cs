@@ -1096,6 +1096,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("ProducerBusinessId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
                     b.Property<int>("AvailableUnits").HasColumnType("int");
                     b.Property<decimal>("UnitPrice").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
                     b.Property<string>("Currency").IsRequired().HasMaxLength(10).HasColumnType("nvarchar(10)");
@@ -1109,7 +1110,8 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
                     b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
                     b.HasKey("Id");
-                    b.HasIndex("ProducerBusinessId", "ProductId").IsUnique();
+                    b.HasIndex("ProducerBusinessId", "ProductId", "VariantId").IsUnique();
+                    b.HasIndex("ProductId", "VariantId");
                     b.HasIndex("ProductId", "IsVerified", "AvailableUnits");
                     b.ToTable("ProducerSupplyOffers", null, t =>
                     {
@@ -2266,6 +2268,9 @@ namespace eMarket.Infrastructure.Migrations
                         .WithMany().HasForeignKey("ProducerBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
                         .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Variants.ProductVariant", null)
+                        .WithMany().HasForeignKey("ProductId", "VariantId")
+                        .HasPrincipalKey("ProductId", "Id").OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.OrderLotAllocation", b =>
@@ -2872,6 +2877,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("SupplyOfferId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("CommissionPolicyId").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
                     b.Property<int>("OrderedUnits").HasColumnType("int");
                     b.Property<int>("ReceivedUnits").HasColumnType("int");
                     b.Property<decimal>("UnitPriceSnapshot").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
@@ -2893,6 +2899,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("CommissionPolicyId");
                     b.HasIndex("DestinationBranchId");
                     b.HasIndex("ProductId");
+                    b.HasIndex("ProductId", "VariantId");
                     b.HasIndex("BuyerBusinessId", "CreatedAtUtc");
                     b.HasIndex("SupplierBusinessId", "Status", "CreatedAtUtc");
                     b.ToTable("SupplierPurchaseOrders", null, t =>
@@ -2913,6 +2920,9 @@ namespace eMarket.Infrastructure.Migrations
                         .WithMany().HasForeignKey("SupplierBusinessId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("eMarket.Domain.Catalog.Products.Product", null)
                         .WithMany().HasForeignKey("ProductId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Catalog.Products.Variants.ProductVariant", null)
+                        .WithMany().HasForeignKey("ProductId", "VariantId")
+                        .HasPrincipalKey("ProductId", "Id").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", null)
                         .WithMany().HasForeignKey("SupplyOfferId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("eMarket.Domain.Procurement.B2BCommissionPolicy", null)
