@@ -1,6 +1,7 @@
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Catalog.Products.Variants;
 using eMarket.Domain.Procurement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -27,6 +28,7 @@ public sealed class SupplierPurchaseOrderConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.DestinationBranchId).HasConversion(x => x.Value, x => BranchId.Create(x)).IsRequired();
         builder.Property(x => x.SupplierBusinessId).HasConversion(x => x.Value, x => BusinessId.Create(x)).IsRequired();
         builder.Property(x => x.ProductId).HasConversion(x => x.Value, x => ProductId.Create(x)).IsRequired();
+        builder.Property(x => x.VariantId);
         builder.Property(x => x.SupplyOfferId).IsRequired();
         builder.Property(x => x.CommissionPolicyId).IsRequired();
         builder.Property(x => x.OrderedUnits).IsRequired();
@@ -50,6 +52,10 @@ public sealed class SupplierPurchaseOrderConfiguration : IEntityTypeConfiguratio
         builder.HasOne<Branch>().WithMany().HasForeignKey(x => x.DestinationBranchId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Business>().WithMany().HasForeignKey(x => x.SupplierBusinessId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ProductVariant>().WithMany()
+            .HasForeignKey(x => new { x.ProductId, x.VariantId })
+            .HasPrincipalKey(x => new { x.ProductId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ProducerSupplyOffer>().WithMany().HasForeignKey(x => x.SupplyOfferId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<B2BCommissionPolicy>().WithMany().HasForeignKey(x => x.CommissionPolicyId).OnDelete(DeleteBehavior.Restrict);
 
