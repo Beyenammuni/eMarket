@@ -26,7 +26,7 @@ public static class ProducerSupplyOfferEndpoints
             if (!await authorization.HasPermissionAsync(businessId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
 
-            var product = await db.Products.FirstOrDefaultAsync(x =>
+            var product = await db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x =>
                 x.Id.Value == request.ProductId && x.BusinessId == businessId && !x.IsDeleted, ct);
             if (product is null)
                 return Results.BadRequest(new { Error = "The producer product does not belong to this business." });
