@@ -203,6 +203,46 @@ public static class SupplierPurchaseOrderEndpoints
         .WithName("GetSupplierPurchaseOrders")
         .WithTags("B2B Procurement");
 
+        app.MapGet("/api/b2b/purchase-orders/{purchaseOrderId:guid}/receipts", async (
+            Guid purchaseOrderId, Guid businessId,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (purchaseOrderId == Guid.Empty || businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "Valid order and business IDs are required." });
+
+            var scopedId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(scopedId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            var orderExists = await db.SupplierPurchaseOrders.AsNoTracking().AnyAsync(x =>
+                x.Id == purchaseOrderId &&
+                (x.BuyerBusinessId == scopedId || x.SupplierBusinessId == scopedId), ct);
+            if (!orderExists) return Results.NotFound();
+
+            var receipts = await db.SupplierPurchaseOrderReceipts.AsNoTracking()
+                .Where(x => x.SupplierPurchaseOrderId == purchaseOrderId)
+                .OrderBy(x => x.ReceivedAtUtc)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.SupplierPurchaseOrderId,
+                    x.InventoryLotId,
+                    x.Quantity,
+                    x.LotCode,
+                    x.ExpiryDate,
+                    x.StorageCondition,
+                    x.ReceivedAtUtc
+                }).ToListAsync(ct);
+
+            return Results.Ok(new { PurchaseOrderId = purchaseOrderId, Receipts = receipts });
+        })
+        .RequireAuthorization()
+        .WithName("GetSupplierPurchaseOrderReceipts")
+        .WithTags("B2B Procurement");
+
         app.MapPost("/api/seller/b2b/purchase-orders/{purchaseOrderId:guid}/accept", async (
             Guid purchaseOrderId, Guid supplierBusinessId,
             ICurrentUser currentUser, IBusinessAuthorization authorization,
