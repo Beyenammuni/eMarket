@@ -14,6 +14,26 @@ public sealed class SupplierPurchaseOrderTests
             ProductId.New(), units, 25m, "TRY", commissionRate, Now);
 
     [Fact]
+    public void Submit_SnapshotsVariantIdentityWithoutChangingLegacyProductOnlyOrders()
+    {
+        var productId = ProductId.New();
+        var variantId = Guid.NewGuid();
+        var supplier = BusinessId.New();
+        var buyer = BusinessId.New();
+
+        var variantOrder = SupplierPurchaseOrder.Submit(
+            buyer, BranchId.New(), supplier, Guid.NewGuid(), Guid.NewGuid(),
+            productId, 3, 42m, "TRY", 2m, Now, variantId);
+        var legacyOrder = SupplierPurchaseOrder.Submit(
+            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(),
+            ProductId.New(), 2, 20m, "TRY", 2m, Now);
+
+        Assert.Equal(productId, variantOrder.ProductId);
+        Assert.Equal(variantId, variantOrder.VariantId);
+        Assert.Null(legacyOrder.VariantId);
+    }
+
+    [Fact]
     public void Submit_SnapshotsCommercialTermsAndStartsSubmitted()
     {
         var order = Create();
