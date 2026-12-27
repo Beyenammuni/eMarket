@@ -42,7 +42,8 @@ internal sealed class GetProductsHandler
                     : CategoryId.Create(request.CategoryId.Value),
                 request.SortBy,
                 request.SortDescending,
-                cancellationToken);
+                cancellationToken,
+                request.ActiveOnly);
 
         var promotionByProductId =
             new Dictionary<Guid, (Promotion Promotion, PromotionItem Item)>();
