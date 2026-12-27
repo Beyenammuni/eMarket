@@ -41,7 +41,6 @@ public interface IProductRepository
         string? sortBy,
         bool sortDescending,
         CancellationToken cancellationToken = default,
-        bool activeOnly = false);
         bool activeOnly = false,
         bool inStockOnly = false);
 

@@ -43,7 +43,6 @@ internal sealed class GetProductsHandler
                 request.SortBy,
                 request.SortDescending,
                 cancellationToken,
-                request.ActiveOnly);
                 request.ActiveOnly,
                 request.InStockOnly);
 
