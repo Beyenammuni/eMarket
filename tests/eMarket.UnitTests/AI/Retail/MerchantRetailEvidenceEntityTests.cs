@@ -1,0 +1,125 @@
+using eMarket.Domain.AI.Retail;
+
+namespace eMarket.UnitTests.AI.Retail;
+
+public sealed class MerchantRetailEvidenceEntityTests
+{
+    private static readonly Guid BusinessId = Guid.NewGuid();
+    private static readonly Guid BranchId = Guid.NewGuid();
+    private static readonly Guid ProductId = Guid.NewGuid();
+    private static readonly DateOnly BusinessDate = new(2026, 12, 26);
+    private static readonly DateTime UtcNow = new(2026, 12, 27, 10, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void DailyCloseout_RequiresStableIdempotencyKeyAndUtcTimestamp()
+    {
+        var exception = Assert.Throws<ArgumentException>(() =>
+            MerchantDailyCloseout.Create(
+                BusinessId, BranchId, BusinessDate, "Europe/Istanbul",
+                "Manual", " ", UtcNow));
+
+        Assert.Contains("idempotency", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DailyCloseout_RejectsNonUtcTimestamp()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantDailyCloseout.Create(
+                BusinessId, BranchId, BusinessDate, "Europe/Istanbul",
+                "Manual", "closeout-2026-12-26", DateTime.SpecifyKind(UtcNow, DateTimeKind.Local)));
+    }
+
+    [Fact]
+    public void ExplicitZeroSales_RequiresCompleteObservationAndCloseout()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantDailySalesObservation.Create(
+                BusinessId, BranchId, ProductId, null, BusinessDate,
+                0, 0, 0, 0m, 0m, 0m, "TRY",
+                isComplete: true, isExplicitZeroSales: true,
+                "Manual", "sales-zero-1", UtcNow));
+    }
+
+    [Fact]
+    public void ExplicitZeroSales_AcceptsCompleteZeroObservationWithCloseout()
+    {
+        var closeoutId = Guid.NewGuid();
+
+        var observation = MerchantDailySalesObservation.Create(
+            BusinessId, BranchId, ProductId, null, BusinessDate,
+            0, 0, 0, 0m, 0m, 0m, "TRY",
+            isComplete: true, isExplicitZeroSales: true,
+            "Manual", "sales-zero-2", UtcNow, closeoutId);
+
+        Assert.True(observation.IsComplete);
+        Assert.True(observation.IsExplicitZeroSales);
+        Assert.Equal(0, observation.NetUnitsSold);
+        Assert.Equal(closeoutId, observation.CloseoutId);
+    }
+
+    [Fact]
+    public void IncompleteObservation_CannotBeMarkedAsExplicitZero()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantDailySalesObservation.Create(
+                BusinessId, BranchId, ProductId, null, BusinessDate,
+                0, 0, 0, 0m, 0m, 0m, "TRY",
+                isComplete: false, isExplicitZeroSales: true,
+                "CsvImport", "sales-zero-3", UtcNow, Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void SalesObservation_RejectsReturnsAboveGrossUnits()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantDailySalesObservation.Create(
+                BusinessId, BranchId, ProductId, null, BusinessDate,
+                2, 3, 0, 100m, 90m, 10m, "TRY",
+                isComplete: true, isExplicitZeroSales: false,
+                "PosImport", "sales-4", UtcNow));
+    }
+
+    [Fact]
+    public void AvailabilityObservation_RejectsInconsistentSellableQuantity()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantInventoryAvailabilityObservation.Create(
+                BusinessId, BranchId, ProductId, null, UtcNow,
+                onHandUnits: 10, reservedUnits: 3, sellableUnits: 8,
+                "PosImport", "availability-1"));
+    }
+
+    [Fact]
+    public void AvailabilityObservation_IdentifiesObservedStockout()
+    {
+        var observation = MerchantInventoryAvailabilityObservation.Create(
+            BusinessId, BranchId, ProductId, null, UtcNow,
+            onHandUnits: 5, reservedUnits: 5, sellableUnits: 0,
+            "PosImport", "availability-2");
+
+        Assert.True(observation.IsStockout);
+    }
+
+    [Fact]
+    public void UnfulfilledDemand_RequiresUnavailableUnitsToReconcile()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantUnfulfilledDemandEvent.Create(
+                BusinessId, BranchId, ProductId, null, UtcNow,
+                requestedUnits: 8, fulfilledUnits: 5, unavailableUnits: 2,
+                "OutOfStock", "PosImport", "failed-sale-1"));
+    }
+
+    [Fact]
+    public void UnfulfilledDemand_PreservesObservedLostUnits()
+    {
+        var demand = MerchantUnfulfilledDemandEvent.Create(
+            BusinessId, BranchId, ProductId, null, UtcNow,
+            requestedUnits: 8, fulfilledUnits: 5, unavailableUnits: 3,
+            "OutOfStock", "PosImport", "failed-sale-2");
+
+        Assert.Equal(3, demand.UnavailableUnits);
+        Assert.Equal(8, demand.RequestedUnits);
+    }
+}
