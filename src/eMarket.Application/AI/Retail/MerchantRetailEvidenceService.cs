@@ -50,7 +50,7 @@ public sealed class MerchantRetailEvidenceService(
             idempotencyKey, closedAtUtc, currentUser.UserId?.Value,
             reconciliationStatus, externalReference);
         db.MerchantDailyCloseouts.Add(closeout);
-        await SaveEvidenceAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         return closeout.Id;
     }
 
@@ -100,7 +100,7 @@ public sealed class MerchantRetailEvidenceService(
             discountAmount, currency, isComplete, isExplicitZeroSales,
             source, sourceRecordKey, observedAtUtc, closeoutId);
         db.MerchantDailySalesObservations.Add(observation);
-        await SaveEvidenceAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         return observation.Id;
     }
 
@@ -128,7 +128,7 @@ public sealed class MerchantRetailEvidenceService(
             businessId, branchId, productId, variantId, capturedAtUtc,
             onHandUnits, reservedUnits, sellableUnits, source, sourceRecordKey);
         db.MerchantInventoryAvailabilityObservations.Add(observation);
-        await SaveEvidenceAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         return observation.Id;
     }
 
@@ -157,26 +157,8 @@ public sealed class MerchantRetailEvidenceService(
             businessId, branchId, productId, variantId, occurredAtUtc,
             requestedUnits, fulfilledUnits, unavailableUnits, reason, source, sourceEventKey);
         db.MerchantUnfulfilledDemandEvents.Add(demandEvent);
-        await SaveEvidenceAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
         return demandEvent.Id;
-    }
-
-    private async Task SaveEvidenceAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (
-            exception.InnerException is Microsoft.Data.SqlClient.SqlException
-            {
-                Number: 2601 or 2627 or 547
-            })
-        {
-            throw new InvalidOperationException(
-                "A duplicate or conflicting evidence write was rejected by the database. Retry using the original idempotency key or reconcile the source record.",
-                exception);
-        }
     }
 
     private async Task EnsureBranchAccessAsync(
