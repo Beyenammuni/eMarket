@@ -39,7 +39,7 @@ public static class MerchantRetailEvidenceImportEndpoints
                 {
                     await using var stream = file.OpenReadStream(MaxFileBytes);
                     using var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
-                    var records = await CsvRecords.ReadAsync(reader, MaxDataRows + 1, ct);
+                    var csvText = await reader.ReadToEndAsync(ct);\n                    var records = CsvRecords.Parse(csvText, MaxDataRows + 1);
                     if (records.Count < 2)
                         return Results.BadRequest(new { Error = "CSV must contain a header and at least one data row." });
 
@@ -182,63 +182,85 @@ public static class MerchantRetailEvidenceImportEndpoints
     }
 }
 
-/// <summary>Small RFC-4180-compatible CSV reader supporting quoted commas, escaped quotes and multiline fields.</summary>
+/// <summary>RFC-4180-compatible parser for bounded UTF-8 uploads.</summary>
 internal static class CsvRecords
 {
-    public static async Task<List<List<string>>> ReadAsync(TextReader reader, int maxRecords, CancellationToken ct)
+    public static List<List<string>> Parse(string input, int maxRecords)
     {
         var records = new List<List<string>>();
         var fields = new List<string>();
         var field = new StringBuilder();
         var inQuotes = false;
         var afterQuote = false;
-        var sawAny = false;
-        var buffer = new char[4096];
 
-        while (true)
+        for (var i = 0; i < input.Length; i++)
         {
-            ct.ThrowIfCancellationRequested();
-            var read = await reader.ReadAsync(buffer.AsMemory(), ct);
-            if (read == 0) break;
-            for (var i = 0; i < read; i++)
+            var ch = input[i];
+            if (inQuotes)
             {
-                var ch = buffer[i];
-                sawAny = true;
-                if (inQuotes)
+                if (ch == '"')
                 {
-                    if (ch == '"')
+                    if (i + 1 < input.Length && input[i + 1] == '"')
                     {
-                        if (i + 1 < read && buffer[i + 1] == '"') { field.Append('"'); i++; }
-                        else inQuotes = false;
+                        field.Append('"');
+                        i++;
                     }
-                    else field.Append(ch);
-                    continue;
+                    else
+                    {
+                        inQuotes = false;
+                        afterQuote = true;
+                    }
                 }
-                if (afterQuote && ch is not (',' or '\r' or '\n' or ' ' or '\t'))
-                    throw new FormatException("Unexpected character after a quoted CSV field.");
-                if (ch == '"' && field.Length == 0 && !afterQuote) { inQuotes = true; continue; }
-                if (ch == ',') { fields.Add(field.ToString()); field.Clear(); afterQuote = false; continue; }
-                if (ch is '\r' or '\n')
-                {
-                    if (ch == '\r' && i + 1 < read && buffer[i + 1] == '\n') i++;
-                    fields.Add(field.ToString()); field.Clear(); afterQuote = false;
-                    records.Add(fields); fields = [];
-                    if (records.Count > maxRecords) throw new InvalidOperationException("CSV exceeds the maximum row count.");
-                    sawAny = false;
-                    continue;
-                }
-                if (afterQuote && char.IsWhiteSpace(ch)) continue;
-                field.Append(ch);
-                afterQuote = false;
+                else field.Append(ch);
+                continue;
             }
+
+            if (afterQuote && ch is not (',' or '\\r' or '\\n' or ' ' or '\\t'))
+                throw new FormatException("Unexpected character after a quoted CSV field.");
+
+            if (ch == '"' && field.Length == 0 && !afterQuote)
+            {
+                inQuotes = true;
+                continue;
+            }
+
+            if (ch == ',')
+            {
+                fields.Add(field.ToString());
+                field.Clear();
+                afterQuote = false;
+                continue;
+            }
+
+            if (ch is '\\r' or '\\n')
+            {
+                if (ch == '\\r' && i + 1 < input.Length && input[i + 1] == '\\n') i++;
+                fields.Add(field.ToString());
+                field.Clear();
+                afterQuote = false;
+                records.Add(fields);
+                fields = [];
+                if (records.Count > maxRecords)
+                    throw new InvalidOperationException("CSV exceeds the maximum row count.");
+                continue;
+            }
+
+            if (afterQuote && char.IsWhiteSpace(ch)) continue;
+            field.Append(ch);
+            afterQuote = false;
         }
-        if (inQuotes) throw new FormatException("CSV contains an unterminated quoted field.");
-        if (sawAny || fields.Count > 0 || field.Length > 0)
+
+        if (inQuotes)
+            throw new FormatException("CSV contains an unterminated quoted field.");
+
+        if (fields.Count > 0 || field.Length > 0 || afterQuote)
         {
             fields.Add(field.ToString());
             records.Add(fields);
         }
-        if (records.Count > maxRecords) throw new InvalidOperationException("CSV exceeds the maximum row count.");
+
+        if (records.Count > maxRecords)
+            throw new InvalidOperationException("CSV exceeds the maximum row count.");
         return records;
     }
 }
