@@ -1,4 +1,5 @@
 using eMarket.Domain.Businesses;
+using eMarket.Domain.AI.Retail;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Inventory.Entities;
@@ -13,6 +14,10 @@ namespace eMarket.Application.Common.Interfaces;
 public interface IBusinessDbContext
 {
     DbSet<Business> Businesses { get; }
+    DbSet<MerchantDailyCloseout> MerchantDailyCloseouts { get; }
+    DbSet<MerchantDailySalesObservation> MerchantDailySalesObservations { get; }
+    DbSet<MerchantInventoryAvailabilityObservation> MerchantInventoryAvailabilityObservations { get; }
+    DbSet<MerchantUnfulfilledDemandEvent> MerchantUnfulfilledDemandEvents { get; }
 
     DbSet<BusinessMember> BusinessMembers { get; }
     DbSet<Branch> Branches { get; }
