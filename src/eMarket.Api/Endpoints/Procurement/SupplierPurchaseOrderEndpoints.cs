@@ -308,7 +308,7 @@ public static class SupplierPurchaseOrderEndpoints
                     var revision = order.UpdateSupplierCommittedArrival(request.CommittedArrivalAtUtc, nowUtc);
                     db.SupplierPurchaseOrderEtaRevisions.Add(SupplierPurchaseOrderEtaRevision.Record(
                         order.Id, revision, previousEta, request.CommittedArrivalAtUtc,
-                        currentUser.UserId.Value, request.Reason, nowUtc));
+                        currentUser.UserId!, request.Reason, nowUtc));
                     updated = order;
                     await db.SaveChangesAsync(token);
                 }, ct);
