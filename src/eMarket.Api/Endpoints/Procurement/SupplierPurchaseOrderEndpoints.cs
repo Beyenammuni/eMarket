@@ -660,12 +660,10 @@ public static class SupplierPurchaseOrderEndpoints
                 }).ToListAsync(ct);
 
             var orderIds = completedOrders.Select(x => x.Id).ToArray();
-            var firstCommitments = orderIds.Length == 0
-                ? []
-                : await db.SupplierPurchaseOrderEtaRevisions.AsNoTracking()
-                    .Where(x => orderIds.Contains(x.SupplierPurchaseOrderId) && x.RevisionNumber == 1)
-                    .Select(x => new { x.SupplierPurchaseOrderId, x.CommittedArrivalAtUtc })
-                    .ToListAsync(ct);
+            var firstCommitments = await db.SupplierPurchaseOrderEtaRevisions.AsNoTracking()
+                .Where(x => orderIds.Contains(x.SupplierPurchaseOrderId) && x.RevisionNumber == 1)
+                .Select(x => new { x.SupplierPurchaseOrderId, x.CommittedArrivalAtUtc })
+                .ToListAsync(ct);
             var firstEtaByOrder = firstCommitments.ToDictionary(
                 x => x.SupplierPurchaseOrderId, x => x.CommittedArrivalAtUtc);
 
