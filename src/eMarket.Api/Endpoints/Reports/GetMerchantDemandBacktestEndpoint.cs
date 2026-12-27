@@ -41,12 +41,12 @@ public static class GetMerchantDemandBacktestEndpoint
 
                 var hasFeature = await featureService.HasFeatureAsync(
                     businessId,
-                    SellerPlanFeatureCodes.AI.MerchantAssistant,
+                    SellerPlanFeatureCodes.AI.DemandForecasting,
                     cancellationToken);
 
                 if (!hasFeature)
                     return Results.Json(
-                        new { Error = "Merchant AI backtesting requires an active PRO subscription." },
+                        new { Error = "Demand backtesting requires an active Pazora Pro subscription." },
                         statusCode: StatusCodes.Status403Forbidden);
 
                 var todayUtc = DateTime.UtcNow.Date;
