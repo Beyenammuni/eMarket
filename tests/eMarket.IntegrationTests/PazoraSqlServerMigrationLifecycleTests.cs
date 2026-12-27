@@ -151,6 +151,7 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             var secondEtaRevision = SupplierPurchaseOrderEtaRevision.Record(
                 supplierOrder.Id, secondEtaRevisionNumber, firstCommittedEta, revisedCommittedEta,
                 UserId.New(), "Carrier delay", now.AddSeconds(3));
+            supplierOrder.RecordReceipt(2, now.AddSeconds(4));
             var supplierLot = InventoryLot.Receive(
                 branchId, productId, null, $"SUPPLIER-{Guid.NewGuid():N}",
                 now.AddSeconds(2), today.AddDays(20), 2, "Refrigerated", 8m, "TRY");
