@@ -51,6 +51,9 @@ public sealed class MerchantDailyCloseout
         if (branchId == Guid.Empty) throw new ArgumentException("Branch is required.", nameof(branchId));
         if (string.IsNullOrWhiteSpace(timeZoneId) || timeZoneId.Length > 100)
             throw new ArgumentException("A valid business time zone is required.", nameof(timeZoneId));
+        try { _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim()); }
+        catch (TimeZoneNotFoundException) { throw new ArgumentException("The business time zone is not recognized.", nameof(timeZoneId)); }
+        catch (InvalidTimeZoneException) { throw new ArgumentException("The business time zone is invalid.", nameof(timeZoneId)); }
         if (string.IsNullOrWhiteSpace(source) || source.Length > 30)
             throw new ArgumentException("A closeout source is required.", nameof(source));
         if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 150)
