@@ -132,6 +132,7 @@ public static class DependencyInjection
         services.AddScoped<IBusinessDbContext>(sp =>
             sp.GetRequiredService<AppDbContext>());
         services.AddScoped<ISellerPlanFeatureService, SellerPlanFeatureService>();
+        services.AddScoped<ISellerPlanUsageLimitService, SellerPlanUsageLimitService>();
         services.AddScoped<ShoppingProductSearchService>();
         services.AddScoped<ICatalogDbContext>(sp =>
             sp.GetRequiredService<AppDbContext>());
