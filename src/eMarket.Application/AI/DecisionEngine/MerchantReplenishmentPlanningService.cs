@@ -145,6 +145,8 @@ public sealed class MerchantReplenishmentPlanningService(
                 x.UnavailableUnits
             })
             .ToListAsync(cancellationToken);
+        var productsWithUnvalidatedStockoutDemand = confirmedUnfulfilledRows
+            .Select(x => x.ProductId).ToHashSet();
 
         var lots = await db.InventoryLots.AsNoTracking()
             .Where(x => x.BranchId == scopedBranchId)
@@ -248,12 +250,24 @@ public sealed class MerchantReplenishmentPlanningService(
         var forecastValidationByProduct = salesRows
             .Select(x => x.ProductId).Distinct()
             .ToDictionary(productId => productId, productId =>
-                backtestByProduct.TryGetValue(productId, out var result)
+            {
+                var validation = backtestByProduct.TryGetValue(productId, out var result)
                     ? MerchantForecastCalibrationGate.Evaluate(
                         result, completeProductObservationIds.Contains(productId))
                     : MerchantForecastCalibrationGate.Evaluate(
                         (MerchantProductDemandBacktestResult?)null,
-                        completeProductObservationIds.Contains(productId)));
+                        completeProductObservationIds.Contains(productId));
+
+                // The current evaluator scores observed sales, not a fully validated
+                // stockout-corrected demand target. Keep purchase-order execution locked.
+                return productsWithUnvalidatedStockoutDemand.Contains(productId)
+                    ? validation with
+                    {
+                        CanCreatePurchaseOrder = false,
+                        Status = "StockoutCensoredDemandNotValidated"
+                    }
+                    : validation;
+            });
 
         var salesByKeyAndDate = salesRows
             .GroupBy(x => (x.ProductId, x.BranchId, Date: DateOnly.FromDateTime(x.SoldAtUtc)))
@@ -351,7 +365,10 @@ public sealed class MerchantReplenishmentPlanningService(
             if (hasProductLevelObservations && !completeProductObservationIds.Contains(key.ProductId))
                 warnings.Add("Imported product-level sales observations do not cover every day with a reconciled closeout; incomplete days remain unknown and are not converted to zero.");
             if (confirmedLostUnitsForProduct > 0)
+            {
                 warnings.Add($"The planning demand includes {confirmedLostUnitsForProduct} explicitly recorded out-of-stock unavailable units. This is a lower bound of observed lost demand; unrecorded customer attempts are not inferred.");
+                warnings.Add("Purchase-order creation remains locked because stockout-censored demand recovery has not yet passed a separate historical validation.");
+            }
 
             if (inboundByKey.GetValueOrDefault(key) > 0)
                 warnings.Add("Submitted, accepted, and partially received inbound units are counted without a verified expected-arrival date; supplier acceptance and arrival before the planning horizon are not guaranteed.");
@@ -367,7 +384,8 @@ public sealed class MerchantReplenishmentPlanningService(
                     "NoBacktestSales" => "No product sales history was available for chronological backtesting; the engine will not create a purchase order from this product's recommendation.",
                     "OutsideBacktestScope" => "This product is outside the top 100 products by recorded sales volume included in the current backtest; purchase-order creation remains locked.",
                     "IncompleteObservationCoverage" => "Historical order rows do not prove complete daily sales coverage; purchase-order creation remains locked until explicit zero-sales observations are available.",
-                "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 4 are required before converting this recommendation into a purchase order.",
+                "StockoutCensoredDemandNotValidated" => "Stockout-related unfulfilled demand was recorded, but a separate stockout-recovery backtest has not passed; purchase-order creation remains locked.",
+                    "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 4 are required before converting this recommendation into a purchase order.",
                     "BaselineOutperformedMovingAverage" => "The moving-average forecast underperformed at least one naive baseline on historical out-of-sample daily WAPE; purchase-order creation is blocked for this product.",
                     _ => "Historical forecast metrics are insufficient to approve purchase-order creation."
                 });
