@@ -94,10 +94,6 @@ public sealed class PazoraUnifiedDecisionService(
                 (purchaseOrder.SupplierCommittedArrivalAtUtc ?? purchaseOrder.ExpectedArrivalAtUtc) > asOfUtc &&
                 (purchaseOrder.SupplierCommittedArrivalAtUtc ?? purchaseOrder.ExpectedArrivalAtUtc) <=
                     asOfUtc.AddDays(request.RetailPlanningHorizonDays)
-                productIds.Contains(purchaseOrder.ProductId) &&
-                (purchaseOrder.Status == SupplierPurchaseOrderStatus.Accepted ||
-                 purchaseOrder.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
-                purchaseOrder.OrderedUnits > purchaseOrder.ReceivedUnits
             select new
             {
                 ProductId = purchaseOrder.ProductId.Value,
