@@ -165,8 +165,8 @@ public class CartTests
         var productId = ProductId.New();
         var price = Money.Create(125m, Currency.TRY);
 
-        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, "[{\\"optionId\\":\\"a\\"}]");
-        cart.AddItem(productId, null, null, price, Quantity.Create(2), 10, "[{\\"optionId\\":\\"b\\"}]");
+        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, """[{"optionId":"a"}]""");
+        cart.AddItem(productId, null, null, price, Quantity.Create(2), 10, """[{"optionId":"b"}]""");
 
         cart.Items.Should().HaveCount(2);
         cart.Items.Select(x => x.Quantity.Value).Should().BeEquivalentTo(new[] { 1, 2 });
@@ -178,7 +178,7 @@ public class CartTests
         var cart = CreateCart();
         var productId = ProductId.New();
         var price = Money.Create(125m, Currency.TRY);
-        const string options = "[{\\"optionId\\":\\"a\\"}]";
+        const string options = """[{"optionId":"a"}]""";
 
         cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, options);
         cart.AddItem(productId, null, null, price, Quantity.Create(2), 10, options);
@@ -194,8 +194,8 @@ public class CartTests
         var productId = ProductId.New();
         var price = Money.Create(125m, Currency.TRY);
 
-        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, "[{\\"optionId\\":\\"a\\"}]");
-        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, "[{\\"optionId\\":\\"b\\"}]");
+        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, """[{"optionId":"a"}]""");
+        cart.AddItem(productId, null, null, price, Quantity.Create(1), 10, """[{"optionId":"b"}]""");
         var selectedLineId = cart.Items.First().Id;
 
         var result = cart.RemoveItem(selectedLineId);
