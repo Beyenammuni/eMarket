@@ -23,7 +23,7 @@ All requests require the existing seller JWT authorization. Use UTC ISO-8601 tim
   "timeZoneId": "Europe/Istanbul",
   "source": "Manual",
   "idempotencyKey": "branch-1-closeout-2026-12-26-v1",
-  "closedAtUtc": "2026-12-27T00:15:00Z",
+  "closedAtUtc": "2026-12-26T21:15:00Z",
   "reconciliationStatus": "Reconciled",
   "externalReference": null
 }
