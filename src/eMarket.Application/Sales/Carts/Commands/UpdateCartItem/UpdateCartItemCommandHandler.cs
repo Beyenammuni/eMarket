@@ -65,13 +65,8 @@ internal sealed class UpdateCartItemCommandHandler
         if (request.Quantity > availableStock)
             return Result.Failure(CartErrors.InsufficientStock);
 
-        if (!ProductOptionSelection.AreStillValid(
-            product, cartItem.SelectedOptionsJson, out var optionsAdditionalPrice))
-        {
-            return Result.Failure(new Error(
-                "Cart.ProductOptionsChanged",
-                "Selected product options are no longer available. Remove this item and select the options again."));
-        }
+        var optionsAdditionalPrice =
+            ProductOptionSelection.GetSnapshotAdditionalPrice(cartItem.SelectedOptionsJson);
 
         var basePrice = variant is not null
             ? Money.Create(variant.Price, product.Price.Currency)
