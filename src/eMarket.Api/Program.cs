@@ -225,6 +225,7 @@ app.MapGetAdvancedInventoryEndpoint();
 app.MapInventoryLotEndpoints();
 app.MapMerchantReplenishmentEndpoints();
 app.MapMerchantRetailEvidenceEndpoints();
+app.MapMerchantRetailEvidenceImportEndpoints();
 app.MapProducerSupplyOfferEndpoints();
 app.MapSupplierPurchaseOrderEndpoints();
 app.MapB2BPurchaseOrderPaymentEndpoints();
