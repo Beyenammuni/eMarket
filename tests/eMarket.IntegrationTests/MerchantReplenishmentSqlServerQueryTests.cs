@@ -370,7 +370,7 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
             Assert.Contains(sparseRecommendation.Warnings,
                 warning => warning.Contains("at least 6 selling days", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(sparseRecommendation.Warnings,
-                warning => warning.Contains("low-coverage estimates", StringComparison.OrdinalIgnoreCase));
+                warning => warning.Contains("minimum data gate", StringComparison.OrdinalIgnoreCase));
 
             var foreignBranchResult = Branch.Create(
                 BusinessId.New(),
