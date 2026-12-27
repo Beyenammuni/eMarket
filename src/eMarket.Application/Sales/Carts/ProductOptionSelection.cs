@@ -61,8 +61,8 @@ public static class ProductOptionSelection
         if (string.IsNullOrWhiteSpace(json))
             return Array.Empty<SelectedProductOptionSnapshot>();
 
-        return JsonSerializer.Deserialize<List<SelectedProductOptionSnapshot>>(json, JsonOptions)
-            ?? Array.Empty<SelectedProductOptionSnapshot>();
+        var result = JsonSerializer.Deserialize<List<SelectedProductOptionSnapshot>>(json, JsonOptions);
+        return result ?? new List<SelectedProductOptionSnapshot>();
     }
 
     public static bool AreStillValid(Product product, string? json, out decimal additionalPrice)
