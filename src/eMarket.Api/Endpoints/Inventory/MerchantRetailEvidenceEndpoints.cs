@@ -26,7 +26,7 @@ public static class MerchantRetailEvidenceEndpoints
                     request.TimeZoneId, request.Source, request.IdempotencyKey,
                     request.ClosedAtUtc, request.ReconciliationStatus,
                     request.ExternalReference, ct);
-                return Results.Ok(new { Id = id, Idempotent = true, Message = "Closeout recorded. Product-level zero-sales observations must still be explicitly supplied." });
+                return Results.Ok(new { Id = id, Accepted = true, Message = "Closeout recorded. Product-level zero-sales observations must still be explicitly supplied." });
             }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
             catch (KeyNotFoundException ex) { return Results.NotFound(new { Error = ex.Message }); }
