@@ -78,13 +78,8 @@ internal sealed class GetCartQueryHandler
                 continue;
             }
 
-            if (!ProductOptionSelection.AreStillValid(
-                product, item.SelectedOptionsJson, out var optionsAdditionalPrice))
-            {
-                cart.RemoveItem(item.Id);
-                changed = true;
-                continue;
-            }
+            var optionsAdditionalPrice =
+                ProductOptionSelection.GetSnapshotAdditionalPrice(item.SelectedOptionsJson);
 
             var originalUnitPrice = variant is not null
                 ? Money.Create(variant.Price, product.Price.Currency)
