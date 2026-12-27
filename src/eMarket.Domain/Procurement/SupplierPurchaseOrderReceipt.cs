@@ -46,7 +46,7 @@ public sealed class SupplierPurchaseOrderReceipt
         if (quantity <= 0) throw new ArgumentOutOfRangeException(nameof(quantity));
         if (string.IsNullOrWhiteSpace(lotCode) || lotCode.Trim().Length > 100)
             throw new ArgumentException("A lot code between 1 and 100 characters is required.", nameof(lotCode));
-        if (storageCondition?.Trim().Length > 500)
+        if (storageCondition is { } storageValue && storageValue.Trim().Length > 500)
             throw new ArgumentException("Storage condition cannot exceed 500 characters.", nameof(storageCondition));
         if (receivedAtUtc.Kind != DateTimeKind.Utc)
             throw new ArgumentException("Receipt timestamp must be UTC.", nameof(receivedAtUtc));
