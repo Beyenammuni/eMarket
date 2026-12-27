@@ -19,8 +19,8 @@ namespace eMarket.IntegrationTests;
 
 public sealed class PazoraSqlServerMigrationLifecycleTests
 {
-    private const string LatestMigration = "20261227190000_AddSupplierPurchaseOrderReceiptIdempotency";
-    private const string PreviousMigration = "20261227170000_AddVariantAwareSupplierProcurement";
+    private const string LatestMigration = "20261227210000_AddSupplierPurchaseOrderEtaTracking";
+    private const string PreviousMigration = "20261227190000_AddSupplierPurchaseOrderReceiptIdempotency";
 
     [Fact]
     public async Task SqlServer_MigratesAndRunsFefoOrderCancellationRestorationLifecycle()
@@ -99,17 +99,20 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             Assert.Contains("ProducerSupplyOffers", schemaObjects);
             Assert.Contains("OrderLotAllocations", schemaObjects);
             Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderEtaRevisions", schemaObjects);
 
             // Exercise rollback of the last migration and a clean re-apply.
             await db.Database.MigrateAsync(PreviousMigration);
             schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("OrderLotAllocations", schemaObjects);
-            Assert.DoesNotContain("SupplierPurchaseOrderReceipts", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
+            Assert.DoesNotContain("SupplierPurchaseOrderEtaRevisions", schemaObjects);
 
             await db.Database.MigrateAsync();
             schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("OrderLotAllocations", schemaObjects);
             Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderEtaRevisions", schemaObjects);
 
             // The test database is disposable. Disable only FK checks for the
             // deliberately synthetic Business/Branch/Product/User identifiers;
@@ -267,7 +270,7 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText =
             "SELECT [name] FROM sys.tables WHERE [name] IN " +
-            "('InventoryLots', 'ProducerSupplyOffers', 'OrderLotAllocations', 'SupplierPurchaseOrderReceipts');";
+            "('InventoryLots', 'ProducerSupplyOffers', 'OrderLotAllocations', 'SupplierPurchaseOrderReceipts', 'SupplierPurchaseOrderEtaRevisions');";
 
         if (command.Connection!.State != System.Data.ConnectionState.Open)
             await command.Connection.OpenAsync();
