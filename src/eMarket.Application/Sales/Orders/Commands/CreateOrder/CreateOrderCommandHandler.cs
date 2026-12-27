@@ -171,8 +171,6 @@ internal sealed class CreateOrderCommandHandler
         foreach (var cartItem in cart.Items)
         {
             var product = productsById[cartItem.ProductId];
-            var additionalPrice =
-                ProductOptionSelection.GetSnapshotAdditionalPrice(cartItem.SelectedOptionsJson);
             if (!ProductOptionSelection.AreStillValid(
                 product,
                 cartItem.SelectedOptionsJson,

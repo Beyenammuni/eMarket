@@ -464,7 +464,6 @@ public sealed class MerchantReplenishmentPlanningService(
             recommendations.Add(new MerchantProductReplenishment(
                 key.ProductId, product.ProductName, key.BranchId, branchNames[key.BranchId],
                 observedDays, daysWithSales,
-                samples.Length, daysWithSales,
                 eligibleOnHand, inboundByKey.GetValueOrDefault(key),
                 supplierScenarios, warnings, forecastValidation));
         }

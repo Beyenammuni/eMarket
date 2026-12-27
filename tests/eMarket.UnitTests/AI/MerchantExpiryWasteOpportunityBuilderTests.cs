@@ -149,7 +149,7 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         Assert.Equal("VariantInactive", opportunity.Status);
         Assert.False(opportunity.MarkdownEligible);
         Assert.Null(opportunity.MaximumSafeDiscountPercent);
-        Assert.Contains("No units were sold", opportunity.MarkdownReason);
+        Assert.Contains("variant is inactive", opportunity.MarkdownReason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

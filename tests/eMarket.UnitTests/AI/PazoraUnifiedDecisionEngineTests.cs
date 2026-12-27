@@ -249,8 +249,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
         Assert.Equal(0, forecast.DaysWithSales);
         Assert.Contains("zero baseline", forecast.Confidence);
         Assert.Contains(result.Warnings,
-      warning => warning.Contains("confirmed zero sales", StringComparison.OrdinalIgnoreCase));
-      warning => warning.Contains("no observed sales", StringComparison.OrdinalIgnoreCase));
+            warning => warning.Contains("confirmed zero sales", StringComparison.OrdinalIgnoreCase));
 
         var procurement = Assert.Single(result.ProcurementNeeds);
         Assert.Equal(0, procurement.SuggestedProcurementUnits);

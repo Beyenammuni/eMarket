@@ -40,7 +40,6 @@ public static class MerchantExpiryWasteOpportunityBuilder
             var salesTotals = productLots.Select(candidate => candidate.UnitsLast30Days).Distinct().ToArray();
             if (salesTotals.Length != 1)
                 throw new ArgumentException("Product/variant-level 30-day sales must be consistent across all lot candidates.", nameof(candidates));
-                throw new ArgumentException("Product-level 30-day sales must be consistent across all lot candidates.", nameof(candidates));
 
             var unitsLast30Days = salesTotals[0];
             var dailySalesRate = unitsLast30Days / 30m;
@@ -135,10 +134,6 @@ public static class MerchantExpiryWasteOpportunityBuilder
                         zeroDemandIsObserved
                             ? "A complete 30-day window confirms zero fulfilled sales for this variant. No markdown is recommended from zero observed demand; review assortment and stock manually."
                             : "A complete 30-day demand window is unavailable. Missing days are not treated as zero sales, so expiry exposure cannot be estimated and no markdown is recommended."));
-                    opportunities.Add(CreateOpportunity(
-                        lot, daysUntilExpiry, dailySalesRate, 0,
-                        "DemandHistoryInsufficient", false, null, null, null, null,
-                        "No units were sold in the recent 30-day window. Expiry exposure cannot be estimated from this history; review stock and data coverage manually. No markdown is recommended."));
                     continue;
                 }
 
