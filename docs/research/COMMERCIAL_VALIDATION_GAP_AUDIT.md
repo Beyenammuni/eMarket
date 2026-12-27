@@ -263,3 +263,15 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Added migration `20261227220000_AddProducerOfferBranchCoverage`, EF configuration/model snapshot, domain lifecycle tests, unified-engine branch-isolation tests, and SQL Server replenishment integration fixture coverage.
 - CI run [52168020949](https://github.com/Beyenammuni/eMarket/actions/runs/52168020949) passed: build, 401 unit tests, 6 SQL Server integration tests (including migration rollback/re-apply, branch coverage persistence/uniqueness, and branch-aware replenishment), informational vulnerability audit, and production container build.
 - Per-branch delivery capacity, coverage expiry/approval workflow, partial shipment schedules, and proof-of-delivery remain outstanding.
+
+
+## 17. Variant-scoped expiry and markdown guardrails (2026-12-27)
+
+- The expiry-waste endpoint now analyzes variant lots independently instead of excluding every variant lot or mixing variants under the product's sales rate.
+- Variant demand is used only when all 30 calendar days are represented by complete daily sales observations whose closeouts are reconciled and match the same business, branch, and business date. Missing days are not filled with zero; incomplete windows abstain.
+- FEFO depletion is grouped by product + variant, so sales for one size/pack/variant cannot consume another variant's lot exposure.
+- Variant current price is used with the product currency and the lot's recorded unit cost. The output includes the variant ID and variant name in the lot label.
+- Inactive variants are not eligible for sale or markdown. A complete 30-day window with zero sales is reported as `ZeroObservedDemand`; an incomplete window is `DemandHistoryInsufficient`.
+- Base product lots for products that have variants remain excluded because no reliable product-level demand mapping is established for those lots. Variant lots without a matching variant record are also excluded and counted.
+- The existing markdown output remains a cost-backed maximum discount ceiling that preserves a configured gross-margin floor. It is not price elasticity, optimized discount selection, or measured waste reduction.
+- Added variant-specific FEFO/markdown unit tests and complete-closeout query logic. This follow-up is awaiting full CI verification.
