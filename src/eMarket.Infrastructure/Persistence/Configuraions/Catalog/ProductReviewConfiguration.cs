@@ -23,7 +23,9 @@ public sealed class ProductReviewConfiguration : IEntityTypeConfiguration<Produc
             .HasConversion(id => id.Value, value => UserId.Create(value))
             .IsRequired();
 
-        builder.Property(x => x.OrderId).IsRequired();
+        builder.Property(x => x.OrderId)
+            .HasConversion(id => id.Value, value => OrderId.Create(value))
+            .IsRequired();
         builder.Property(x => x.Rating).IsRequired();
         builder.Property(x => x.Title).HasMaxLength(120);
         builder.Property(x => x.Comment).HasMaxLength(2000).IsRequired();
