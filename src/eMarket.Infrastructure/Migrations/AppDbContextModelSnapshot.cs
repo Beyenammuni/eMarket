@@ -3212,9 +3212,9 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("BusinessId", "BranchId", "BusinessDate", "IsComplete");
                     b.ToTable("MerchantDailySalesObservations", null, t =>
                         {
-                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_Units", "[UnitsSold] >= 0 AND [ReturnedUnits] >= 0 AND [CancelledUnits] >= 0 AND [ReturnedUnits] <= [UnitsSold]");
-                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_Revenue", "[GrossRevenue] >= 0 AND [NetRevenue] >= 0 AND [DiscountAmount] >= 0 AND [NetRevenue] <= [GrossRevenue]");
-                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_ExplicitZero", "([IsComplete] = 0 OR [CloseoutId] IS NOT NULL) AND ([IsExplicitZeroSales] = 0 OR ([IsComplete] = 1 AND [UnitsSold] = 0 AND [ReturnedUnits] = 0 AND [CancelledUnits] = 0 AND [GrossRevenue] = 0 AND [NetRevenue] = 0 AND [DiscountAmount] = 0 AND [CloseoutId] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_Units", "[UnitsSold] >= 0 AND [ReturnedUnits] >= 0 AND [CancelledUnits] >= 0");
+                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_Revenue", "[GrossRevenue] >= 0 AND [DiscountAmount] >= 0 AND [NetRevenue] <= [GrossRevenue]");
+                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_ExplicitZero", "([IsComplete] = 0 OR [CloseoutId] IS NOT NULL) AND ([IsExplicitZeroSales] = 0 OR ([IsComplete] = 1 AND [UnitsSold] = 0 AND [GrossRevenue] = 0 AND [DiscountAmount] = 0 AND [CloseoutId] IS NOT NULL))");
                         });
                 });
 
