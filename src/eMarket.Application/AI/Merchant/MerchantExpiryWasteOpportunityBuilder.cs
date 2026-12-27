@@ -134,10 +134,6 @@ public static class MerchantExpiryWasteOpportunityBuilder
                         zeroDemandIsObserved
                             ? "A complete 30-day window confirms zero fulfilled sales for this variant. No markdown is recommended from zero observed demand; review assortment and stock manually."
                             : "A complete 30-day demand window is unavailable. Missing days are not treated as zero sales, so expiry exposure cannot be estimated and no markdown is recommended."));
-                    opportunities.Add(CreateOpportunity(
-                        lot, daysUntilExpiry, dailySalesRate, 0,
-                        "DemandHistoryInsufficient", false, null, null, null, null,
-                        "No units were sold in the recent 30-day window. Expiry exposure cannot be estimated from this history; review stock and data coverage manually. No markdown is recommended."));
                     continue;
                 }
 
