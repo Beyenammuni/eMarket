@@ -106,6 +106,15 @@ public static class MerchantExpiryWasteOpportunityBuilder
                     continue;
                 }
 
+                if (lot.VariantId.HasValue && !lot.IsVariantActive)
+                {
+                    opportunities.Add(CreateOpportunity(
+                        lot, daysUntilExpiry, dailySalesRate, lot.AvailableUnits,
+                        "VariantInactive", false, null, null, null, knownCostExposure,
+                        "This product variant is inactive. Do not recommend selling or discounting its remaining lots until the variant is reactivated or the inventory is otherwise resolved."));
+                    continue;
+                }
+
                 if (lot.IsBlocked || !lot.StorageVerified)
                 {
                     opportunities.Add(CreateOpportunity(
@@ -117,10 +126,14 @@ public static class MerchantExpiryWasteOpportunityBuilder
 
                 if (unitsLast30Days == 0)
                 {
+                    var zeroDemandIsObserved = lot.HasCompleteSalesWindow;
                     opportunities.Add(CreateOpportunity(
                         lot, daysUntilExpiry, dailySalesRate, 0,
-                        "DemandHistoryInsufficient", false, null, null, null, null,
-                        "No units were sold in the recent 30-day window. Expiry exposure cannot be estimated from this history; review stock and data coverage manually. No markdown is recommended."));
+                        zeroDemandIsObserved ? "ZeroObservedDemand" : "DemandHistoryInsufficient",
+                        false, null, null, null, null,
+                        zeroDemandIsObserved
+                            ? "A complete 30-day window confirms zero fulfilled sales for this variant. No markdown is recommended from zero observed demand; review assortment and stock manually."
+                            : "A complete 30-day demand window is unavailable. Missing days are not treated as zero sales, so expiry exposure cannot be estimated and no markdown is recommended."));
                     continue;
                 }
 
@@ -244,7 +257,9 @@ public sealed record MerchantExpiryLotCandidate(
     decimal CurrentUnitPrice,
     string CurrentCurrency,
     int UnitsLast30Days,
-    Guid? VariantId = null);
+    Guid? VariantId = null,
+    bool IsVariantActive = true,
+    bool HasCompleteSalesWindow = false);
 
 public sealed record MerchantExpiryWasteOpportunity(
     Guid LotId,
