@@ -68,7 +68,7 @@ public static class MerchantRetailEvidenceEndpoints
                 var id = await service.RecordAvailabilityAsync(
                     businessId, request.BranchId, request.ProductId, request.VariantId,
                     request.CapturedAtUtc, request.OnHandUnits, request.ReservedUnits,
-                    request.SellableUnits, request.Source, request.SourceRecordKey, ct);
+                    request.UnavailableUnits, request.SellableUnits, request.Source, request.SourceRecordKey, ct);
                 return Results.Ok(new { Id = id, IsStockout = request.SellableUnits == 0 });
             }
             catch (UnauthorizedAccessException) { return Results.Forbid(); }
@@ -117,7 +117,7 @@ public sealed record MerchantDailySalesObservationRequest(
 
 public sealed record MerchantAvailabilityObservationRequest(
     Guid BranchId, Guid ProductId, Guid? VariantId, DateTime CapturedAtUtc,
-    int OnHandUnits, int ReservedUnits, int SellableUnits,
+    int OnHandUnits, int ReservedUnits, int UnavailableUnits, int SellableUnits,
     string Source, string SourceRecordKey);
 
 public sealed record MerchantUnfulfilledDemandRequest(
