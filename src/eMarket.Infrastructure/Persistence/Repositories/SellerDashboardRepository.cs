@@ -167,18 +167,23 @@ public sealed class SellerDashboardRepository(
             .Select(payment => payment.OrderId!.Value)
             .ToListAsync(cancellationToken);
 
-        var successfulCheckoutIds = await context.Orders
-     .AsNoTracking()
-     .Select(order => new
-     {
-         OrderId = order.Id.Value,
-         order.CheckoutId
-     })
-     .Where(order => successfulPaymentOrderIds.Contains(order.OrderId))
-     .Select(order => order.CheckoutId ?? order.OrderId)
-     .ToListAsync(cancellationToken);
+        // Order.Id is a converted value object. EF Core cannot translate a
+        // Contains over OrderId.Value here, so materialize only scalar mappings
+        // and perform the ID match in memory (never materialize Order entities).
+        var orderCheckoutMappings = await context.Orders
+            .AsNoTracking()
+            .Select(order => new
+            {
+                OrderId = order.Id.Value,
+                order.CheckoutId
+            })
+            .ToListAsync(cancellationToken);
 
-        var successfulCheckoutIdSet = successfulCheckoutIds.ToHashSet();
+        var successfulPaymentOrderIdSet = successfulPaymentOrderIds.ToHashSet();
+        var successfulCheckoutIdSet = orderCheckoutMappings
+            .Where(order => successfulPaymentOrderIdSet.Contains(order.OrderId))
+            .Select(order => order.CheckoutId ?? order.OrderId)
+            .ToHashSet();
 
         var sellerOrdersData = await sellerOrders
             .ToListAsync(cancellationToken);
