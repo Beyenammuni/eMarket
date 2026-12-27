@@ -114,9 +114,21 @@ public sealed class PazoraUnifiedDecisionService(
                 offer.AvailableUnits > 0 &&
                 productIds.Contains(offer.ProductId) && offer.VariantId == null &&
                 supplier.IsApproved &&
-                supplier.Status == BusinessStatus.Active
+                supplier.Status == BusinessStatus.Active &&
+                db.ProducerSupplyOfferBranchCoverages.Any(coverage =>
+                    coverage.SupplyOfferId == offer.Id &&
+                    branchIdValues.Contains(coverage.BranchId.Value) && coverage.IsActive)
             select offer)
             .ToListAsync(cancellationToken);
+
+        var offerIds = offers.Select(x => x.Id).ToArray();
+        var coverageRows = await db.ProducerSupplyOfferBranchCoverages.AsNoTracking()
+            .Where(x => offerIds.Contains(x.SupplyOfferId) &&
+                branchIdValues.Contains(x.BranchId.Value) && x.IsActive)
+            .Select(x => new { x.SupplyOfferId, BranchId = x.BranchId.Value })
+            .ToListAsync(cancellationToken);
+        var serviceableBranchesByOffer = coverageRows.GroupBy(x => x.SupplyOfferId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<Guid>)group.Select(x => x.BranchId).ToArray());
 
         var lotSnapshots = lots.Select(lot =>
         {
@@ -135,6 +147,7 @@ public sealed class PazoraUnifiedDecisionService(
         var producerOffers = offers.Select(x => new LocalProducerOffer(
             x.ProducerBusinessId.Value, x.ProductId.Value, x.AvailableUnits,
             x.UnitPrice, x.Currency, x.LeadTimeDays, x.IsLocal, x.IsVerified,
+            serviceableBranchesByOffer[x.Id],
             x.MinimumOrderQuantity, x.OrderMultipleUnits)).ToArray();
 
         var household = new HouseholdPlanningProfile(
@@ -158,7 +171,7 @@ public sealed class PazoraUnifiedDecisionService(
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Available));
         var warnings = result.Warnings.ToList();
         if (offers.Count > 0)
-            warnings.Add("Verified supplier offers do not declare branch delivery coverage; procurement allocations are candidate offers, not confirmation that a supplier can serve the selected branch.");
+            warnings.Add("Supplier offers are eligible only for branches explicitly covered by the supplier. The IsLocal flag is not treated as proof of branch serviceability.");
         if (inboundPurchaseOrders.Length > 0)
             warnings.Add("Only accepted or partially received inbound quantities with a future expected or supplier-committed ETA inside the selected planning horizon are included. Unconfirmed ETAs use the original supplier-offer lead-time estimate; overdue and out-of-horizon quantities are excluded.");
         foreach (var row in aggregateByKey)
