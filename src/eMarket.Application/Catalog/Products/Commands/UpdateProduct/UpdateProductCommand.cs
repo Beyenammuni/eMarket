@@ -12,5 +12,6 @@ public sealed record UpdateProductCommand(
     string Sku,
     Guid CategoryId,
     string? ImageUrl,
-    Currency Currency)
+    Currency Currency,
+    IReadOnlyCollection<string>? ImageUrls = null)
     : IRequest<Result<UpdateProductResponse>>;
