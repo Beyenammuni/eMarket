@@ -21,6 +21,25 @@ Do not commit API keys, secret keys, card data, TCKN, tax numbers, or IBANs to t
 
 The sandbox API base URL is `https://sandbox-api.iyzipay.com`. Production uses a different base URL and production credentials; do not switch the base URL alone. Keep the complete production cutover behind a separately reviewed deployment configuration.
 
+## Seller Pro subscription checkout
+
+Seller-plan checkout uses a separate iyzico Checkout Form callback. Configure these values for the API host; the production JSON intentionally leaves the public URLs blank so the service cannot silently redirect to localhost or the API host:
+
+```text
+Payments__SellerPlanCallbackUrl=https://<public-api-host>/api/payments/seller-plans/checkout-callback
+Payments__SellerPlanReturnUrl=https://<public-frontend-host>/seller-plans
+Payments__AllowedReturnHosts__0=<public-frontend-host>
+```
+
+- The callback URL must be publicly reachable over HTTPS.
+- The return URL must be an absolute HTTPS URL in Production.
+- The return URL hostname must match an entry in `Payments:AllowedReturnHosts`.
+- Use the frontend hostname only in `AllowedReturnHosts`; the callback URL uses the API hostname.
+- Keep the iyzico API key, secret key, and production BaseUrl in deployment secret/configuration storage.
+
+After checkout, the API retrieves the token directly from iyzico and verifies payment status, conversation ID, basket ID, price, paid price, and currency before marking the payment paid and activating the subscription. The callback redirects to the seller plans page with the associated business ID; the page then reloads the current subscription from the API. A browser return URL alone never activates a plan.
+
+
 ## Marketplace activation
 
 A Sandbox account must be enabled by iyzico as a Marketplace account. A normal Sandbox merchant account is not sufficient for:
