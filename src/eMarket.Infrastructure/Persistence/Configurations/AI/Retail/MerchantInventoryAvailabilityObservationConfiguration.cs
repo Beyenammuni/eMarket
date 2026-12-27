@@ -11,7 +11,7 @@ public sealed class MerchantInventoryAvailabilityObservationConfiguration : IEnt
         builder.ToTable("MerchantInventoryAvailabilityObservations", table =>
         {
             table.HasCheckConstraint("CK_MerchantInventoryAvailabilityObservations_Quantities",
-                "[OnHandUnits] >= 0 AND [ReservedUnits] >= 0 AND [SellableUnits] >= 0 AND [ReservedUnits] <= [OnHandUnits] AND [SellableUnits] = [OnHandUnits] - [ReservedUnits]");
+                "[OnHandUnits] >= 0 AND [ReservedUnits] >= 0 AND [UnavailableUnits] >= 0 AND [SellableUnits] >= 0 AND [ReservedUnits] + [UnavailableUnits] <= [OnHandUnits] AND [SellableUnits] = [OnHandUnits] - [ReservedUnits] - [UnavailableUnits]");
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
@@ -22,6 +22,7 @@ public sealed class MerchantInventoryAvailabilityObservationConfiguration : IEnt
         builder.Property(x => x.CapturedAtUtc).IsRequired();
         builder.Property(x => x.OnHandUnits).IsRequired();
         builder.Property(x => x.ReservedUnits).IsRequired();
+        builder.Property(x => x.UnavailableUnits).IsRequired();
         builder.Property(x => x.SellableUnits).IsRequired();
         builder.Property(x => x.Source).HasMaxLength(30).IsRequired();
         builder.Property(x => x.SourceRecordKey).HasMaxLength(180).IsRequired();
