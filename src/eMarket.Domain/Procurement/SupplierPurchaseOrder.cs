@@ -126,6 +126,8 @@ public sealed class SupplierPurchaseOrder
         EnsureUtc(nowUtc);
         if (Status is not (SupplierPurchaseOrderStatus.Accepted or SupplierPurchaseOrderStatus.PartiallyReceived))
             throw new InvalidOperationException("A supplier ETA can only be updated for an accepted or partially received purchase order.");
+        if (EtaRevision == 0 && ReceivedUnits > 0)
+            throw new InvalidOperationException("The initial supplier ETA must be recorded before the first receipt.");
         if (committedArrivalAtUtc < nowUtc)
             throw new ArgumentException("A supplier ETA must be in the future.", nameof(committedArrivalAtUtc));
         if (SupplierCommittedArrivalAtUtc == committedArrivalAtUtc)
