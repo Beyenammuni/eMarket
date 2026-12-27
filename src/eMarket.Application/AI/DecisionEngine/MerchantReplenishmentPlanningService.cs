@@ -200,7 +200,7 @@ public sealed class MerchantReplenishmentPlanningService(
 
         var inboundRows = await db.SupplierPurchaseOrders.AsNoTracking()
             .Where(x => x.BuyerBusinessId == scopedBusinessId &&
-                x.DestinationBranchId == scopedBranchId &&
+                x.DestinationBranchId == scopedBranchId && x.VariantId == null &&
                 (x.Status == SupplierPurchaseOrderStatus.Submitted ||
                  x.Status == SupplierPurchaseOrderStatus.Accepted ||
                  x.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
@@ -236,7 +236,7 @@ public sealed class MerchantReplenishmentPlanningService(
             from offer in db.ProducerSupplyOffers.AsNoTracking()
             join supplier in db.Businesses.AsNoTracking()
                 on offer.ProducerBusinessId equals supplier.Id
-            where productIds.Contains(offer.ProductId) &&
+            where productIds.Contains(offer.ProductId) && offer.VariantId == null &&
                 offer.IsVerified &&
                 offer.AvailableUnits > 0 &&
                 supplier.IsApproved &&
@@ -534,7 +534,7 @@ public sealed class MerchantReplenishmentPlanningService(
                 var inboundUnits = await db.SupplierPurchaseOrders
                     .Where(x => x.BuyerBusinessId == scopedBusinessId &&
                         x.DestinationBranchId == scopedBranchId &&
-                        x.ProductId == productId &&
+                        x.ProductId == productId && x.VariantId == null &&
                         (x.Status == SupplierPurchaseOrderStatus.Submitted ||
                          x.Status == SupplierPurchaseOrderStatus.Accepted ||
                          x.Status == SupplierPurchaseOrderStatus.PartiallyReceived))
