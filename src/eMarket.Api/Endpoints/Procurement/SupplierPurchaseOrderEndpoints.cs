@@ -74,6 +74,13 @@ public static class SupplierPurchaseOrderEndpoints
                              x.Status == SupplierPurchaseOrderStatus.PartiallyReceived))
                         .SumAsync(x => (int?)(x.OrderedUnits - x.ReceivedUnits), token) ?? 0;
 
+                    if (offer.MinimumOrderQuantity.HasValue &&
+                        request.Quantity < offer.MinimumOrderQuantity.Value)
+                        throw new InvalidOperationException("Requested quantity is below the supplier minimum order quantity.");
+                    if (offer.OrderMultipleUnits.HasValue &&
+                        request.Quantity % offer.OrderMultipleUnits.Value != 0)
+                        throw new InvalidOperationException("Requested quantity must be a multiple of the supplier order multiple.");
+
                     if (request.Quantity > offer.AvailableUnits - outstandingUnits)
                         throw new InvalidOperationException("Requested quantity exceeds the uncommitted supplier capacity.");
 
