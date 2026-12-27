@@ -73,7 +73,7 @@ public static class SupplierPurchaseOrderEndpoints
                     created = SupplierPurchaseOrder.Submit(
                         buyerId, branch.Id, offer.ProducerBusinessId, offer.Id,
                         commissionPolicy.Id, offer.ProductId, request.Quantity, offer.UnitPrice,
-                        offer.Currency, commissionPolicy.Rate, DateTime.UtcNow);
+                        offer.Currency, commissionPolicy.Rate, DateTime.UtcNow, offer.VariantId);
                     db.SupplierPurchaseOrders.Add(created);
                     await db.SaveChangesAsync(token);
                 }, ct);
@@ -135,6 +135,7 @@ public static class SupplierPurchaseOrderEndpoints
                     SupplierName = supplier.Name.Value,
                     ProductId = product.Id.Value,
                     ProductName = product.Name.Value,
+                    offer.VariantId,
                     offer.AvailableUnits,
                     offer.UnitPrice,
                     offer.Currency,
@@ -174,6 +175,7 @@ public static class SupplierPurchaseOrderEndpoints
                     SupplierBusinessId = x.SupplierBusinessId.Value,
                     DestinationBranchId = x.DestinationBranchId.Value,
                     x.SupplyOfferId, x.CommissionPolicyId, ProductId = x.ProductId.Value,
+                    x.VariantId,
                     x.OrderedUnits, x.ReceivedUnits, x.UnitPriceSnapshot,
                     x.Currency, x.OrderedAmount, x.ReceivedAmount,
                     x.CommissionRateSnapshot, x.PlatformCommissionAmount,
@@ -285,10 +287,10 @@ public static class SupplierPurchaseOrderEndpoints
                     offer.FulfillUnits(request.Quantity, nowUtc);
                     order.RecordReceipt(request.Quantity, nowUtc);
                     var inventory = await db.BranchInventories.FirstOrDefaultAsync(x =>
-                        x.BranchId == order.DestinationBranchId && x.ProductId == order.ProductId && x.VariantId == null, token);
+                        x.BranchId == order.DestinationBranchId && x.ProductId == order.ProductId && x.VariantId == order.VariantId, token);
                     if (inventory is null)
                     {
-                        inventory = BranchInventory.Create(order.DestinationBranchId, order.ProductId, null, request.Quantity);
+                        inventory = BranchInventory.Create(order.DestinationBranchId, order.ProductId, order.VariantId, request.Quantity);
                         db.BranchInventories.Add(inventory);
                     }
                     else
@@ -296,7 +298,7 @@ public static class SupplierPurchaseOrderEndpoints
                         inventory.IncreaseStock(request.Quantity);
                     }
 
-                    var lot = InventoryLot.Receive(order.DestinationBranchId, order.ProductId, null,
+                    var lot = InventoryLot.Receive(order.DestinationBranchId, order.ProductId, order.VariantId,
                         request.LotCode, DateTime.UtcNow, request.ExpiryDate, request.Quantity, request.StorageCondition,
                         order.UnitPriceSnapshot, order.Currency);
                     db.InventoryLots.Add(lot);
@@ -522,6 +524,7 @@ public static class SupplierPurchaseOrderEndpoints
         x.SupplyOfferId,
         x.CommissionPolicyId,
         ProductId = x.ProductId.Value,
+        x.VariantId,
         x.OrderedUnits,
         x.ReceivedUnits,
         x.OutstandingUnits,
