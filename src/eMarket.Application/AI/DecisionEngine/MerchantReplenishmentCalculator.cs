@@ -39,7 +39,8 @@ public static class MerchantReplenishmentCalculator
         int acceptedInboundUnits,
         int supplierAvailableUnits,
         int? minimumOrderQuantity = null,
-        int? orderMultipleUnits = null)
+        int? orderMultipleUnits = null,
+        decimal? averageDailyDemandOverride = null)
     {
         ArgumentNullException.ThrowIfNull(dailySamples);
         if (dailySamples.Count < 14)
@@ -62,8 +63,11 @@ public static class MerchantReplenishmentCalculator
         if (orderMultipleUnits is <= 0)
             throw new ArgumentOutOfRangeException(nameof(orderMultipleUnits));
 
+        if (averageDailyDemandOverride is < 0m)
+            throw new ArgumentOutOfRangeException(nameof(averageDailyDemandOverride));
+
         var values = dailySamples.Select(x => (decimal)x.UnitsSold).ToArray();
-        var average = values.Average();
+        var average = averageDailyDemandOverride ?? values.Average();
         var squaredDeviation = values.Sum(x => (x - average) * (x - average));
         var standardDeviation = (decimal)Math.Sqrt((double)(squaredDeviation / (values.Length - 1)));
 
