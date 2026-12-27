@@ -477,4 +477,4 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - Direct B2B order creation requires active offer-to-branch coverage. Merchant replenishment filters by the selected branch and rechecks coverage transactionally before creating a PO.
 - Unified procurement includes the serviceable branch set in each offer snapshot and cannot allocate a supplier offer to a branch outside that set.
 - The SQL Server replenishment fixture now includes explicit coverage; unit tests verify branch-specific allocation isolation.
-- CI for this coverage follow-up is pending.
+- CI run [52168020949](https://github.com/Beyenammuni/eMarket/actions/runs/52168020949) passed: build, 401 unit tests, 6 SQL Server integration tests, informational vulnerability audit, and production container build.
