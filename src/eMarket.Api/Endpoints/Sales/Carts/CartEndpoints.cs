@@ -35,7 +35,7 @@ public static class CartEndpoints
             .RequireRoles(Roles.Customer);
 
         group.MapDelete(
-            "/items/{productId:guid}",
+            "/items/lines/{cartItemId:guid}",
             RemoveFromCart)
             .RequireRoles(Roles.Customer);
 
@@ -45,7 +45,7 @@ public static class CartEndpoints
             .RequireRoles(Roles.Customer);
 
         group.MapPut(
-           "/items/{productId:guid}",
+           "/items/lines/{cartItemId:guid}",
            UpdateCartItem)
            .RequireRoles(eMarket.SharedKernel.Constants.Roles.Customer);
         return app;
@@ -93,22 +93,20 @@ public static class CartEndpoints
     }
 
     private static async Task<IResult> RemoveFromCart(
-     Guid productId,
-     [FromQuery] Guid? variantId,
+     Guid cartItemId,
      [FromServices] ISender sender,
      CancellationToken cancellationToken)
     {
         var result = await sender.Send(
-            new RemoveFromCartCommand(productId, variantId),
+            new RemoveFromCartCommand(cartItemId),
             cancellationToken);
 
         if (result.IsFailure)
-        {
             return ApiResults.Failure(result.Error);
-        }
 
         return Results.NoContent();
     }
+
     private static async Task<IResult> ClearCart(
         [FromServices] ISender sender,
         CancellationToken cancellationToken)
@@ -125,24 +123,16 @@ public static class CartEndpoints
         return Results.NoContent();
     }
     private static async Task<IResult> UpdateCartItem(
-        Guid productId,
+        Guid cartItemId,
         [FromBody] UpdateCartItemRequest request,
         [FromServices] ISender sender,
         CancellationToken cancellationToken)
     {
-        var command = new UpdateCartItemCommand(
-    productId,
-    request.Quantity,
-    request.VariantId);
-
-        var result = await sender.Send(
-            command,
-            cancellationToken);
+        var command = new UpdateCartItemCommand(cartItemId, request.Quantity);
+        var result = await sender.Send(command, cancellationToken);
 
         if (result.IsFailure)
-        {
             return ApiResults.Failure(result.Error);
-        }
 
         return Results.NoContent();
     }

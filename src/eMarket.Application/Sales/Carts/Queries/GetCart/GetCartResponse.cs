@@ -11,6 +11,7 @@ public sealed record GetCartResponse(
     List<CartItemResponse> Items);
 
 public sealed record CartItemResponse(
+    Guid CartItemId,
     Guid ProductId,
     Guid? VariantId,
     decimal UnitPrice,
@@ -22,4 +23,5 @@ public sealed record CartItemResponse(
     Guid BusinessId,
     string Name,
     string? ImageUrl,
+    IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);
     IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);

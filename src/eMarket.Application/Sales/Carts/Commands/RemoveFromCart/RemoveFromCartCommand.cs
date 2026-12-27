@@ -3,7 +3,4 @@ using MediatR;
 
 namespace eMarket.Application.Sales.Carts.Commands.RemoveFromCart;
 
-public sealed record RemoveFromCartCommand(
-    Guid ProductId,
-    Guid? VariantId = null)
-    : IRequest<Result>;
+public sealed record RemoveFromCartCommand(Guid CartItemId) : IRequest<Result>;

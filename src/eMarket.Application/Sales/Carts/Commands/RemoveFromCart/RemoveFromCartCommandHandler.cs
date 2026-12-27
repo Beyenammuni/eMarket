@@ -1,6 +1,5 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
-using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Sales.Carts;
 using eMarket.SharedKernel.Results;
 using MediatR;
@@ -24,31 +23,21 @@ internal sealed class RemoveFromCartCommandHandler
         _currentUser = currentUser;
     }
 
-    public async Task<Result> Handle(
-        RemoveFromCartCommand request,
-        CancellationToken cancellationToken)
+    public async Task<Result> Handle(RemoveFromCartCommand request, CancellationToken cancellationToken)
     {
-        var cart = await _cartRepository.GetActiveByUserAsync(
-            _currentUser.UserId,
-            cancellationToken);
+        var userId = _currentUser.UserId;
+        if (userId is null)
+            return Result.Failure(CartErrors.Unauthorized);
 
+        var cart = await _cartRepository.GetActiveByUserAsync(userId, cancellationToken);
         if (cart is null)
-        {
-            return Result.Failure(
-                CartErrors.EmptyCart);
-        }
-        var result = cart.RemoveItem(
-            ProductId.Create(request.ProductId),
-            request.VariantId);
+            return Result.Failure(CartErrors.EmptyCart);
 
+        var result = cart.RemoveItem(request.CartItemId);
         if (result.IsFailure)
-        {
             return result;
-        }
 
-        await _unitOfWork.SaveChangesAsync(
-            cancellationToken);
-
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 }

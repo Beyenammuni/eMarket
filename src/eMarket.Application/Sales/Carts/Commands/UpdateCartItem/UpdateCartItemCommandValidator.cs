@@ -7,7 +7,7 @@ public sealed class UpdateCartItemCommandValidator
 {
     public UpdateCartItemCommandValidator()
     {
-        RuleFor(x => x.ProductId)
+        RuleFor(x => x.CartItemId)
             .NotEmpty();
 
         RuleFor(x => x.Quantity)
