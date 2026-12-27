@@ -62,9 +62,13 @@ public static class SellerPlanFeatureEndpointExtensions
 
             if (!hasFeature)
             {
-                return ApiResults.Failure(new Error(
-                    "SellerPlan.ProFeatureRequired",
-                    "This feature requires an active PRO subscription."));
+                return Results.Json(
+                    new
+                    {
+                        Error = "This feature requires an active Pazora Pro subscription.",
+                        RequiredFeature = featureCode
+                    },
+                    statusCode: StatusCodes.Status402PaymentRequired);
             }
 
             return await next(context);
