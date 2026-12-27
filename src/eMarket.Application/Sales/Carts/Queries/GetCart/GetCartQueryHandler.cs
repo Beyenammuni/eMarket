@@ -47,6 +47,7 @@ internal sealed class GetCartQueryHandler
 
         var changed = false;
         var allocatedCartStock = new Dictionary<(Guid ProductId, Guid? VariantId), int>();
+        var stockLimitByCartItemId = new Dictionary<Guid, int>();
         foreach (var item in cart.Items.ToList())
         {
             var product = await _productRepository.GetByIdAsync(item.ProductId, cancellationToken);
@@ -119,6 +120,7 @@ internal sealed class GetCartQueryHandler
                 changed |= quantityResult.IsSuccess;
             }
 
+            stockLimitByCartItemId[item.Id] = remainingStock;
             allocatedCartStock[stockKey] = alreadyAllocated +
                 Math.Min(item.Quantity.Value, remainingStock);
         }
@@ -134,7 +136,9 @@ internal sealed class GetCartQueryHandler
                 ? product?.Variants.FirstOrDefault(x => x.Id == item.VariantId.Value)
                 : null;
 
-            var stockQuantity = variant?.StockQuantity ?? product?.StockQuantity ?? 0;
+            var stockQuantity = stockLimitByCartItemId.GetValueOrDefault(
+                item.Id,
+                variant?.StockQuantity ?? product?.StockQuantity ?? 0);
             var name = product?.Name.Value ?? "Ürün mevcut değil";
             if (variant is not null)
                 name = $"{name} - {variant.Name}";
