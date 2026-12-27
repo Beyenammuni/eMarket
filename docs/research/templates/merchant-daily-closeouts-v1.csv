@@ -1,0 +1,1 @@
+business_id,branch_id,business_date,time_zone_id,source,idempotency_key,closed_at_utc,reconciliation_status,external_reference

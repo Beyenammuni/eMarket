@@ -32,4 +32,4 @@ public sealed record BranchesFeaturesDto(bool Management);
 
 public sealed record SubscriptionsFeaturesDto(bool Management);
 
-public sealed record AiFeaturesDto(bool MerchantAssistant);
+public sealed record AiFeaturesDto(bool MerchantAssistant, bool DemandForecasting);

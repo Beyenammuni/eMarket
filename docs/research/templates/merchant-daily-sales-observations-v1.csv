@@ -1,0 +1,1 @@
+business_id,branch_id,product_id,variant_id,business_date,units_sold,returned_units,cancelled_units,gross_revenue,net_revenue,discount_amount,currency,is_complete,is_explicit_zero_sales,source,source_record_key,observed_at_utc,closeout_id

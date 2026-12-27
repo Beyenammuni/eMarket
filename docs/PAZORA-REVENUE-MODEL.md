@@ -275,3 +275,48 @@ The following are deliberately **not represented as completed**: multi-item B2C 
 Pro procurement analytics are derived from persisted supplier purchase orders and received spend, grouped by currency. They are operational reporting, not a trained or backtested forecasting model.
 The SQL Server integration test also compares the runtime EF model with the committed migration snapshot and fails with the pending operation types if they diverge.
 The migration consistency assertion reports affected tables, columns, constraints and indexes to make schema drift actionable.
+
+
+## Supplier purchase-order receiving contract
+
+- `POST /api/b2b/purchase-orders/{purchaseOrderId}/receive?buyerBusinessId={businessId}` records one delivery against an accepted purchase order.
+- Every receipt request must include an `Idempotency-Key` header (1–120 characters). Reuse the same key only when retrying the exact same receipt operation; do not generate a new key for a network retry.
+- A retry with the same key and identical quantity, lot code, expiry date, and storage condition returns the current purchase-order state without adding stock or creating another lot. The response includes `Idempotent-Replay: true`.
+- Reusing a key with a different payload returns HTTP 409. Each distinct partial delivery must use a new key and its own lot code.
+- Each accepted receipt is persisted as immutable `SupplierPurchaseOrderReceipt` history linked to the created `InventoryLot`.
+- `GET /api/b2b/purchase-orders/{purchaseOrderId}/receipts?businessId={businessId}` returns receipt history to an authorized buyer or supplier business.
+
+
+## Supplier ETA commitments and delivery reliability
+
+- Purchase orders snapshot an estimated arrival from the verified offer's `LeadTimeDays`. This estimate is not a supplier-confirmed promise.
+- After accepting an order, the supplier can confirm or revise its committed ETA:
+  - `PUT /api/seller/b2b/purchase-orders/{purchaseOrderId}/eta?supplierBusinessId={businessId}`
+  - Body: `{ "committedArrivalAtUtc": "2026-12-31T12:00:00Z", "reason": "Carrier rescheduled" }`
+- ETA changes are append-only and include revision number, previous commitment, new commitment, acting user, timestamp, and optional reason.
+- Authorized buyer/supplier users can read history:
+  - `GET /api/b2b/purchase-orders/{purchaseOrderId}/eta-history?businessId={businessId}`
+- Pro supplier reliability analytics:
+  - `GET /api/seller/b2b/procurement/supplier-reliability?businessId={businessId}&lookbackDays=365`
+  - Uses completed purchase orders and the first supplier commitment (revision 1), reports ETA coverage and observed on-time completion metrics, and marks samples below three completed orders as insufficient history.
+- Replenishment calculations include only accepted/partially received inbound quantities with a future ETA inside the candidate supplier's lead-time horizon. The unified planning workflow uses its selected planning horizon. Overdue and out-of-horizon inbound quantities are not treated as available stock.
+
+
+## Explicit supplier branch serviceability
+
+- Suppliers manage the destination branches for each offer:
+  - `PUT /api/seller/producers/offers/{offerId}/branch-coverage`
+  - Body: `{ "businessId": "{supplierBusinessId}", "branchId": "{buyerBranchId}", "isServiceable": true }`
+- The supplier must be authorized for the offer's business. The destination branch must be active and owned by an approved active buyer business.
+- `GET /api/seller/producers/offers?businessId={supplierBusinessId}` returns each offer's active `serviceableBranchIds`.
+- Buyers discover only eligible offers for a selected destination branch through `GET /api/b2b/supply-offers?businessId={buyerBusinessId}&branchId={branchId}`.
+- B2B purchase-order creation rejects offers without active coverage for the selected destination branch. Replenishment and unified procurement use the same explicit coverage boundary; `IsLocal` alone never implies serviceability.
+
+
+## Variant-aware expiry and markdown guardrails
+
+- `GET /api/seller/inventory/expiry-waste-opportunities?businessId={businessId}&branchId={branchId}&maximumExpiryHorizonDays=30&minimumMarginPercent=0` now evaluates variant lots independently.
+- Variant demand requires 30 complete calendar-day observations backed by reconciled closeouts matching the same branch and business date. Missing days are not treated as zero.
+- FEFO depletion is isolated by product + variant. Inactive variants are not eligible for markdown; complete zero-sales windows and incomplete windows have distinct statuses.
+- Variant price is paired with the product currency and the lot's recorded unit cost. The response includes `variantId`, `VariantLotsAnalyzed`, and `VariantLotsWithoutCompleteSalesHistory`.
+- The markdown remains a gross-margin-preserving maximum discount ceiling. It does not estimate elasticity, choose an optimal discount, or prove reduced waste. Base product lots for products with variants remain excluded pending a reliable variant-demand mapping.

@@ -1,4 +1,5 @@
 using eMarket.Domain.Businesses;
+using eMarket.Domain.AI.Retail;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Inventory.Entities;
@@ -13,6 +14,10 @@ namespace eMarket.Application.Common.Interfaces;
 public interface IBusinessDbContext
 {
     DbSet<Business> Businesses { get; }
+    DbSet<MerchantDailyCloseout> MerchantDailyCloseouts { get; }
+    DbSet<MerchantDailySalesObservation> MerchantDailySalesObservations { get; }
+    DbSet<MerchantInventoryAvailabilityObservation> MerchantInventoryAvailabilityObservations { get; }
+    DbSet<MerchantUnfulfilledDemandEvent> MerchantUnfulfilledDemandEvents { get; }
 
     DbSet<BusinessMember> BusinessMembers { get; }
     DbSet<Branch> Branches { get; }
@@ -22,7 +27,10 @@ public interface IBusinessDbContext
     DbSet<OrderLotAllocation> OrderLotAllocations { get; }
     DbSet<Product> Products { get; }
     DbSet<ProducerSupplyOffer> ProducerSupplyOffers { get; }
+    DbSet<ProducerSupplyOfferBranchCoverage> ProducerSupplyOfferBranchCoverages { get; }
     DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders { get; }
+    DbSet<SupplierPurchaseOrderReceipt> SupplierPurchaseOrderReceipts { get; }
+    DbSet<SupplierPurchaseOrderEtaRevision> SupplierPurchaseOrderEtaRevisions { get; }
     DbSet<B2BCommissionPolicy> B2BCommissionPolicies { get; }
     DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries { get; }
     DbSet<IyzicoSettlementBatch> IyzicoSettlementBatches { get; }

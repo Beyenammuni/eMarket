@@ -240,6 +240,13 @@ public sealed class Business : AggregateRoot<BusinessId>
         UserId userId,
         BusinessRole role)
     {
+        if (role == BusinessRole.Owner)
+        {
+            return Result.Failure(new Error(
+                "Business.OwnerTransferRequired",
+                "Use the ownership transfer workflow to assign the owner role."));
+        }
+
         if (new MemberCannotBeAddedTwiceRule(
                 _members,
                 userId)
@@ -303,6 +310,13 @@ public sealed class Business : AggregateRoot<BusinessId>
         {
             return Result.Failure(
                 BusinessErrors.MemberNotFound);
+        }
+
+        if (newRole == BusinessRole.Owner)
+        {
+            return Result.Failure(new Error(
+                "Business.OwnerTransferRequired",
+                "Use the ownership transfer workflow to assign the owner role."));
         }
 
         if (member.Role == newRole)

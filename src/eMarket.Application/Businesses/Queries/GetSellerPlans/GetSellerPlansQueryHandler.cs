@@ -1,4 +1,5 @@
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Common.Constants;
 using Microsoft.EntityFrameworkCore;
 using MediatR;
 
@@ -48,7 +49,8 @@ public sealed class GetSellerPlansQueryHandler
             features
                 .Where(x => x.SellerPlanId == plan.Id)
                 .Select(x => x.Code)
-                .ToList()
+                .ToList(),
+            SellerPlanUsageLimits.ForPlanCode(plan.Code)
         )).ToList();
     }
 }

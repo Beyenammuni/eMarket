@@ -55,7 +55,7 @@ public sealed class PazoraUnifiedDecisionService(
         var productById = products.ToDictionary(x => x.Id.Value);
 
         var lots = await db.InventoryLots.AsNoTracking()
-            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
+            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId) && x.VariantId == null)
             .ToListAsync(cancellationToken);
 
         var asOfUtc = DateTime.UtcNow;
@@ -79,17 +79,6 @@ public sealed class PazoraUnifiedDecisionService(
 
         var demandRows = salesRows.Select(x => new DailyDemandObservation(
             x.ProductId, x.BranchId, DateOnly.FromDateTime(x.SoldAtUtc), x.Quantity)).ToList();
-        for (var offset = 1; offset <= 7; offset++)
-        {
-            var observationDate = DateOnly.FromDateTime(asOfUtc.AddDays(-offset));
-            foreach (var selectedBranchId in branchIdValues)
-            foreach (var productIdValue in productIdValues)
-            {
-                if (!demandRows.Any(x => x.BranchId == selectedBranchId &&
-                    x.ProductId == productIdValue && x.Date == observationDate))
-                    demandRows.Add(new DailyDemandObservation(productIdValue, selectedBranchId, observationDate, 0));
-            }
-        }
         var demand = demandRows.ToArray();
 
         var inboundRows = await (
@@ -98,6 +87,13 @@ public sealed class PazoraUnifiedDecisionService(
                 on purchaseOrder.DestinationBranchId equals branch.Id
             where branchIdValues.Contains(branch.Id.Value) &&
                 purchaseOrder.BuyerBusinessId == branch.BusinessId &&
+                productIds.Contains(purchaseOrder.ProductId) && purchaseOrder.VariantId == null &&
+                (purchaseOrder.Status == SupplierPurchaseOrderStatus.Accepted ||
+                 purchaseOrder.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
+                purchaseOrder.OrderedUnits > purchaseOrder.ReceivedUnits &&
+                (purchaseOrder.SupplierCommittedArrivalAtUtc ?? purchaseOrder.ExpectedArrivalAtUtc) > asOfUtc &&
+                (purchaseOrder.SupplierCommittedArrivalAtUtc ?? purchaseOrder.ExpectedArrivalAtUtc) <=
+                    asOfUtc.AddDays(request.RetailPlanningHorizonDays)
                 productIds.Contains(purchaseOrder.ProductId) &&
                 (purchaseOrder.Status == SupplierPurchaseOrderStatus.Accepted ||
                  purchaseOrder.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
@@ -120,11 +116,27 @@ public sealed class PazoraUnifiedDecisionService(
                 on offer.ProducerBusinessId equals supplier.Id
             where offer.IsVerified &&
                 offer.AvailableUnits > 0 &&
+                productIds.Contains(offer.ProductId) && offer.VariantId == null &&
+                supplier.IsApproved &&
+                supplier.Status == BusinessStatus.Active &&
+                db.ProducerSupplyOfferBranchCoverages.Any(coverage =>
+                    coverage.SupplyOfferId == offer.Id &&
+                    branchIdValues.Contains(coverage.BranchId.Value) && coverage.IsActive)
+            select offer)
+            .ToListAsync(cancellationToken);
+
+        var offerIds = offers.Select(x => x.Id).ToArray();
+        var coverageRows = await db.ProducerSupplyOfferBranchCoverages.AsNoTracking()
+            .Where(x => offerIds.Contains(x.SupplyOfferId) &&
+                branchIdValues.Contains(x.BranchId.Value) && x.IsActive)
+            .Select(x => new { x.SupplyOfferId, BranchId = x.BranchId.Value })
                 productIds.Contains(offer.ProductId) &&
                 supplier.IsApproved &&
                 supplier.Status == BusinessStatus.Active
             select offer)
             .ToListAsync(cancellationToken);
+        var serviceableBranchesByOffer = coverageRows.GroupBy(x => x.SupplyOfferId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<Guid>)group.Select(x => x.BranchId).ToArray());
 
         var lotSnapshots = lots.Select(lot =>
         {
@@ -143,6 +155,7 @@ public sealed class PazoraUnifiedDecisionService(
         var producerOffers = offers.Select(x => new LocalProducerOffer(
             x.ProducerBusinessId.Value, x.ProductId.Value, x.AvailableUnits,
             x.UnitPrice, x.Currency, x.LeadTimeDays, x.IsLocal, x.IsVerified,
+            serviceableBranchesByOffer[x.Id],
             x.MinimumOrderQuantity, x.OrderMultipleUnits)).ToArray();
 
         var household = new HouseholdPlanningProfile(
@@ -157,7 +170,7 @@ public sealed class PazoraUnifiedDecisionService(
             inboundPurchaseOrders));
 
         var aggregateRows = await db.BranchInventories.AsNoTracking()
-            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId))
+            .Where(x => scopedBranchIds.Contains(x.BranchId) && productIds.Contains(x.ProductId) && x.VariantId == null)
             .Select(x => new { BranchId = x.BranchId.Value, ProductId = x.ProductId.Value, Available = x.Quantity - x.ReservedQuantity })
             .ToListAsync(cancellationToken);
         var trackedByKey = lots.GroupBy(x => (BranchId: x.BranchId.Value, ProductId: x.ProductId.Value))
@@ -165,6 +178,12 @@ public sealed class PazoraUnifiedDecisionService(
         var aggregateByKey = aggregateRows.GroupBy(x => (x.BranchId, x.ProductId))
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Available));
         var warnings = result.Warnings.ToList();
+        if (offers.Count == 0)
+            warnings.Add("No verified supplier offer with explicit coverage for the selected branches was found; procurement suggestions remain uncovered.");
+        else
+            warnings.Add("Supplier offers are eligible only for branches explicitly covered by the supplier. The IsLocal flag is not treated as proof of branch serviceability.");
+        if (inboundPurchaseOrders.Length > 0)
+            warnings.Add("Only accepted or partially received inbound quantities with a future expected or supplier-committed ETA inside the selected planning horizon are included. Unconfirmed ETAs use the original supplier-offer lead-time estimate; overdue and out-of-horizon quantities are excluded.");
         if (offers.Count > 0)
             warnings.Add("Verified supplier offers do not declare branch delivery coverage; procurement allocations are candidate offers, not confirmation that a supplier can serve the selected branch.");
         if (inboundPurchaseOrders.Length > 0)

@@ -23,6 +23,7 @@ internal sealed class AddBusinessMemberCommandHandler
     private readonly IBusinessAuthorization _authorization;
     private readonly IBusinessDbContext _businessDbContext;
     private readonly ICurrentUser _currentUser;
+    private readonly ISellerPlanUsageLimitService _usageLimitService;
 
     public AddBusinessMemberCommandHandler(
         IBusinessRepository businessRepository,
@@ -30,7 +31,8 @@ internal sealed class AddBusinessMemberCommandHandler
         IUnitOfWork unitOfWork,
         IBusinessAuthorization authorization,
         IBusinessDbContext businessDbContext,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        ISellerPlanUsageLimitService usageLimitService)
     {
         _businessRepository = businessRepository;
         _identityContext = identityContext;
@@ -38,6 +40,7 @@ internal sealed class AddBusinessMemberCommandHandler
         _authorization = authorization;
         _businessDbContext = businessDbContext;
         _currentUser = currentUser;
+        _usageLimitService = usageLimitService;
     }
 
     public async Task<Result<AddBusinessMemberResponse>> Handle(
@@ -68,6 +71,17 @@ internal sealed class AddBusinessMemberCommandHandler
         {
             return Result<AddBusinessMemberResponse>.Failure(
                 BusinessErrors.NotFound);
+        }
+
+        var limits = await _usageLimitService.GetLimitsAsync(
+            request.BusinessId, cancellationToken);
+        var activeStaffCount = business.Members.Count(x =>
+            x.IsActive && x.Role != BusinessRole.Owner);
+        if (activeStaffCount >= limits.MaxStaffMembers)
+        {
+            return Result<AddBusinessMemberResponse>.Failure(new Error(
+                "SellerPlan.StaffLimitReached",
+                $"Your current plan allows up to {limits.MaxStaffMembers} staff members, excluding the business owner."));
         }
 
         var userId =

@@ -255,7 +255,7 @@ public static class MerchantDemandBacktestEvaluator
             baselineUnits,
             CalculateWape(aggregateBaselineAbsoluteError, actualUnits),
             productResults,
-            "Days without product sales rows are treated as zero demand. Historical stockout-censored demand is not available in this source and is not corrected.",
+            "This evaluator currently interprets absent product-day rows as zero for descriptive backtest metrics because its input has no observation-completeness marker. Those metrics are not eligible to unlock purchase orders until complete daily observations are independently established. Historical stockout-censored demand is unavailable and is not corrected.",
             false,
             dailyEvaluationCount == 0 ? 0m : Math.Round(aggregateDailyAbsoluteError / dailyEvaluationCount, 2),
             CalculateWape(aggregateDailyAbsoluteError, actualUnits),

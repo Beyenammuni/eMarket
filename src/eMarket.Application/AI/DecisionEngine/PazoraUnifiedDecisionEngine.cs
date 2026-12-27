@@ -11,11 +11,11 @@ public sealed record HouseholdPlanningProfile(decimal Budget, string Currency, i
 public sealed record InventoryLotSnapshot(Guid LotId, Guid ProductId, Guid BranchId, string LotCode, int AvailableUnits, decimal UnitPrice, string Currency, DateOnly? ExpiryDate, bool StorageConditionsVerified, InventorySafetyStatus SafetyStatus, DateTime LastUpdatedUtc);
 public sealed record DailyDemandObservation(Guid ProductId, Guid BranchId, DateOnly Date, int UnitsSold);
 public sealed record InboundPurchaseOrderSnapshot(Guid ProductId, Guid BranchId, int OutstandingUnits);
-public sealed record LocalProducerOffer(Guid ProducerId, Guid ProductId, int AvailableUnits, decimal UnitPrice, string Currency, int LeadTimeDays, bool IsLocal, bool IsVerified, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null);
+public sealed record LocalProducerOffer(Guid ProducerId, Guid ProductId, int AvailableUnits, decimal UnitPrice, string Currency, int LeadTimeDays, bool IsLocal, bool IsVerified, IReadOnlyList<Guid> ServiceableBranchIds, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null);
 public sealed record UnifiedDecisionRequest(DateOnly AsOfDate, DateTime AsOfUtc, HouseholdPlanningProfile Household, IReadOnlyList<InventoryLotSnapshot> InventoryLots, IReadOnlyList<DailyDemandObservation> DemandHistory, IReadOnlyList<LocalProducerOffer> ProducerOffers, int RetailPlanningHorizonDays = 14, int NearExpiryWindowDays = 7, decimal? ProcurementBudget = null, bool PreferLocalProducers = true, IReadOnlyList<InboundPurchaseOrderSnapshot>? InboundPurchaseOrders = null);
 public sealed record HouseholdBasketAllocation(Guid ProductId, Guid LotId, Guid BranchId, string LotCode, int Quantity, decimal UnitPrice, decimal LineTotal, DateOnly? ExpiryDate);
 public sealed record HouseholdNeedResult(Guid ProductId, int RequestedUnits, int AllocatedUnits, int UnfulfilledUnits);
-public sealed record DemandForecastResult(Guid ProductId, Guid BranchId, decimal EstimatedUnits, int SampleDays, int DaysWithSales, string Confidence, string Method);
+public sealed record DemandForecastResult(Guid ProductId, Guid BranchId, decimal EstimatedUnits, int SampleDays, int DaysWithSales, string Confidence, string Method, bool IsObservationComplete = true);
 public sealed record NearExpiryLotReview(Guid LotId, Guid ProductId, Guid BranchId, string LotCode, int AvailableUnits, DateOnly ExpiryDate, int DaysUntilExpiry, string Action);
 public sealed record ProducerProcurementAllocation(Guid ProductId, Guid ProducerId, int Quantity, decimal UnitPrice, decimal LineTotal, int LeadTimeDays, bool IsLocal, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null);
 public sealed record ProcurementNeedResult(Guid ProductId, decimal ForecastDemandUnits, int EligibleStockUnits, int InboundUnits, int InventoryPositionUnits, int SuggestedProcurementUnits, int UncoveredUnits, IReadOnlyList<ProducerProcurementAllocation> Allocations);
@@ -106,15 +106,29 @@ public sealed class PazoraUnifiedDecisionEngine
         {
             var observations = request.DemandHistory.Where(x => x.ProductId == key.ProductId && x.BranchId == key.BranchId && x.Date >= firstDay && x.Date < request.AsOfDate)
                 .GroupBy(x => x.Date).ToDictionary(x => x.Key, x => x.Sum(v => v.UnitsSold));
-            var daily = Enumerable.Range(0, ForecastSampleDays).Select(offset => observations.GetValueOrDefault(firstDay.AddDays(offset))).ToArray();
-            var daysWithSales = daily.Count(x => x > 0);
-            var averageDailyUnits = daily.Sum(x => (decimal)x) / ForecastSampleDays;
-            var estimate = decimal.Round(averageDailyUnits * request.RetailPlanningHorizonDays, 1);
-            results.Add(new DemandForecastResult(key.ProductId, key.BranchId, estimate, ForecastSampleDays, daysWithSales,
-                daysWithSales >= 6 ? "Moderate historical coverage; accuracy not measured" :
-                daysWithSales > 0 ? "Low historical coverage; accuracy not measured" :
-                "No observed sales in sample; zero baseline is not evidence of zero future demand",
-                "7-calendar-day mean daily sales × retail planning horizon"));
+            var daily = Enumerable.Range(0, ForecastSampleDays)
+                .Select(offset => observations.TryGetValue(firstDay.AddDays(offset), out var units)
+                    ? (int?)units
+                    : null)
+                .ToArray();
+            var observedDays = daily.Count(x => x.HasValue);
+            var completeObservations = observedDays == ForecastSampleDays;
+            var daysWithSales = daily.Count(x => x.GetValueOrDefault() > 0);
+            var averageDailyUnits = completeObservations
+                ? daily.Sum(x => (decimal)x!.Value) / ForecastSampleDays
+                : 0m;
+            var estimate = completeObservations
+                ? decimal.Round(averageDailyUnits * request.RetailPlanningHorizonDays, 1)
+                : 0m;
+            var confidence = !completeObservations
+                ? $"Incomplete daily observations ({observedDays}/{ForecastSampleDays}); missing dates are unknown, not zero demand; procurement withheld"
+                : daysWithSales >= 6
+                    ? "Moderate historical coverage; accuracy not measured"
+                    : daysWithSales > 0
+                        ? "Low historical coverage; accuracy not measured"
+                        : "Confirmed zero sales in complete sample; zero baseline is not evidence of zero future demand";
+            results.Add(new DemandForecastResult(key.ProductId, key.BranchId, estimate, observedDays, daysWithSales,
+                confidence, "7-calendar-day mean daily sales × retail planning horizon", completeObservations));
         }
         return results;
     }
@@ -139,6 +153,11 @@ public sealed class PazoraUnifiedDecisionEngine
             var remaining = shortage;
             var allocations = new List<ProducerProcurementAllocation>();
 
+            if (!forecast.IsObservationComplete || forecast.DaysWithSales == 0)
+            {
+                warnings.Add(!forecast.IsObservationComplete
+                    ? $"Product {forecast.ProductId} has incomplete daily demand observations ({forecast.SampleDays}/{ForecastSampleDays}). Missing dates are unknown, not zero; automatic procurement was withheld."
+                    : $"Product {forecast.ProductId} has confirmed zero sales in the complete 7-day sample. Automatic procurement was withheld pending sufficient demand data.");
             if (forecast.DaysWithSales == 0)
             {
                 warnings.Add(
@@ -157,10 +176,14 @@ public sealed class PazoraUnifiedDecisionEngine
                 continue;
             }
             var offers = request.ProducerOffers.Where(x => x.ProductId == forecast.ProductId &&
+                    x.ServiceableBranchIds.Contains(forecast.BranchId) &&
                     x.Currency.Equals(currency, StringComparison.OrdinalIgnoreCase) && x.IsVerified &&
                     x.AvailableUnits > 0 && x.UnitPrice > 0 && x.LeadTimeDays <= request.RetailPlanningHorizonDays)
                 .OrderBy(x => request.PreferLocalProducers && x.IsLocal ? 0 : 1)
-                .ThenBy(x => x.UnitPrice).ThenBy(x => x.LeadTimeDays).ThenBy(x => x.ProducerId);
+                .ThenBy(x => x.UnitPrice).ThenBy(x => x.LeadTimeDays).ThenBy(x => x.ProducerId)
+                .ToArray();
+            if (offers.Length == 0 && request.ProducerOffers.Any(x => x.ProductId == forecast.ProductId))
+                warnings.Add($"No verified supplier offer explicitly covers branch {forecast.BranchId} for product {forecast.ProductId}.");
             foreach (var offer in offers)
             {
                 if (remaining == 0 || procurementBudget < offer.UnitPrice) break;
@@ -221,6 +244,9 @@ public sealed class PazoraUnifiedDecisionEngine
             throw new ArgumentException("Demand observations contain invalid identifiers or quantities.");
         if (request.ProducerOffers.Any(x => x.ProducerId == Guid.Empty || x.ProductId == Guid.Empty ||
             x.AvailableUnits < 0 || x.UnitPrice < 0 || x.LeadTimeDays < 0 ||
+            x.ServiceableBranchIds is null || x.ServiceableBranchIds.Count == 0 ||
+            x.ServiceableBranchIds.Any(branchId => branchId == Guid.Empty) ||
+            x.ServiceableBranchIds.Distinct().Count() != x.ServiceableBranchIds.Count ||
             x.MinimumOrderQuantity is <= 0 || x.OrderMultipleUnits is <= 0))
             throw new ArgumentException("Producer offers contain invalid identifiers, quantities, prices, lead times or procurement terms.");
         if (request.InboundPurchaseOrders?.Any(x => x.ProductId == Guid.Empty || x.BranchId == Guid.Empty || x.OutstandingUnits <= 0) == true)

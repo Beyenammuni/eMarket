@@ -38,13 +38,12 @@ public sealed class ActivateFreeSellerPlanCommandHandler
         if (!businessExists)
             throw new InvalidOperationException("Business not found.");
 
-        var isOwner = await _businessDb.BusinessMembers.AnyAsync(
-    x => x.BusinessId == businessId &&
-         x.UserId == userId &&
-         x.IsActive &&
-         (x.Role == BusinessRole.Owner ||
-          x.Role == BusinessRole.Manager),
-    cancellationToken);
+            var isOwner = await _businessDb.BusinessMembers.AnyAsync(
+            x => x.BusinessId == businessId &&
+                 x.UserId == userId &&
+                 x.IsActive &&
+                 x.Role == BusinessRole.Owner,
+            cancellationToken);
 
         if (!isOwner)
             throw new UnauthorizedAccessException(

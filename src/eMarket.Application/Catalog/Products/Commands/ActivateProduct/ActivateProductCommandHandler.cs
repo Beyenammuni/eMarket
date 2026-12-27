@@ -4,6 +4,7 @@ using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Catalog.Products;
 using eMarket.SharedKernel.Results;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.Catalog.Products.Commands.ActivateProduct;
 
@@ -14,17 +15,23 @@ internal sealed class ActivateProductCommandHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IBusinessAuthorization _authorization;
+    private readonly IBusinessDbContext _businessDbContext;
+    private readonly ISellerPlanUsageLimitService _usageLimitService;
 
     public ActivateProductCommandHandler(
         IProductRepository productRepository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        IBusinessAuthorization authorization)
+        IBusinessAuthorization authorization,
+        IBusinessDbContext businessDbContext,
+        ISellerPlanUsageLimitService usageLimitService)
     {
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _authorization = authorization;
+        _businessDbContext = businessDbContext;
+        _usageLimitService = usageLimitService;
     }
 
     public async Task<Result> Handle(
@@ -61,6 +68,21 @@ internal sealed class ActivateProductCommandHandler
         {
             return Result.Failure(
                 ProductErrors.NotFound);
+        }
+
+        if (product.Status != ProductStatus.Active)
+        {
+            var limits = await _usageLimitService.GetLimitsAsync(
+                businessId.Value, cancellationToken);
+            var activeProductCount = await _businessDbContext.Products
+                .CountAsync(x => x.BusinessId == businessId &&
+                    x.Status == ProductStatus.Active && !x.IsDeleted, cancellationToken);
+            if (activeProductCount >= limits.MaxProducts)
+            {
+                return Result.Failure(new Error(
+                    "SellerPlan.ProductLimitReached",
+                    $"Your current plan allows up to {limits.MaxProducts} active catalog products. Deactivate another product or upgrade your plan."));
+            }
         }
 
         var result = product.Activate();

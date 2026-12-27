@@ -1,4 +1,3 @@
-using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
 using eMarket.SharedKernel.Constants;
 using eMarket.SharedKernel.Results;
@@ -29,6 +28,12 @@ public static class SellerPlanFeatureEndpointExtensions
                 businessId = routeId;
             }
             else if (Guid.TryParse(
+                httpContext.Request.Query["businessId"].FirstOrDefault(),
+                out var queryId))
+            {
+                businessId = queryId;
+            }
+            else if (Guid.TryParse(
                 httpContext.Request.Headers["X-Business-Id"].FirstOrDefault(),
                 out var headerId))
             {
@@ -56,9 +61,13 @@ public static class SellerPlanFeatureEndpointExtensions
 
             if (!hasFeature)
             {
-                return ApiResults.Failure(new Error(
-                    "SellerPlan.ProFeatureRequired",
-                    "This feature requires an active PRO subscription."));
+                return Results.Json(
+                    new
+                    {
+                        Error = "This feature requires an active Pazora Pro subscription.",
+                        RequiredFeature = featureCode
+                    },
+                    statusCode: StatusCodes.Status402PaymentRequired);
             }
 
             return await next(context);

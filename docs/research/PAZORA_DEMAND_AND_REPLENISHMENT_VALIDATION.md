@@ -184,3 +184,18 @@ The templates cover:
 - Failed or partially fulfilled demand attempts.
 
 No authorized real merchant dataset has been supplied or evaluated. Therefore the real-world backtest, actual stockout-censored demand assessment, uncertainty calibration on merchant data, measured waste reduction, and measured commercial benefit remain outstanding. The synthetic censoring evaluator is a controlled research diagnostic only; it is not evidence from a retailer.
+
+## 11. P0 forecasting foundation safeguards
+
+The lead-time replenishment point estimate uses the most recent seven-day mean when that complete seven-day window is available. Its demand variability uses the conventional sample standard deviation over the complete lookback window, centred on that lookback window's own mean:
+
+`s = sqrt(sum((y_i - y_bar)^2) / (n - 1))`
+
+This is an explicit hybrid estimator: the recent window sets the current demand level; the longer lookback estimates dispersion. It assumes that the longer-window dispersion is a usable proxy for lead-time demand variability. It is not validated for structural breaks, trend, seasonality, intermittent demand, or autocorrelation, and it is not a calibrated probabilistic model.
+
+The merchant order-history query contains positive order-line facts, not a daily POS closeout ledger. An absent order row therefore cannot prove a complete zero-sales day. Replenishment samples now preserve absent dates as unknown and withhold supplier scenarios when the required daily sample is incomplete. The unified decision path no longer manufactures zero rows; its seven-day forecast is marked incomplete and procurement is withheld when any date lacks an explicit observation. Explicit zero-sales records remain valid observations.
+
+The backtest evaluator still has a legacy input contract without observation-completeness metadata and therefore treats absent product-day facts as zero for descriptive metrics. Its metrics are not eligible to unlock purchase orders. The calibration gate requires an explicit complete-observation assertion, at least four chronological windows, both naive baselines, and a minimum 5% relative WAPE improvement over the stronger baseline. These are conservative operational safeguards only; they do not establish statistical significance or scientific superiority.
+
+Until the daily-sales templates described in section 10 are integrated as an authoritative, branch-scoped source of explicit positive and zero observations, the merchant purchase-order gate intentionally remains closed. This is a data-availability limitation, not a forecast-quality verdict.
+

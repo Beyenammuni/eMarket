@@ -16,17 +16,20 @@ public sealed class CreateBranchCommandHandler
     private readonly IBusinessRepository _businessRepository;
     private readonly IBusinessAuthorization _businessAuthorization;
     private readonly ISellerPlanFeatureService _sellerPlanFeatureService;
+    private readonly ISellerPlanUsageLimitService _usageLimitService;
     private readonly IUnitOfWork _unitOfWork;
 
     public CreateBranchCommandHandler(
         IBusinessRepository businessRepository,
         IBusinessAuthorization businessAuthorization,
         ISellerPlanFeatureService sellerPlanFeatureService,
+        ISellerPlanUsageLimitService usageLimitService,
         IUnitOfWork unitOfWork)
     {
         _businessRepository = businessRepository;
         _businessAuthorization = businessAuthorization;
         _sellerPlanFeatureService = sellerPlanFeatureService;
+        _usageLimitService = usageLimitService;
         _unitOfWork = unitOfWork;
     }
 
@@ -69,6 +72,15 @@ public sealed class CreateBranchCommandHandler
         {
             return Result<Guid>.Failure(
                 new Error("Business.NotFound", "Business was not found."));
+        }
+
+        var limits = await _usageLimitService.GetLimitsAsync(
+            request.BusinessId, cancellationToken);
+        if (business.Branches.Count(x => x.IsActive) >= limits.MaxBranches)
+        {
+            return Result<Guid>.Failure(new Error(
+                "SellerPlan.BranchLimitReached",
+                $"Your current plan allows up to {limits.MaxBranches} branches. Upgrade your plan to add another branch."));
         }
 
         var branchResult = Branch.Create(

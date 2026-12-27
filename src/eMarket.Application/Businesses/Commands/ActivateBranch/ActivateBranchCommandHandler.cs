@@ -15,16 +15,19 @@ public sealed class ActivateBranchCommandHandler
     private readonly IBusinessAuthorization _authorization;
     private readonly ISellerPlanFeatureService _sellerPlanFeatureService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ISellerPlanUsageLimitService _usageLimitService;
 
     public ActivateBranchCommandHandler(
         IBusinessRepository businessRepository,
         IBusinessAuthorization authorization,
         ISellerPlanFeatureService sellerPlanFeatureService,
+        ISellerPlanUsageLimitService usageLimitService,
         IUnitOfWork unitOfWork)
     {
         _businessRepository = businessRepository;
         _authorization = authorization;
         _sellerPlanFeatureService = sellerPlanFeatureService;
+        _usageLimitService = usageLimitService;
         _unitOfWork = unitOfWork;
     }
 
@@ -72,6 +75,19 @@ public sealed class ActivateBranchCommandHandler
         {
             return Result.Failure(
                 new Error("Branch.NotFound", "Branch not found."));
+        }
+
+        if (!branch.IsActive)
+        {
+            var limits = await _usageLimitService.GetLimitsAsync(
+                request.BusinessId, cancellationToken);
+            var activeBranchCount = business.Branches.Count(x => x.IsActive);
+            if (activeBranchCount >= limits.MaxBranches)
+            {
+                return Result.Failure(new Error(
+                    "SellerPlan.BranchLimitReached",
+                    $"Your current plan allows up to {limits.MaxBranches} active branches. Deactivate another branch or upgrade your plan."));
+            }
         }
 
         business.ActivateBranch(branch.Id);

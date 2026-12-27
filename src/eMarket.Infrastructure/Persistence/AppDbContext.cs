@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.AI;
+using eMarket.Domain.AI.Retail;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
@@ -41,6 +42,10 @@ public sealed class AppDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
     public DbSet<MerchantAiUsageEvent> MerchantAiUsageEvents => Set<MerchantAiUsageEvent>();
+    public DbSet<MerchantDailyCloseout> MerchantDailyCloseouts => Set<MerchantDailyCloseout>();
+    public DbSet<MerchantDailySalesObservation> MerchantDailySalesObservations => Set<MerchantDailySalesObservation>();
+    public DbSet<MerchantInventoryAvailabilityObservation> MerchantInventoryAvailabilityObservations => Set<MerchantInventoryAvailabilityObservation>();
+    public DbSet<MerchantUnfulfilledDemandEvent> MerchantUnfulfilledDemandEvents => Set<MerchantUnfulfilledDemandEvent>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
     public DbSet<CustomerWishlistItem> CustomerWishlistItems => Set<CustomerWishlistItem>();
     public DbSet<Business> Businesses => Set<Business>();
@@ -56,7 +61,10 @@ public sealed class AppDbContext : DbContext
     public DbSet<BusinessMember> BusinessMembers => Set<BusinessMember>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<ProducerSupplyOffer> ProducerSupplyOffers => Set<ProducerSupplyOffer>();
+    public DbSet<ProducerSupplyOfferBranchCoverage> ProducerSupplyOfferBranchCoverages => Set<ProducerSupplyOfferBranchCoverage>();
     public DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders => Set<SupplierPurchaseOrder>();
+    public DbSet<SupplierPurchaseOrderReceipt> SupplierPurchaseOrderReceipts => Set<SupplierPurchaseOrderReceipt>();
+    public DbSet<SupplierPurchaseOrderEtaRevision> SupplierPurchaseOrderEtaRevisions => Set<SupplierPurchaseOrderEtaRevision>();
     public DbSet<B2BCommissionPolicy> B2BCommissionPolicies => Set<B2BCommissionPolicy>();
     public DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries => Set<PlatformRevenueLedgerEntry>();
     public DbSet<IyzicoSettlementBatch> IyzicoSettlementBatches => Set<IyzicoSettlementBatch>();

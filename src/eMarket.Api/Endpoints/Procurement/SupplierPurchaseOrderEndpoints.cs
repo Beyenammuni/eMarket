@@ -52,6 +52,13 @@ public static class SupplierPurchaseOrderEndpoints
                     if (offer is null)
                         throw new KeyNotFoundException("Verified supply offer was not found.");
 
+                    if (offer.VariantId.HasValue &&
+                        !await db.Products.AnyAsync(product =>
+                            product.Id == offer.ProductId &&
+                            product.Variants.Any(variant =>
+                                variant.Id == offer.VariantId.Value && variant.IsActive), token))
+                        throw new InvalidOperationException("The variant on this supplier offer is no longer active.");
+
                     if (offer.ProducerBusinessId == buyerId)
                         throw new InvalidOperationException("A business cannot place a purchase order with itself.");
 
@@ -60,6 +67,11 @@ public static class SupplierPurchaseOrderEndpoints
                     if (!supplierActive)
                         throw new InvalidOperationException("Supplier business is not active.");
 
+                    var hasBranchCoverage = await db.ProducerSupplyOfferBranchCoverages.AnyAsync(x =>
+                        x.SupplyOfferId == offer.Id && x.BranchId == branch.Id && x.IsActive, token);
+                    if (!hasBranchCoverage)
+                        throw new InvalidOperationException("The supplier has not explicitly confirmed delivery coverage for this destination branch.");
+
                     var outstandingUnits = await db.SupplierPurchaseOrders
                         .Where(x => x.SupplyOfferId == offer.Id &&
                             (x.Status == SupplierPurchaseOrderStatus.Submitted ||
@@ -67,13 +79,20 @@ public static class SupplierPurchaseOrderEndpoints
                              x.Status == SupplierPurchaseOrderStatus.PartiallyReceived))
                         .SumAsync(x => (int?)(x.OrderedUnits - x.ReceivedUnits), token) ?? 0;
 
+                    if (offer.MinimumOrderQuantity.HasValue &&
+                        request.Quantity < offer.MinimumOrderQuantity.Value)
+                        throw new InvalidOperationException("Requested quantity is below the supplier minimum order quantity.");
+                    if (offer.OrderMultipleUnits.HasValue &&
+                        request.Quantity % offer.OrderMultipleUnits.Value != 0)
+                        throw new InvalidOperationException("Requested quantity must be a multiple of the supplier order multiple.");
+
                     if (request.Quantity > offer.AvailableUnits - outstandingUnits)
                         throw new InvalidOperationException("Requested quantity exceeds the uncommitted supplier capacity.");
 
                     created = SupplierPurchaseOrder.Submit(
                         buyerId, branch.Id, offer.ProducerBusinessId, offer.Id,
                         commissionPolicy.Id, offer.ProductId, request.Quantity, offer.UnitPrice,
-                        offer.Currency, commissionPolicy.Rate, DateTime.UtcNow);
+                        offer.Currency, commissionPolicy.Rate, DateTime.UtcNow, offer.VariantId, offer.LeadTimeDays);
                     db.SupplierPurchaseOrders.Add(created);
                     await db.SaveChangesAsync(token);
                 }, ct);
@@ -106,17 +125,21 @@ public static class SupplierPurchaseOrderEndpoints
 
 
         app.MapGet("/api/b2b/supply-offers", async (
-            Guid businessId, ICurrentUser currentUser,
+            Guid businessId, Guid branchId, ICurrentUser currentUser,
             IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
         {
             if (!currentUser.IsAuthenticated || currentUser.UserId is null)
                 return Results.Unauthorized();
-            if (businessId == Guid.Empty)
-                return Results.BadRequest(new { Error = "A valid buyer businessId is required." });
+            if (businessId == Guid.Empty || branchId == Guid.Empty)
+                return Results.BadRequest(new { Error = "Valid buyer businessId and destination branchId are required." });
 
             var buyerId = BusinessId.Create(businessId);
             if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
+            var branchIsActive = await db.Branches.AsNoTracking().AnyAsync(x =>
+                x.Id.Value == branchId && x.BusinessId == buyerId && x.IsActive, ct);
+            if (!branchIsActive)
+                return Results.BadRequest(new { Error = "Destination branch is not active or does not belong to the buyer." });
 
             var offers = await (
                 from offer in db.ProducerSupplyOffers.AsNoTracking()
@@ -126,7 +149,11 @@ public static class SupplierPurchaseOrderEndpoints
                     on offer.ProductId equals product.Id
                 where offer.IsVerified && offer.AvailableUnits > 0 &&
                     offer.ProducerBusinessId != buyerId &&
-                    supplier.Status == BusinessStatus.Active && !product.IsDeleted
+                    supplier.IsApproved && supplier.Status == BusinessStatus.Active &&
+                    !product.IsDeleted &&
+                    db.ProducerSupplyOfferBranchCoverages.Any(coverage =>
+                        coverage.SupplyOfferId == offer.Id &&
+                        coverage.BranchId.Value == branchId && coverage.IsActive)
                 orderby offer.IsLocal descending, offer.UnitPrice ascending
                 select new
                 {
@@ -135,6 +162,7 @@ public static class SupplierPurchaseOrderEndpoints
                     SupplierName = supplier.Name.Value,
                     ProductId = product.Id.Value,
                     ProductName = product.Name.Value,
+                    offer.VariantId,
                     offer.AvailableUnits,
                     offer.UnitPrice,
                     offer.Currency,
@@ -145,7 +173,7 @@ public static class SupplierPurchaseOrderEndpoints
                     offer.VerifiedAtUtc
                 }).ToListAsync(ct);
 
-            return Results.Ok(new { BuyerBusinessId = businessId, Offers = offers });
+            return Results.Ok(new { BuyerBusinessId = businessId, DestinationBranchId = branchId, Offers = offers });
         })
         .RequireAuthorization()
         .WithName("GetB2BSupplyOffers")
@@ -174,17 +202,59 @@ public static class SupplierPurchaseOrderEndpoints
                     SupplierBusinessId = x.SupplierBusinessId.Value,
                     DestinationBranchId = x.DestinationBranchId.Value,
                     x.SupplyOfferId, x.CommissionPolicyId, ProductId = x.ProductId.Value,
+                    x.VariantId,
                     x.OrderedUnits, x.ReceivedUnits, x.UnitPriceSnapshot,
                     x.Currency, x.OrderedAmount, x.ReceivedAmount,
                     x.CommissionRateSnapshot, x.PlatformCommissionAmount,
                     x.SupplierPayableAmount, Status = x.Status.ToString(), x.PaymentConfirmedAtUtc,
-                    x.CreatedAtUtc, x.AcceptedAtUtc, x.CompletedAtUtc
+                    x.CreatedAtUtc, x.AcceptedAtUtc, x.CompletedAtUtc,
+                    x.ExpectedArrivalAtUtc, x.SupplierCommittedArrivalAtUtc, x.EtaRevision
                 }).ToListAsync(ct);
 
             return Results.Ok(new { BusinessId = businessId, PurchaseOrders = orders });
         })
         .RequireAuthorization()
         .WithName("GetSupplierPurchaseOrders")
+        .WithTags("B2B Procurement");
+
+        app.MapGet("/api/b2b/purchase-orders/{purchaseOrderId:guid}/receipts", async (
+            Guid purchaseOrderId, Guid businessId,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (purchaseOrderId == Guid.Empty || businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "Valid order and business IDs are required." });
+
+            var scopedId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(scopedId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            var orderExists = await db.SupplierPurchaseOrders.AsNoTracking().AnyAsync(x =>
+                x.Id == purchaseOrderId &&
+                (x.BuyerBusinessId == scopedId || x.SupplierBusinessId == scopedId), ct);
+            if (!orderExists) return Results.NotFound();
+
+            var receipts = await db.SupplierPurchaseOrderReceipts.AsNoTracking()
+                .Where(x => x.SupplierPurchaseOrderId == purchaseOrderId)
+                .OrderBy(x => x.ReceivedAtUtc)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.SupplierPurchaseOrderId,
+                    x.InventoryLotId,
+                    x.Quantity,
+                    x.LotCode,
+                    x.ExpiryDate,
+                    x.StorageCondition,
+                    x.ReceivedAtUtc
+                }).ToListAsync(ct);
+
+            return Results.Ok(new { PurchaseOrderId = purchaseOrderId, Receipts = receipts });
+        })
+        .RequireAuthorization()
+        .WithName("GetSupplierPurchaseOrderReceipts")
         .WithTags("B2B Procurement");
 
         app.MapPost("/api/seller/b2b/purchase-orders/{purchaseOrderId:guid}/accept", async (
@@ -216,6 +286,108 @@ public static class SupplierPurchaseOrderEndpoints
         })
         .RequireAuthorization()
         .WithName("AcceptSupplierPurchaseOrder")
+        .WithTags("B2B Procurement");
+
+        app.MapPut("/api/seller/b2b/purchase-orders/{purchaseOrderId:guid}/eta", async (
+            Guid purchaseOrderId, Guid supplierBusinessId,
+            UpdateSupplierPurchaseOrderEtaRequest request,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (purchaseOrderId == Guid.Empty || supplierBusinessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "Valid order and supplier business IDs are required." });
+
+            var supplierId = BusinessId.Create(supplierBusinessId);
+            if (!await authorization.HasPermissionAsync(supplierId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            SupplierPurchaseOrder? updated = null;
+            try
+            {
+                await db.ExecuteInSerializableTransactionAsync(async token =>
+                {
+                    var order = await db.SupplierPurchaseOrders.FirstOrDefaultAsync(x =>
+                        x.Id == purchaseOrderId && x.SupplierBusinessId == supplierId, token);
+                    if (order is null) throw new KeyNotFoundException();
+
+                    var nowUtc = DateTime.UtcNow;
+                    // SQL Server datetime2 values are materialized with Unspecified Kind;
+                    // restore the repository's UTC convention before creating the audit record.
+                    DateTime? previousEta = order.SupplierCommittedArrivalAtUtc.HasValue
+                        ? DateTime.SpecifyKind(order.SupplierCommittedArrivalAtUtc.Value, DateTimeKind.Utc)
+                        : null;
+                    var revision = order.UpdateSupplierCommittedArrival(request.CommittedArrivalAtUtc, nowUtc);
+                    db.SupplierPurchaseOrderEtaRevisions.Add(SupplierPurchaseOrderEtaRevision.Record(
+                        order.Id, revision, previousEta, request.CommittedArrivalAtUtc,
+                        currentUser.UserId!, request.Reason, nowUtc));
+                    updated = order;
+                    await db.SaveChangesAsync(token);
+                }, ct);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Conflict(new { Error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { Error = ex.Message });
+            }
+
+            return Results.Ok(ToResponse(updated!));
+        })
+        .RequireAuthorization()
+        .WithName("UpdateSupplierPurchaseOrderEta")
+        .WithTags("B2B Procurement");
+
+        app.MapGet("/api/b2b/purchase-orders/{purchaseOrderId:guid}/eta-history", async (
+            Guid purchaseOrderId, Guid businessId,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (purchaseOrderId == Guid.Empty || businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "Valid order and business IDs are required." });
+
+            var scopedId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(scopedId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            var order = await db.SupplierPurchaseOrders.AsNoTracking().FirstOrDefaultAsync(x =>
+                x.Id == purchaseOrderId &&
+                (x.BuyerBusinessId == scopedId || x.SupplierBusinessId == scopedId), ct);
+            if (order is null) return Results.NotFound();
+
+            var revisions = await db.SupplierPurchaseOrderEtaRevisions.AsNoTracking()
+                .Where(x => x.SupplierPurchaseOrderId == purchaseOrderId)
+                .OrderBy(x => x.RevisionNumber)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.RevisionNumber,
+                    x.PreviousCommittedArrivalAtUtc,
+                    x.CommittedArrivalAtUtc,
+                    ChangedByUserId = x.ChangedByUserId.Value,
+                    x.Reason,
+                    x.ChangedAtUtc
+                }).ToListAsync(ct);
+
+            return Results.Ok(new
+            {
+                PurchaseOrderId = purchaseOrderId,
+                order.ExpectedArrivalAtUtc,
+                order.SupplierCommittedArrivalAtUtc,
+                EtaRevisionHistory = revisions
+            });
+        })
+        .RequireAuthorization()
+        .WithName("GetSupplierPurchaseOrderEtaHistory")
         .WithTags("B2B Procurement");
 
         app.MapPost("/api/seller/b2b/purchase-orders/{purchaseOrderId:guid}/reject", async (
@@ -252,6 +424,7 @@ public static class SupplierPurchaseOrderEndpoints
         app.MapPost("/api/b2b/purchase-orders/{purchaseOrderId:guid}/receive", async (
             Guid purchaseOrderId, Guid buyerBusinessId,
             ReceiveSupplierPurchaseOrderRequest request,
+            HttpContext httpContext,
             ICurrentUser currentUser, IBusinessAuthorization authorization,
             IBusinessDbContext db, CancellationToken ct) =>
         {
@@ -261,11 +434,16 @@ public static class SupplierPurchaseOrderEndpoints
                 request.Quantity <= 0 || string.IsNullOrWhiteSpace(request.LotCode))
                 return Results.BadRequest(new { Error = "Valid order, buyer, lot code and positive received quantity are required." });
 
+            var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].ToString().Trim();
+            if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 120)
+                return Results.BadRequest(new { Error = "A valid Idempotency-Key header (1-120 characters) is required for receipt." });
+
             var buyerId = BusinessId.Create(buyerBusinessId);
             if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
 
             SupplierPurchaseOrder? updated = null;
+            var idempotentReplay = false;
             try
             {
                 await db.ExecuteInSerializableTransactionAsync(async token =>
@@ -273,6 +451,20 @@ public static class SupplierPurchaseOrderEndpoints
                     var order = await db.SupplierPurchaseOrders.FirstOrDefaultAsync(x =>
                         x.Id == purchaseOrderId && x.BuyerBusinessId == buyerId, token);
                     if (order is null) throw new KeyNotFoundException();
+
+                    var priorReceipt = await db.SupplierPurchaseOrderReceipts.FirstOrDefaultAsync(x =>
+                        x.SupplierPurchaseOrderId == purchaseOrderId &&
+                        x.IdempotencyKey == idempotencyKey, token);
+                    if (priorReceipt is not null)
+                    {
+                        if (!priorReceipt.MatchesRequest(
+                            request.Quantity, request.LotCode, request.ExpiryDate, request.StorageCondition))
+                            throw new InvalidOperationException("This Idempotency-Key was already used with a different receipt payload.");
+                        updated = order;
+                        idempotentReplay = true;
+                        return;
+                    }
+
                     var duplicateLot = await db.InventoryLots.AnyAsync(x =>
                         x.BranchId == order.DestinationBranchId && x.LotCode == request.LotCode.Trim(), token);
                     if (duplicateLot) throw new InvalidOperationException("This lot code already exists in the destination branch.");
@@ -285,10 +477,10 @@ public static class SupplierPurchaseOrderEndpoints
                     offer.FulfillUnits(request.Quantity, nowUtc);
                     order.RecordReceipt(request.Quantity, nowUtc);
                     var inventory = await db.BranchInventories.FirstOrDefaultAsync(x =>
-                        x.BranchId == order.DestinationBranchId && x.ProductId == order.ProductId && x.VariantId == null, token);
+                        x.BranchId == order.DestinationBranchId && x.ProductId == order.ProductId && x.VariantId == order.VariantId, token);
                     if (inventory is null)
                     {
-                        inventory = BranchInventory.Create(order.DestinationBranchId, order.ProductId, null, request.Quantity);
+                        inventory = BranchInventory.Create(order.DestinationBranchId, order.ProductId, order.VariantId, request.Quantity);
                         db.BranchInventories.Add(inventory);
                     }
                     else
@@ -296,10 +488,13 @@ public static class SupplierPurchaseOrderEndpoints
                         inventory.IncreaseStock(request.Quantity);
                     }
 
-                    var lot = InventoryLot.Receive(order.DestinationBranchId, order.ProductId, null,
-                        request.LotCode, DateTime.UtcNow, request.ExpiryDate, request.Quantity, request.StorageCondition,
+                    var lot = InventoryLot.Receive(order.DestinationBranchId, order.ProductId, order.VariantId,
+                        request.LotCode, nowUtc, request.ExpiryDate, request.Quantity, request.StorageCondition,
                         order.UnitPriceSnapshot, order.Currency);
                     db.InventoryLots.Add(lot);
+                    db.SupplierPurchaseOrderReceipts.Add(SupplierPurchaseOrderReceipt.Record(
+                        order.Id, lot.Id, idempotencyKey, request.Quantity, request.LotCode,
+                        request.ExpiryDate, request.StorageCondition, nowUtc));
                     updated = order;
                     await db.SaveChangesAsync(token);
                 }, ct);
@@ -317,6 +512,8 @@ public static class SupplierPurchaseOrderEndpoints
                 return Results.BadRequest(new { Error = ex.Message });
             }
 
+            if (idempotentReplay)
+                httpContext.Response.Headers["Idempotent-Replay"] = "true";
             return Results.Ok(ToResponse(updated!));
         })
         .RequireAuthorization()
@@ -449,6 +646,103 @@ public static class SupplierPurchaseOrderEndpoints
         .WithTags("B2B Procurement", "Pazora Pro");
 
 
+        app.MapGet("/api/seller/b2b/procurement/supplier-reliability", async (
+            Guid businessId, int? lookbackDays,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            ISellerPlanFeatureService planFeatures,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "A valid buyer businessId is required." });
+
+            var days = lookbackDays ?? 365;
+            if (days is < 30 or > 730)
+                return Results.BadRequest(new { Error = "lookbackDays must be between 30 and 730." });
+
+            var buyerId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+            if (!await planFeatures.HasFeatureAsync(businessId,
+                SellerPlanFeatureCodes.Procurement.AdvancedAnalytics, ct))
+                return Results.Json(new
+                {
+                    Error = "Supplier reliability analytics requires Pazora Pro.",
+                    RequiredFeature = SellerPlanFeatureCodes.Procurement.AdvancedAnalytics
+                }, statusCode: StatusCodes.Status402PaymentRequired);
+
+            var fromUtc = DateTime.UtcNow.AddDays(-days);
+            var completedOrders = await db.SupplierPurchaseOrders.AsNoTracking()
+                .Where(x => x.BuyerBusinessId == buyerId &&
+                    x.Status == SupplierPurchaseOrderStatus.Received &&
+                    x.CompletedAtUtc.HasValue && x.CreatedAtUtc >= fromUtc)
+                .Select(x => new
+                {
+                    x.Id,
+                    SupplierBusinessId = x.SupplierBusinessId.Value,
+                    x.CompletedAtUtc
+                }).ToListAsync(ct);
+
+            var orderIds = completedOrders.Select(x => x.Id).ToArray();
+            var firstCommitments = await db.SupplierPurchaseOrderEtaRevisions.AsNoTracking()
+                .Where(x => orderIds.Contains(x.SupplierPurchaseOrderId) && x.RevisionNumber == 1)
+                .Select(x => new { x.SupplierPurchaseOrderId, x.CommittedArrivalAtUtc })
+                .ToListAsync(ct);
+            var firstEtaByOrder = firstCommitments.ToDictionary(
+                x => x.SupplierPurchaseOrderId, x => x.CommittedArrivalAtUtc);
+
+            var supplierIds = completedOrders.Select(x => x.SupplierBusinessId).Distinct().ToArray();
+            var supplierNames = supplierIds.Length == 0
+                ? new Dictionary<Guid, string>()
+                : await db.Businesses.AsNoTracking()
+                    .Where(x => supplierIds.Contains(x.Id.Value))
+                    .Select(x => new { Id = x.Id.Value, Name = x.Name.Value })
+                    .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+
+            var supplierMetrics = completedOrders.GroupBy(x => x.SupplierBusinessId)
+                .Select(group =>
+                {
+                    var evaluated = group
+                        .Where(order => firstEtaByOrder.ContainsKey(order.Id))
+                        .Select(order => (order.CompletedAtUtc!.Value - firstEtaByOrder[order.Id]).TotalHours)
+                        .ToArray();
+                    var evaluatedCount = evaluated.Length;
+                    var onTimeCount = evaluated.Count(delta => delta <= 0d);
+                    return new
+                    {
+                        SupplierBusinessId = group.Key,
+                        SupplierName = supplierNames.GetValueOrDefault(group.Key, "Unknown supplier"),
+                        CompletedOrders = group.Count(),
+                        OrdersWithInitialCommittedEta = evaluatedCount,
+                        EtaCoverageRate = group.Count() == 0 ? 0m :
+                            decimal.Round(evaluatedCount * 100m / group.Count(), 2),
+                        OnTimeCompletionRate = evaluatedCount == 0 ? (decimal?)null :
+                            decimal.Round(onTimeCount * 100m / evaluatedCount, 2),
+                        AverageCompletionDeltaHours = evaluatedCount == 0 ? (double?)null :
+                            Math.Round(evaluated.Average(), 2),
+                        AverageLatenessHours = evaluatedCount == 0 ? (double?)null :
+                            Math.Round(evaluated.Average(delta => Math.Max(0d, delta)), 2),
+                        SampleSufficient = evaluatedCount >= 3,
+                        EvidenceStatus = evaluatedCount >= 3 ? "ObservedSample" : "InsufficientHistory"
+                    };
+                })
+                .OrderByDescending(x => x.CompletedOrders)
+                .ToList();
+
+            return Results.Ok(new
+            {
+                BusinessId = businessId,
+                LookbackDays = days,
+                GeneratedAtUtc = DateTime.UtcNow,
+                MetricsUseFirstSupplierEtaCommitment = true,
+                SupplierReliability = supplierMetrics
+            });
+        })
+        .RequireAuthorization()
+        .WithName("GetSupplierReliabilityMetrics")
+        .WithTags("B2B Procurement", "Pazora Pro");
+
         app.MapGet("/api/admin/marketplace/b2b-commission-policy", async (
             ICurrentUser currentUser, IBusinessDbContext db, CancellationToken ct) =>
         {
@@ -522,6 +816,7 @@ public static class SupplierPurchaseOrderEndpoints
         x.SupplyOfferId,
         x.CommissionPolicyId,
         ProductId = x.ProductId.Value,
+        x.VariantId,
         x.OrderedUnits,
         x.ReceivedUnits,
         x.OutstandingUnits,
@@ -536,7 +831,10 @@ public static class SupplierPurchaseOrderEndpoints
         x.PaymentConfirmedAtUtc,
         x.CreatedAtUtc,
         x.AcceptedAtUtc,
-        x.CompletedAtUtc
+        x.CompletedAtUtc,
+        x.ExpectedArrivalAtUtc,
+        x.SupplierCommittedArrivalAtUtc,
+        x.EtaRevision
     };
 }
 
@@ -547,3 +845,5 @@ public sealed record ReceiveSupplierPurchaseOrderRequest(
     int Quantity, string LotCode, DateOnly? ExpiryDate, string? StorageCondition);
 
 public sealed record UpdateB2BCommissionPolicyRequest(decimal Rate);
+
+public sealed record UpdateSupplierPurchaseOrderEtaRequest(DateTime CommittedArrivalAtUtc, string? Reason);

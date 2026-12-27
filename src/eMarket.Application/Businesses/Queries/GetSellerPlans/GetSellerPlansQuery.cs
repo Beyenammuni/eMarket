@@ -1,4 +1,5 @@
 using MediatR;
+using eMarket.Application.Common.Constants;
 
 namespace eMarket.Application.Businesses.Queries.GetSellerPlans;
 
@@ -15,5 +16,6 @@ public sealed record SellerPlanDto(
     int DurationDays,
     bool IsActive,
     DateTime UpdatedAt,
-    IReadOnlyList<string> Features
+    IReadOnlyList<string> Features,
+    SellerPlanUsageLimits UsageLimits
 );

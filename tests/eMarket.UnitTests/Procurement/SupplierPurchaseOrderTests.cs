@@ -14,7 +14,75 @@ public sealed class SupplierPurchaseOrderTests
             ProductId.New(), units, 25m, "TRY", commissionRate, Now);
 
     [Fact]
+    public void Submit_SnapshotsVariantIdentityWithoutChangingLegacyProductOnlyOrders()
+    {
+        var productId = ProductId.New();
+        var variantId = Guid.NewGuid();
+        var supplier = BusinessId.New();
+        var buyer = BusinessId.New();
+
+        var variantOrder = SupplierPurchaseOrder.Submit(
+            buyer, BranchId.New(), supplier, Guid.NewGuid(), Guid.NewGuid(),
+            productId, 3, 42m, "TRY", 2m, Now, variantId);
+        var legacyOrder = SupplierPurchaseOrder.Submit(
+            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(),
+            ProductId.New(), 2, 20m, "TRY", 2m, Now);
+
+        Assert.Equal(productId, variantOrder.ProductId);
+        Assert.Equal(variantId, variantOrder.VariantId);
+        Assert.Null(legacyOrder.VariantId);
+    }
+
+    [Fact]
+    public void Submit_SnapshotsExpectedArrivalFromSupplierOfferLeadTime()
+    {
+        var now = Now;
+        var order = SupplierPurchaseOrder.Submit(
+            BusinessId.New(), BranchId.New(), BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(),
+            ProductId.New(), 4, 15m, "TRY", 2m, now, leadTimeDays: 6);
+
+        Assert.Equal(now.AddDays(6), order.ExpectedArrivalAtUtc);
+        Assert.Null(order.SupplierCommittedArrivalAtUtc);
+        Assert.Equal(0, order.EtaRevision);
+    }
+
+    [Fact]
+    public void SupplierEta_RequiresAcceptedOrderAndIncrementsRevision()
+    {
+        var order = Create();
+        var firstEta = Now.AddDays(3);
+        Assert.Throws<InvalidOperationException>(() =>
+            order.UpdateSupplierCommittedArrival(firstEta, Now.AddMinutes(1)));
+
+        order.Accept(Now.AddMinutes(1));
+        Assert.Equal(1, order.UpdateSupplierCommittedArrival(firstEta, Now.AddMinutes(2)));
+        Assert.Equal(firstEta, order.SupplierCommittedArrivalAtUtc);
+        order.RecordReceipt(2, Now.AddMinutes(2).AddSeconds(30));
+
+        var secondEta = Now.AddDays(4);
+        Assert.Equal(2, order.UpdateSupplierCommittedArrival(secondEta, Now.AddMinutes(3)));
+        Assert.Equal(secondEta, order.SupplierCommittedArrivalAtUtc);
+        Assert.Equal(2, order.EtaRevision);
+        Assert.Throws<InvalidOperationException>(() =>
+            order.UpdateSupplierCommittedArrival(secondEta, Now.AddMinutes(4)));
+        Assert.Throws<ArgumentException>(() =>
+            order.UpdateSupplierCommittedArrival(Now.AddMinutes(2), Now.AddMinutes(4)));
+    }
+
+    [Fact]
+    public void SupplierEta_CannotBeFirstDeclaredAfterPartialReceipt()
+    {
+        var order = Create();
+        order.Accept(Now.AddMinutes(1));
+        order.RecordReceipt(2, Now.AddMinutes(2));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            order.UpdateSupplierCommittedArrival(Now.AddDays(2), Now.AddMinutes(3)));
+    }
+
+    [Fact]
     public void Submit_SnapshotsCommercialTermsAndStartsSubmitted()
+
     {
         var order = Create();
 

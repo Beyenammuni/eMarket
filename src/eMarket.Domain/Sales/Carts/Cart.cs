@@ -97,13 +97,6 @@ public sealed class Cart : AggregateRoot<CartId>
         _items.Add(new CartItem(
             Id, productId, variantId, variantName,
             unitPrice, quantity, selectedOptionsJson));
-            Id,
-            productId,
-            variantId,
-            variantName,
-            unitPrice,
-            quantity,
-            selectedOptionsJson));
 
         UpdatedAt = DateTime.UtcNow;
         AddDomainEvent(new CartItemAddedDomainEvent(Id, productId));

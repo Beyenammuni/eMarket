@@ -1,6 +1,7 @@
 using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
 using eMarket.Application.Businesses.Commands.CompleteSellerPlanCheckout;
+using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Sales.Payments.Commands.CompleteOrderCheckout;
@@ -13,6 +14,7 @@ using eMarket.Domain.Payments;
 using eMarket.SharedKernel.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 namespace eMarket.Api.Endpoints.Payments;
 
 public static class PaymentEndpoints
@@ -273,6 +275,8 @@ public static class PaymentEndpoints
      [FromServices] ISender sender,
      [FromServices] IConfiguration configuration,
      [FromServices] ILoggerFactory loggerFactory,
+     [FromServices] IBusinessDbContext businessDb,
+     [FromServices] IWebHostEnvironment environment,
      CancellationToken cancellationToken)
     {
         if (!HttpMethods.IsPost(request.Method) ||
@@ -300,11 +304,32 @@ public static class PaymentEndpoints
             new CompleteSellerPlanCheckoutCommand(paymentId, token),
             cancellationToken);
 
-        var returnUrl = configuration["Payments:SellerPlanReturnUrl"]
-            ?? "http://localhost:5173/dashboard";
-
-        var separator = returnUrl.Contains('?') ? "&" : "?";
         var logger = loggerFactory.CreateLogger("SellerPlanPayment");
+        var configuredReturnUrl = configuration["Payments:SellerPlanReturnUrl"];
+        if (!Uri.TryCreate(configuredReturnUrl, UriKind.Absolute, out var returnUri) ||
+            !string.IsNullOrEmpty(returnUri.UserInfo) ||
+            (environment.IsProduction() &&
+             (returnUri.Scheme != Uri.UriSchemeHttps || returnUri.IsLoopback)) ||
+            (!environment.IsProduction() &&
+             returnUri.Scheme != Uri.UriSchemeHttps &&
+             returnUri.Scheme != Uri.UriSchemeHttp))
+        {
+            logger.LogError("Seller plan return URL is missing or invalid.");
+            return Results.Problem(
+                statusCode: StatusCodes.Status500InternalServerError,
+                title: "Seller plan return URL is not configured correctly.");
+        }
+
+        var returnUrl = returnUri.AbsoluteUri.TrimEnd('/');
+        var separator = returnUrl.Contains('?') ? "&" : "?";
+        var businessId = await businessDb.SellerPlanPayments
+            .AsNoTracking()
+            .Where(payment => payment.Id == paymentId)
+            .Select(payment => payment.BusinessId.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+        var businessQuery = businessId == Guid.Empty
+            ? string.Empty
+            : $"&businessId={Uri.EscapeDataString(businessId.ToString())}";
         if (result.IsFailure)
         {
             logger.LogError(
@@ -313,7 +338,7 @@ public static class PaymentEndpoints
                 result.Error);
 
             return Results.Redirect(
-                $"{returnUrl}{separator}status=failed&paymentId={paymentId}");
+                $"{returnUrl}{separator}status=failed&paymentId={paymentId}{businessQuery}");
         }
 
         logger.LogInformation(
@@ -321,7 +346,7 @@ public static class PaymentEndpoints
             paymentId);
 
         return Results.Redirect(
-            $"{returnUrl}{separator}status=success&paymentId={paymentId}");
+            $"{returnUrl}{separator}status=success&paymentId={paymentId}{businessQuery}");
     }
     private static async Task<IResult> GetOrderPaymentStatus(
     Guid orderId,

@@ -47,6 +47,7 @@ public static class SellerPlanFeatureCodes
     public static class AI
     {
         public const string MerchantAssistant = "AI.MerchantAssistant";
+        public const string DemandForecasting = "AI.DemandForecasting";
     }
 
     public static class Products
