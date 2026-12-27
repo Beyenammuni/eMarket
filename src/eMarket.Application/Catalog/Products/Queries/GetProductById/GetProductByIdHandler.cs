@@ -32,7 +32,7 @@ internal sealed class GetProductByIdHandler
             ProductId.Create(request.Id),
             cancellationToken);
 
-        if (product is null)
+        if (product is null || product.IsDeleted)
         {
             return Result<GetProductByIdResponse>
                 .Failure(ProductErrors.NotFound);

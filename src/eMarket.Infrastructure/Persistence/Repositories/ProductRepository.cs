@@ -108,6 +108,7 @@ public sealed class ProductRepository : IProductRepository
         var query = _context.Products
             .AsNoTracking()
             .Include(x => x.Variants)
+            .Where(x => !x.IsDeleted)
             .AsQueryable();
 
         if (activeOnly)
