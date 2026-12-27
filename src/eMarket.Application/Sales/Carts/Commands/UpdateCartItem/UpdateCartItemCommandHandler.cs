@@ -1,4 +1,5 @@
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Sales.Carts;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
@@ -88,6 +89,22 @@ internal sealed class UpdateCartItemCommandHandler
             return Result.Failure(
                 CartErrors.InsufficientStock);
         }
+        var cartItem = cart.Items.FirstOrDefault(x =>
+            x.ProductId == ProductId.Create(request.ProductId) &&
+            x.VariantId == request.VariantId);
+        if (cartItem is null)
+            return Result.Failure(CartErrors.ProductNotFound);
+
+        if (!ProductOptionSelection.AreStillValid(
+            product,
+            cartItem.SelectedOptionsJson,
+            out var optionsAdditionalPrice))
+        {
+            return Result.Failure(new Error(
+                "Cart.ProductOptionsChanged",
+                "Selected product options are no longer available. Remove this item and select the options again."));
+        }
+
         var originalUnitPrice = request.VariantId.HasValue
     ? Money.Create(
         product.Variants.First(x => x.Id == request.VariantId.Value).Price,
@@ -100,10 +117,14 @@ internal sealed class UpdateCartItemCommandHandler
             originalUnitPrice,
             cancellationToken);
 
+        var finalPriceWithOptions = Money.Create(
+            pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
+            pricing.FinalUnitPrice.Currency);
+
         var result = cart.ChangeItemQuantity(
           product.Id,
           Quantity.Create(request.Quantity),
-          pricing.FinalUnitPrice,
+          finalPriceWithOptions,
           request.VariantId);
 
         if (result.IsFailure)

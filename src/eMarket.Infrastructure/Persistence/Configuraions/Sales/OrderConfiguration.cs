@@ -139,6 +139,11 @@ public sealed class OrderConfiguration
                 item.Property(x => x.VariantName)
                     .HasMaxLength(100);
 
+                item.Property(x => x.SelectedOptionsJson)
+                    .HasColumnType("nvarchar(max)")
+                    .HasDefaultValue("[]")
+                    .IsRequired();
+
                 item.Property(x => x.PromotionId)
     .IsRequired(false);
 

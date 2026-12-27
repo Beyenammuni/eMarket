@@ -1,4 +1,5 @@
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Sales.Carts;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
@@ -103,17 +104,30 @@ internal sealed class GetCartQueryHandler
         product.Price.Currency)
     : product.Price;
 
+            if (!ProductOptionSelection.AreStillValid(
+                product,
+                item.SelectedOptionsJson,
+                out var optionsAdditionalPrice))
+            {
+                cart.RemoveItem(item.ProductId, item.VariantId);
+                changed = true;
+                continue;
+            }
+
             var pricing = await _promotionPricingService.CalculateAsync(
                 product.BusinessId,
                 product.Id,
                 originalUnitPrice,
                 cancellationToken);
+            var finalPriceWithOptions = Money.Create(
+                pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
+                pricing.FinalUnitPrice.Currency);
 
-            if (!item.UnitPrice.Equals(pricing.FinalUnitPrice))
+            if (!item.UnitPrice.Equals(finalPriceWithOptions))
             {
                 var priceResult = cart.UpdateItemPrice(
                     item.ProductId,
-                    pricing.FinalUnitPrice,
+                    finalPriceWithOptions,
                     item.VariantId);
 
                 if (priceResult.IsSuccess)
@@ -176,7 +190,8 @@ internal sealed class GetCartQueryHandler
                 product?.Status.ToString() ?? "Unavailable",
                 product?.BusinessId.Value ?? Guid.Empty,
                 name,
-                product?.ImageUrl));
+                product?.ImageUrl,
+                ProductOptionSelection.Read(item.SelectedOptionsJson)));
         }
 
         var response = new GetCartResponse(

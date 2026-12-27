@@ -1,5 +1,6 @@
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Sales.Carts;
 using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Results;
 using MediatR;
@@ -50,7 +51,8 @@ internal sealed class GetOrderByIdHandler
                     x.UnitPrice.Amount,
                     x.UnitPrice.Currency.ToString(),
                     x.Quantity,
-                    x.TotalPrice))
+                    x.TotalPrice,
+                    ProductOptionSelection.Read(x.SelectedOptionsJson)))
             .ToList();
 
         return Result<GetOrderByIdResponse>.Success(

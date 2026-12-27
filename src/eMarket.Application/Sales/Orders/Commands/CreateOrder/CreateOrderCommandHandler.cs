@@ -2,6 +2,7 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Common.Models;
 using eMarket.Application.Sales.Orders.Services;
+using eMarket.Application.Sales.Carts;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Products;
@@ -165,13 +166,21 @@ internal sealed class CreateOrderCommandHandler
         }
 
         var pricingByItem =
-            new Dictionary<(ProductId ProductId, Guid? VariantId), PromotionPricingResult>();
+            new Dictionary<Guid, (PromotionPricingResult Pricing, decimal AdditionalPrice)>();
 
-        foreach (var cartItem in cart.Items
-            .GroupBy(x => (x.ProductId, x.VariantId))
-            .Select(x => x.First()))
+        foreach (var cartItem in cart.Items)
         {
             var product = productsById[cartItem.ProductId];
+            if (!ProductOptionSelection.AreStillValid(
+                product,
+                cartItem.SelectedOptionsJson,
+                out var additionalPrice))
+            {
+                return Result<CreateOrderResponse>.Failure(new Error(
+                    "Order.ProductOptionsChanged",
+                    "A selected product option is no longer available or its price changed. Refresh your cart and select the options again."));
+            }
+
             var variant = cartItem.VariantId.HasValue
                 ? product.Variants.FirstOrDefault(x =>
                     x.Id == cartItem.VariantId.Value && x.IsActive)
@@ -187,7 +196,7 @@ internal sealed class CreateOrderCommandHandler
                 originalUnitPrice,
                 cancellationToken);
 
-            pricingByItem[(cartItem.ProductId, cartItem.VariantId)] = pricing;
+            pricingByItem[cartItem.Id] = (pricing, additionalPrice);
         }
 
         var checkoutId = Guid.NewGuid();
@@ -205,8 +214,8 @@ internal sealed class CreateOrderCommandHandler
                         var groupItems = group.ToList();
 
                         var subtotal = groupItems.Sum(cartItem =>
-                            pricingByItem[(cartItem.ProductId, cartItem.VariantId)]
-                                .FinalUnitPrice.Amount * cartItem.Quantity!.Value);
+                            (pricingByItem[cartItem.Id].Pricing.FinalUnitPrice.Amount +
+                             pricingByItem[cartItem.Id].AdditionalPrice) * cartItem.Quantity!.Value);
 
                         var shippingFee =
                             business.FreeShippingThreshold.HasValue &&
@@ -321,19 +330,27 @@ internal sealed class CreateOrderCommandHandler
                             if (cartItem.VariantId.HasValue && variant is null)
                                 throw new OrderCreationException(OrderErrors.ProductNotAvailable);
 
-                            var pricing = pricingByItem[(cartItem.ProductId, cartItem.VariantId)];
+                            var itemPricing = pricingByItem[cartItem.Id];
+                            var pricing = itemPricing.Pricing;
+                            var originalUnitPriceWithOptions = Money.Create(
+                                pricing.OriginalUnitPrice.Amount + itemPricing.AdditionalPrice,
+                                pricing.OriginalUnitPrice.Currency);
+                            var finalUnitPriceWithOptions = Money.Create(
+                                pricing.FinalUnitPrice.Amount + itemPricing.AdditionalPrice,
+                                pricing.FinalUnitPrice.Currency);
 
                             var addItemResult = order.AddItem(
                                 product.Id,
                                 product.Name.Value,
-                                pricing.OriginalUnitPrice,
+                                originalUnitPriceWithOptions,
                                 pricing.DiscountAmount,
-                                pricing.FinalUnitPrice,
+                                finalUnitPriceWithOptions,
                                 cartItem.Quantity!.Value,
                                 cartItem.VariantId,
                                 variant?.Name,
                                 pricing.PromotionId,
-                                pricing.PromotionName);
+                                pricing.PromotionName,
+                                cartItem.SelectedOptionsJson);
 
                             if (addItemResult.IsFailure)
                                 throw new OrderCreationException(addItemResult.Error);

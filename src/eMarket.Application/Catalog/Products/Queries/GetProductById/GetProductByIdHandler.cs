@@ -141,6 +141,7 @@ internal sealed class GetProductByIdHandler
                         group.MinSelections,
                         group.MaxSelections,
                         group.DisplayOrder,
+                        group.IsActive,
                         group.Options
                             .Select(option => new ProductOptionResponse(
                                 option.Id,

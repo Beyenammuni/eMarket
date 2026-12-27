@@ -38,6 +38,7 @@ public sealed record ProductOptionGroupResponse(
     int MinSelections,
     int MaxSelections,
     int DisplayOrder,
+    bool IsActive,
     IReadOnlyCollection<ProductOptionResponse> Options);
 
 public sealed record ProductOptionResponse(

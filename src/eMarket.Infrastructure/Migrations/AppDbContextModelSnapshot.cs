@@ -1603,6 +1603,11 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
+                    b.Property<string>("SelectedOptionsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasDefaultValue("[]");
+
                     b.Property<Guid?>("VariantId")
                         .HasColumnType("uniqueidentifier");
 
@@ -2539,6 +2544,11 @@ namespace eMarket.Infrastructure.Migrations
 
                             b1.Property<int>("Quantity")
                                 .HasColumnType("int");
+
+                            b1.Property<string>("SelectedOptionsJson")
+                                .IsRequired()
+                                .HasColumnType("nvarchar(max)")
+                                .HasDefaultValue("[]");
 
                             b1.Property<Guid?>("VariantId")
                                 .HasColumnType("uniqueidentifier");

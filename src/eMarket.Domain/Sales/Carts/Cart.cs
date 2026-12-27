@@ -82,7 +82,8 @@ public sealed class Cart : AggregateRoot<CartId>
         string? variantName,
         Money unitPrice,
         Quantity quantity,
-        int availableStock)
+        int availableStock,
+        string selectedOptionsJson = "[]")
     {
         if (Status != CartStatus.Active)
         {
@@ -92,6 +93,14 @@ public sealed class Cart : AggregateRoot<CartId>
         var existingItem = _items.FirstOrDefault(x =>
             x.ProductId == productId &&
             x.VariantId == variantId);
+
+        if (existingItem is not null &&
+            existingItem.SelectedOptionsJson != selectedOptionsJson)
+        {
+            return Result.Failure(new Error(
+                "Cart.ProductOptionsConflict",
+                "This product and variant are already in the cart with different options. Remove the existing item before choosing different options."));
+        }
 
         if (existingItem is not null)
         {
@@ -121,7 +130,8 @@ public sealed class Cart : AggregateRoot<CartId>
             variantId,
             variantName,
             unitPrice,
-            quantity));
+            quantity,
+            selectedOptionsJson));
 
         UpdatedAt = DateTime.UtcNow;
 
