@@ -100,6 +100,24 @@ public sealed class MerchantReplenishmentCalculatorTests
     }
 
     [Fact]
+    public void Calculate_UsesRecentMovingAverageOverrideAndLookbackVariability()
+    {
+        var samples = Enumerable.Range(0, 28)
+            .Select(offset => new ReplenishmentDemandSample(
+                new DateOnly(2026, 11, 1).AddDays(offset), offset < 21 ? 2 : 10))
+            .ToArray();
+
+        var result = MerchantReplenishmentCalculator.Calculate(
+            samples, 95, 3, 0, 0, 100,
+            averageDailyDemandOverride: 10m);
+
+        Assert.Equal(10m, result.AverageDailyDemand);
+        Assert.Equal(30m, result.LeadTimeDemand);
+        Assert.True(result.DailyDemandStandardDeviation > 0m);
+        Assert.True(result.SafetyStockUnits > 0);
+    }
+
+    [Fact]
     public void Calculate_UsesZeroSafetyStockWhenLeadTimeIsZero()
     {
         var samples = Enumerable.Range(0, 28)
