@@ -60,6 +60,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<BusinessMember> BusinessMembers => Set<BusinessMember>();
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<ProducerSupplyOffer> ProducerSupplyOffers => Set<ProducerSupplyOffer>();
+    public DbSet<ProducerSupplyOfferBranchCoverage> ProducerSupplyOfferBranchCoverages => Set<ProducerSupplyOfferBranchCoverage>();
     public DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders => Set<SupplierPurchaseOrder>();
     public DbSet<SupplierPurchaseOrderReceipt> SupplierPurchaseOrderReceipts => Set<SupplierPurchaseOrderReceipt>();
     public DbSet<SupplierPurchaseOrderEtaRevision> SupplierPurchaseOrderEtaRevisions => Set<SupplierPurchaseOrderEtaRevision>();
