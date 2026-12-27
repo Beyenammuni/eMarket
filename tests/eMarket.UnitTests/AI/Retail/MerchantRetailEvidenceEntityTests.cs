@@ -54,7 +54,7 @@ public sealed class MerchantRetailEvidenceEntityTests
 
         Assert.True(observation.IsComplete);
         Assert.True(observation.IsExplicitZeroSales);
-        Assert.Equal(0, observation.NetUnitsSold);
+        Assert.Equal(0, observation.NetUnitMovement);
         Assert.Equal(closeoutId, observation.CloseoutId);
     }
 
@@ -103,14 +103,18 @@ public sealed class MerchantRetailEvidenceEntityTests
     }
 
     [Fact]
-    public void SalesObservation_RejectsReturnsAboveGrossUnits()
+    public void SalesObservation_AllowsReturnsFromEarlierSalesAndNegativeNetRevenue()
     {
-        Assert.Throws<ArgumentException>(() =>
-            MerchantDailySalesObservation.Create(
-                BusinessId, BranchId, ProductId, null, BusinessDate,
-                2, 3, 0, 100m, 90m, 10m, "TRY",
-                isComplete: true, isExplicitZeroSales: false,
-                "PosImport", "sales-4", UtcNow));
+        var observation = MerchantDailySalesObservation.Create(
+            BusinessId, BranchId, ProductId, null, BusinessDate,
+            2, 5, 0, 20m, -10m, 0m, "TRY",
+            isComplete: false, isExplicitZeroSales: false,
+            "PosImport", "sales-return-from-prior-days", UtcNow);
+
+        Assert.Equal(2, observation.UnitsSold);
+        Assert.Equal(5, observation.ReturnedUnits);
+        Assert.Equal(-3, observation.NetUnitMovement);
+        Assert.Equal(-10m, observation.NetRevenue);
     }
 
     [Fact]
