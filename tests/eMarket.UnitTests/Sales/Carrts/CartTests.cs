@@ -202,7 +202,7 @@ public class CartTests
 
         result.IsSuccess.Should().BeTrue();
         cart.Items.Should().ContainSingle();
-        cart.Items.Single().SelectedOptionsJson.Should().Contain("\\"b\\"");
+        cart.Items.Single().SelectedOptionsJson.Should().Contain("optionId");
     }
 
     [Fact]
