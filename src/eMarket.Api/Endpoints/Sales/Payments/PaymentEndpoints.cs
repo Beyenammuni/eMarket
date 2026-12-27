@@ -1,6 +1,7 @@
 using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
 using eMarket.Application.Businesses.Commands.CompleteSellerPlanCheckout;
+using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Sales.Payments.Commands.CompleteOrderCheckout;
@@ -13,6 +14,7 @@ using eMarket.Domain.Payments;
 using eMarket.SharedKernel.Constants;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 namespace eMarket.Api.Endpoints.Payments;
 
 public static class PaymentEndpoints
@@ -273,6 +275,7 @@ public static class PaymentEndpoints
      [FromServices] ISender sender,
      [FromServices] IConfiguration configuration,
      [FromServices] ILoggerFactory loggerFactory,
+     [FromServices] IBusinessDbContext businessDb,
      CancellationToken cancellationToken)
     {
         if (!HttpMethods.IsPost(request.Method) ||
@@ -304,6 +307,14 @@ public static class PaymentEndpoints
             ?? "/seller-plans";
 
         var separator = returnUrl.Contains('?') ? "&" : "?";
+        var businessId = await businessDb.SellerPlanPayments
+            .AsNoTracking()
+            .Where(payment => payment.Id == paymentId)
+            .Select(payment => payment.BusinessId.Value)
+            .FirstOrDefaultAsync(cancellationToken);
+        var businessQuery = businessId == Guid.Empty
+            ? string.Empty
+            : $"&businessId={Uri.EscapeDataString(businessId.ToString())}";
         var logger = loggerFactory.CreateLogger("SellerPlanPayment");
         if (result.IsFailure)
         {
@@ -313,7 +324,7 @@ public static class PaymentEndpoints
                 result.Error);
 
             return Results.Redirect(
-                $"{returnUrl}{separator}status=failed&paymentId={paymentId}");
+                $"{returnUrl}{separator}status=failed&paymentId={paymentId}{businessQuery}");
         }
 
         logger.LogInformation(
@@ -321,7 +332,7 @@ public static class PaymentEndpoints
             paymentId);
 
         return Results.Redirect(
-            $"{returnUrl}{separator}status=success&paymentId={paymentId}");
+            $"{returnUrl}{separator}status=success&paymentId={paymentId}{businessQuery}");
     }
     private static async Task<IResult> GetOrderPaymentStatus(
     Guid orderId,
