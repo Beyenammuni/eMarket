@@ -41,6 +41,8 @@ public static class StaffPermissionPolicy
         Permissions.Branches.Manage,
     ];
 
+    public static IReadOnlyCollection<string> GetAssignablePermissions() => AssignablePermissions;
+
     public static bool CanCustomize(string permission)
     {
         return !string.IsNullOrWhiteSpace(permission) &&
