@@ -1,6 +1,7 @@
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Identity;
+using eMarket.Domain.Sales.Orders;
 
 namespace eMarket.Application.Common.IRepositories;
 
@@ -9,7 +10,7 @@ public interface IProductReviewRepository
     Task<bool> ExistsAsync(
         ProductId productId,
         UserId customerId,
-        Guid orderId,
+        OrderId orderId,
         CancellationToken cancellationToken = default);
 
     Task AddAsync(
