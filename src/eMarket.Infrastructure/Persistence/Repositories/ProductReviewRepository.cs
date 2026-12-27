@@ -27,7 +27,9 @@ public sealed class ProductReviewRepository : IProductReviewRepository
     public async Task AddAsync(
         ProductReview review,
         CancellationToken cancellationToken = default)
-        => await _context.ProductReviews.AddAsync(review, cancellationToken);
+    {
+        await _context.ProductReviews.AddAsync(review, cancellationToken);
+    }
 
     public async Task<(List<ProductReview> Items, int TotalCount, decimal AverageRating)>
         GetPagedByProductAsync(
