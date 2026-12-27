@@ -2869,6 +2869,25 @@ namespace eMarket.Infrastructure.Migrations
                     b.Navigation("Items");
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrderReceipt", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("SupplierPurchaseOrderId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("InventoryLotId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<int>("Quantity").HasColumnType("int");
+                    b.Property<string>("LotCode").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<DateOnly?>("ExpiryDate").HasColumnType("date");
+                    b.Property<string>("StorageCondition").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime>("ReceivedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("InventoryLotId").IsUnique();
+                    b.HasIndex("SupplierPurchaseOrderId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("SupplierPurchaseOrderId", "ReceivedAtUtc");
+                    b.ToTable("SupplierPurchaseOrderReceipts", null, t =>
+                        t.HasCheckConstraint("CK_SupplierPurchaseOrderReceipts_Quantity", "[Quantity] > 0"));
+                });
+
             modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrder", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
@@ -2908,6 +2927,14 @@ namespace eMarket.Infrastructure.Migrations
                             t.HasCheckConstraint("CK_SupplierPurchaseOrders_Amounts", "[UnitPriceSnapshot] > 0 AND [OrderedAmount] >= 0 AND [ReceivedAmount] >= 0 AND [PlatformCommissionAmount] >= 0 AND [SupplierPayableAmount] >= 0");
                             t.HasCheckConstraint("CK_SupplierPurchaseOrders_CommissionRate", "[CommissionRateSnapshot] >= 0 AND [CommissionRateSnapshot] <= 100");
                         });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrderReceipt", b =>
+                {
+                    b.HasOne("eMarket.Domain.Procurement.SupplierPurchaseOrder", null)
+                        .WithMany().HasForeignKey("SupplierPurchaseOrderId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Inventory.Entities.InventoryLot", null)
+                        .WithMany().HasForeignKey("InventoryLotId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
             modelBuilder.Entity("eMarket.Domain.Procurement.SupplierPurchaseOrder", b =>
