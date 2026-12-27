@@ -46,6 +46,7 @@ internal sealed class GetCartQueryHandler
             return Result<GetCartResponse>.Failure(CartErrors.EmptyCart);
 
         var changed = false;
+        var allocatedCartStock = new Dictionary<(Guid ProductId, Guid? VariantId), int>();
         foreach (var item in cart.Items.ToList())
         {
             var product = await _productRepository.GetByIdAsync(item.ProductId, cancellationToken);
@@ -98,14 +99,28 @@ internal sealed class GetCartQueryHandler
                 changed |= priceResult.IsSuccess;
             }
 
-            if (item.Quantity.Value > availableStock)
+            var stockKey = (item.ProductId.Value, item.VariantId);
+            var alreadyAllocated = allocatedCartStock.GetValueOrDefault(stockKey);
+            var remainingStock = Math.Max(0, availableStock - alreadyAllocated);
+
+            if (remainingStock <= 0)
+            {
+                cart.RemoveItem(item.Id);
+                changed = true;
+                continue;
+            }
+
+            if (item.Quantity.Value > remainingStock)
             {
                 var quantityResult = cart.ChangeItemQuantity(
                     item.Id,
-                    Quantity.Create(availableStock),
+                    Quantity.Create(remainingStock),
                     finalPriceWithOptions);
                 changed |= quantityResult.IsSuccess;
             }
+
+            allocatedCartStock[stockKey] = alreadyAllocated +
+                Math.Min(item.Quantity.Value, remainingStock);
         }
 
         if (changed)
