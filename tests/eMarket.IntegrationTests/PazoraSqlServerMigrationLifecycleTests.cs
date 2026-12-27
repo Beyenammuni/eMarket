@@ -18,8 +18,8 @@ namespace eMarket.IntegrationTests;
 
 public sealed class PazoraSqlServerMigrationLifecycleTests
 {
-    private const string LatestMigration = "20261218183000_AddOrderLotAllocations";
-    private const string PreviousMigration = "20261218181500_AddProducerSupplyOffers";
+    private const string LatestMigration = "20261227190000_AddSupplierPurchaseOrderReceiptIdempotency";
+    private const string PreviousMigration = "20261227170000_AddVariantAwareSupplierProcurement";
 
     [Fact]
     public async Task SqlServer_MigratesAndRunsFefoOrderCancellationRestorationLifecycle()
@@ -97,15 +97,18 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             Assert.Contains("InventoryLots", schemaObjects);
             Assert.Contains("ProducerSupplyOffers", schemaObjects);
             Assert.Contains("OrderLotAllocations", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
 
             // Exercise rollback of the last migration and a clean re-apply.
             await db.Database.MigrateAsync(PreviousMigration);
             schemaObjects = await ReadSchemaObjectsAsync(db);
-            Assert.DoesNotContain("OrderLotAllocations", schemaObjects);
+            Assert.Contains("OrderLotAllocations", schemaObjects);
+            Assert.DoesNotContain("SupplierPurchaseOrderReceipts", schemaObjects);
 
             await db.Database.MigrateAsync();
             schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("OrderLotAllocations", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
 
             // The test database is disposable. Disable only FK checks for the
             // deliberately synthetic Business/Branch/Product/User identifiers;
@@ -227,7 +230,7 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText =
             "SELECT [name] FROM sys.tables WHERE [name] IN " +
-            "('InventoryLots', 'ProducerSupplyOffers', 'OrderLotAllocations');";
+            "('InventoryLots', 'ProducerSupplyOffers', 'OrderLotAllocations', 'SupplierPurchaseOrderReceipts');";
 
         if (command.Connection!.State != System.Data.ConnectionState.Open)
             await command.Connection.OpenAsync();
