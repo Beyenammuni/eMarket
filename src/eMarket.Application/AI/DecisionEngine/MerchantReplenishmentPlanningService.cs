@@ -571,6 +571,11 @@ public sealed class MerchantReplenishmentPlanningService(
                         x.Status == BusinessStatus.Active, token))
                     throw new InvalidOperationException("The selected supplier offer is no longer verified or the supplier is inactive.");
 
+                var hasBranchCoverage = await db.ProducerSupplyOfferBranchCoverages.AnyAsync(x =>
+                    x.SupplyOfferId == offer.Id && x.BranchId == scopedBranchId && x.IsActive, token);
+                if (!hasBranchCoverage)
+                    throw new InvalidOperationException("Supplier delivery coverage for this branch was removed. Refresh the plan.");
+
                 if (offer.ProducerBusinessId.Value != item.SupplierBusinessId ||
                     offer.UnitPrice != item.UnitPrice ||
                     !offer.Currency.Equals(item.Currency, StringComparison.OrdinalIgnoreCase) ||
