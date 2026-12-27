@@ -18,9 +18,10 @@ public sealed class RetailProcurementModelSnapshotDiagnosticTests
         var migrationsAssembly = db.GetService<IMigrationsAssembly>();
         var snapshot = migrationsAssembly.ModelSnapshot
             ?? throw new InvalidOperationException("Migration model snapshot was not found.");
+        var runtimeSnapshot = db.GetService<IModelRuntimeInitializer>().Initialize(snapshot.Model);
         var differ = db.GetService<IMigrationsModelDiffer>();
         var operations = differ.GetDifferences(
-            snapshot.Model.GetRelationalModel(),
+            runtimeSnapshot.GetRelationalModel(),
             db.Model.GetRelationalModel());
 
         var details = operations.Select(operation =>
