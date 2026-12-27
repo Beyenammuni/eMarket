@@ -1,6 +1,7 @@
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Subscriptions;
 using eMarket.SharedKernel.Results;
@@ -8,8 +9,6 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Application.Subscriptions.Commands.ManageBusinessSubscription;
-
-using eMarket.Application.Common.Interfaces.Payments;
 
 public sealed record CancelBusinessSubscriptionCommand(
     Guid BusinessId,
