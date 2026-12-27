@@ -3174,8 +3174,6 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<string>("ReconciliationStatus").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
                     b.Property<string>("ExternalReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
                     b.HasKey("Id");
-                    b.HasIndex("BusinessId");
-                    b.HasIndex("BranchId");
                     b.HasIndex("BusinessId", "BranchId", "BusinessDate").IsUnique();
                     b.HasIndex("BusinessId", "IdempotencyKey").IsUnique();
                     b.HasIndex("BusinessId", "BranchId", "ClosedAtUtc");
@@ -3207,9 +3205,6 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<DateTime>("ObservedAtUtc").HasColumnType("datetime2");
                     b.Property<Guid?>("CloseoutId").HasColumnType("uniqueidentifier");
                     b.HasKey("Id");
-                    b.HasIndex("BusinessId");
-                    b.HasIndex("BranchId");
-                    b.HasIndex("ProductId");
                     b.HasIndex("CloseoutId");
                     b.HasIndex("BusinessId", "SourceRecordKey").IsUnique();
                     b.HasIndex("BusinessId", "BranchId", "ProductId", "BusinessDate").IsUnique().HasFilter("[VariantId] IS NULL");
@@ -3238,9 +3233,6 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<string>("Source").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
                     b.Property<string>("SourceRecordKey").IsRequired().HasMaxLength(180).HasColumnType("nvarchar(180)");
                     b.HasKey("Id");
-                    b.HasIndex("BusinessId");
-                    b.HasIndex("BranchId");
-                    b.HasIndex("ProductId");
                     b.HasIndex("BusinessId", "SourceRecordKey").IsUnique();
                     b.HasIndex("BusinessId", "BranchId", "ProductId", "VariantId", "CapturedAtUtc");
                     b.ToTable("MerchantInventoryAvailabilityObservations", null, t =>
@@ -3264,9 +3256,6 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<string>("Source").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
                     b.Property<string>("SourceEventKey").IsRequired().HasMaxLength(180).HasColumnType("nvarchar(180)");
                     b.HasKey("Id");
-                    b.HasIndex("BusinessId");
-                    b.HasIndex("BranchId");
-                    b.HasIndex("ProductId");
                     b.HasIndex("BusinessId", "SourceEventKey").IsUnique();
                     b.HasIndex("BusinessId", "BranchId", "ProductId", "VariantId", "OccurredAtUtc");
                     b.ToTable("MerchantUnfulfilledDemandEvents", null, t =>
