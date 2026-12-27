@@ -88,7 +88,65 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         Assert.Null(opportunity.AtRiskCostExposure);
         Assert.False(opportunity.MarkdownEligible);
         Assert.Null(opportunity.MaximumSafeDiscountPercent);
-        Assert.Contains("No units were sold", opportunity.MarkdownReason);
+        Assert.Contains("complete 30-day demand window is unavailable", opportunity.MarkdownReason);
+    }
+
+    [Fact]
+    public void Build_keeps_sales_and_fefo_exposure_independent_per_variant()
+    {
+        var productId = Guid.NewGuid();
+        var fastVariantId = Guid.NewGuid();
+        var zeroDemandVariantId = Guid.NewGuid();
+        var asOfDate = new DateOnly(2026, 12, 24);
+        var candidates = new[]
+        {
+            Candidate(Guid.NewGuid(), productId, "FAST-VARIANT-LOT",
+                asOfDate.AddDays(4), 10, 30, 5m, "TRY", true) with
+            {
+                VariantId = fastVariantId,
+                HasCompleteSalesWindow = true
+            },
+            Candidate(Guid.NewGuid(), productId, "ZERO-VARIANT-LOT",
+                asOfDate.AddDays(4), 10, 0, 5m, "TRY", true) with
+            {
+                VariantId = zeroDemandVariantId,
+                HasCompleteSalesWindow = true
+            }
+        };
+
+        var result = MerchantExpiryWasteOpportunityBuilder.Build(
+            candidates, asOfDate, maximumExpiryHorizonDays: 30, minimumMarginPercent: 20m);
+
+        var fast = Assert.Single(result.Where(x => x.VariantId == fastVariantId));
+        var zero = Assert.Single(result.Where(x => x.VariantId == zeroDemandVariantId));
+        Assert.Equal(1m, fast.DailySalesRate);
+        Assert.Equal(5, fast.AtRiskUnits);
+        Assert.Equal(6.25m, fast.MinimumSellingPrice);
+        Assert.Equal(37.5m, fast.MaximumSafeDiscountPercent);
+        Assert.True(fast.MarkdownEligible);
+        Assert.Equal("ZeroObservedDemand", zero.Status);
+        Assert.Equal(0, zero.AtRiskUnits);
+        Assert.False(zero.MarkdownEligible);
+    }
+
+    [Fact]
+    public void Build_blocks_inactive_variant_lots_from_markdown()
+    {
+        var candidate = Candidate(
+            Guid.NewGuid(), Guid.NewGuid(), "INACTIVE-VARIANT",
+            new DateOnly(2026, 12, 26), 5, 30, 5m, "TRY", true) with
+        {
+            VariantId = Guid.NewGuid(),
+            IsVariantActive = false,
+            HasCompleteSalesWindow = true
+        };
+
+        var opportunity = Assert.Single(MerchantExpiryWasteOpportunityBuilder.Build(
+            [candidate], new DateOnly(2026, 12, 24)));
+
+        Assert.Equal("VariantInactive", opportunity.Status);
+        Assert.False(opportunity.MarkdownEligible);
+        Assert.Null(opportunity.MaximumSafeDiscountPercent);
     }
 
     [Fact]
