@@ -1,4 +1,6 @@
+using eMarket.Api.Common.Authorization;
 using eMarket.Application.AI.DecisionEngine;
+using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
 
 namespace eMarket.Api.Endpoints.Inventory;
@@ -46,6 +48,7 @@ public static class MerchantReplenishmentEndpoints
             }
         })
         .RequireAuthorization()
+        .RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting)
         .WithName("GetMerchantReplenishmentPlan")
         .WithTags("Seller AI", "Inventory Planning");
 
