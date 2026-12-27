@@ -7,7 +7,7 @@ public sealed class RemoveFromCartCommandValidator
 {
     public RemoveFromCartCommandValidator()
     {
-        RuleFor(x => x.ProductId)
+        RuleFor(x => x.CartItemId)
             .NotEmpty();
     }
 }
