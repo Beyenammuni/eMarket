@@ -440,40 +440,47 @@ public static class MerchantForecastCalibrationGate
     public static MerchantProductForecastValidation Evaluate(
         MerchantProductDemandBacktestResult? result)
     {
-        if (result is null)
-            return new MerchantProductForecastValidation(0, null, null, null, null, false, "NoBacktestSales");
-
-        var baselineWapes = new[]
-            {
+        return result is null
+            ? Evaluate(0, null, null, null)
+            : Evaluate(
+                result.EvaluationWindows,
+                result.DailyWapePercent,
                 result.NaiveBaselineDailyWapePercent,
-                result.SeasonalNaiveDailyWapePercent
-            }
+                result.SeasonalNaiveDailyWapePercent);
+    }
+
+    public static MerchantProductForecastValidation Evaluate(
+        int evaluationWindows,
+        decimal? movingAverageDailyWapePercent,
+        decimal? naiveDailyWapePercent,
+        decimal? seasonalNaiveDailyWapePercent)
+    {
+        if (evaluationWindows < 0)
+            throw new ArgumentOutOfRangeException(nameof(evaluationWindows));
+
+        var baselineWapes = new[] { naiveDailyWapePercent, seasonalNaiveDailyWapePercent }
             .Where(value => value.HasValue)
             .Select(value => value!.Value)
             .ToArray();
-        bool? competitive = result.DailyWapePercent.HasValue && baselineWapes.Length > 0
-            ? result.DailyWapePercent.Value <= baselineWapes.Min()
+        bool? competitive = movingAverageDailyWapePercent.HasValue && baselineWapes.Length > 0
+            ? movingAverageDailyWapePercent.Value <= baselineWapes.Min()
             : null;
-        var canCreatePurchaseOrder = result.EvaluationWindows >= 2 && competitive == true;
+        var canCreatePurchaseOrder = evaluationWindows >= 2 && competitive == true;
         var status = canCreatePurchaseOrder
             ? "ChronologicalBaselinePassed"
-            : result.EvaluationWindows < 2
+            : evaluationWindows < 2
                 ? "InsufficientEvaluationWindows"
                 : competitive == false
                     ? "BaselineOutperformedMovingAverage"
                     : "InsufficientMetricCoverage";
 
         return new MerchantProductForecastValidation(
-            result.EvaluationWindows,
-            result.DailyWapePercent,
-            result.NaiveBaselineDailyWapePercent,
-            result.SeasonalNaiveDailyWapePercent,
+            evaluationWindows,
+            movingAverageDailyWapePercent,
+            naiveDailyWapePercent,
+            seasonalNaiveDailyWapePercent,
             competitive,
             canCreatePurchaseOrder,
             status);
     }
 }
-
-public sealed record MerchantSupplierReplenishmentScenario(
-    Guid SupplierBusinessId, Guid SupplyOfferId, bool IsLocal, decimal UnitPrice, string Currency,
-    LeadTimeReplenishmentResult Calculation);
