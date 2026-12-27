@@ -392,7 +392,7 @@ public sealed class MerchantReplenishmentPlanningService(
                 .Sum(x => x.Value);
             var warnings = new List<string>
             {
-                "Supplier offers do not currently declare branch delivery coverage; confirm branch serviceability before ordering."
+                "Only supplier offers with explicit active coverage for this branch are eligible. Supplier IsLocal status alone is not used to infer serviceability."
             };
             if (!hasProductLevelObservations && hasVariantObservations)
                 warnings.Add("Variant-level sales evidence exists, but this replenishment workflow is still product-level; variant demand is not silently aggregated or used to create a product-level order.");
