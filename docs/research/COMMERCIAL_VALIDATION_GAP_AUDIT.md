@@ -250,3 +250,15 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Added a Pro-gated supplier reliability endpoint. It evaluates fully received purchase orders against the first supplier ETA commitment (revision 1), reports ETA coverage, on-time completion rate, average completion delta and lateness, and marks fewer than three observations as `InsufficientHistory`. It is descriptive evidence, not a trained score or guaranteed service-level claim.
 - Migration `20261227210000_AddSupplierPurchaseOrderEtaTracking`, EF configuration/model snapshot, domain and API endpoints, unit tests, and SQL Server migration/history persistence coverage have been added.
 - This ETA milestone is awaiting its own full CI run. Supplier service-area coverage, delivery capacity by branch, partial-shipment schedules, quality/discrepancy claims, and contractual SLA calibration remain outstanding.
+
+
+## 16. Explicit supplier branch serviceability (2026-12-27)
+
+- Added `ProducerSupplyOfferBranchCoverage`, an explicit offer-to-destination-branch relationship. The supplier must declare a branch serviceable; the system does not infer delivery coverage from `IsLocal`, city names, or distance.
+- Suppliers can activate/deactivate coverage through `PUT /api/seller/producers/offers/{offerId}/branch-coverage`. The route verifies supplier ownership, active destination branch, and approved active buyer business.
+- The seller's offer list returns `ServiceableBranchIds` so the supplier can audit configured destinations.
+- Direct B2B purchase-order creation now rejects offers without active coverage for the requested destination branch.
+- Merchant replenishment queries only offers explicitly covering the selected branch and revalidates coverage again inside the purchase-order transaction.
+- Unified decision procurement carries serviceable branch IDs into the deterministic engine and allocates an offer only to branches covered by that offer.
+- Added migration `20261227220000_AddProducerOfferBranchCoverage`, EF configuration/model snapshot, domain lifecycle tests, unified-engine branch-isolation tests, and SQL Server replenishment integration fixture coverage.
+- This branch-serviceability slice is awaiting its own full CI run. Per-branch delivery capacity, coverage expiry/approval workflow, partial shipment schedules, and proof-of-delivery remain outstanding.
