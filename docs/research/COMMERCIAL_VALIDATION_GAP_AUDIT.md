@@ -187,3 +187,18 @@ No real merchant dataset has been evaluated by this implementation. Research and
 - Production container build: succeeded.
 
 This CI evidence establishes software build/test integrity for the commit. It does not establish forecasting accuracy on real merchant data or commercial impact.
+
+
+## 11. Variant forecast verification and procurement boundary (2026-12-27)
+
+- Variant forecast commit: `a9fb59197de96811bc0bec085b7667df8cd6460a`.
+- CI run: [52158363345](https://github.com/Beyenammuni/eMarket/actions/runs/52158363345) completed successfully. Build, unit/integration tests, informational vulnerability audit, and production container build all succeeded.
+- The implemented endpoint remains an advisory observed-sales baseline. It does not create supplier purchase orders and does not estimate latent demand from incomplete stockout periods.
+- Repository inspection confirms the procurement model is still product-scoped:
+  - `ProducerSupplyOffer` identifies `ProductId`, not `VariantId`.
+  - `SupplierPurchaseOrder` snapshots `ProductId`, not `VariantId`.
+  - Purchase-order receipt currently creates a product-level branch inventory row and product-level inventory lot (both with null `VariantId`).
+  - The producer offer uniqueness constraint is producer + product, so the current model cannot safely publish independent supplier capacity/pricing for two variants of the same product.
+- Therefore, enabling variant-level purchase-order creation by merely passing a variant ID into the forecast endpoint would be unsafe: supplier capacity, price, receipt inventory, lot identity, and downstream stock accounting would remain product-level.
+- Required next implementation: extend offer identity and constraints to support product-level offers and variant-specific offers without breaking existing rows; snapshot nullable `VariantId` on purchase orders; validate variant/product/offer ownership; receive into the matching variant-scoped branch inventory and lot; update variant stock consistently; preserve legacy product-only behavior; add migration, SQL Server integration tests, and idempotent receipt protection.
+- Until that end-to-end work is complete, `CanCreatePurchaseOrders = false` is intentional and must remain so. No commercial or research validation claim is made.
