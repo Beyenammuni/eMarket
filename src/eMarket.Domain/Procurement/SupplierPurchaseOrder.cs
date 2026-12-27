@@ -19,7 +19,7 @@ public sealed class SupplierPurchaseOrder
 
     private SupplierPurchaseOrder(
         Guid id, BusinessId buyerBusinessId, BranchId destinationBranchId,
-        BusinessId supplierBusinessId, Guid supplyOfferId, Guid commissionPolicyId, ProductId productId,
+        BusinessId supplierBusinessId, Guid supplyOfferId, Guid commissionPolicyId, ProductId productId, Guid? variantId,
         int orderedUnits, decimal unitPrice, string currency, decimal commissionRate,
         DateTime nowUtc)
     {
@@ -30,6 +30,7 @@ public sealed class SupplierPurchaseOrder
         SupplyOfferId = supplyOfferId;
         CommissionPolicyId = commissionPolicyId;
         ProductId = productId;
+        VariantId = variantId;
         OrderedUnits = orderedUnits;
         ReceivedUnits = 0;
         UnitPriceSnapshot = unitPrice;
@@ -51,6 +52,7 @@ public sealed class SupplierPurchaseOrder
     public Guid SupplyOfferId { get; private set; }
     public Guid CommissionPolicyId { get; private set; }
     public ProductId ProductId { get; private set; } = default!;
+    public Guid? VariantId { get; private set; }
     public int OrderedUnits { get; private set; }
     public int ReceivedUnits { get; private set; }
     public int OutstandingUnits => OrderedUnits - ReceivedUnits;
@@ -73,7 +75,7 @@ public sealed class SupplierPurchaseOrder
         BusinessId buyerBusinessId, BranchId destinationBranchId,
         BusinessId supplierBusinessId, Guid supplyOfferId, Guid commissionPolicyId, ProductId productId,
         int orderedUnits, decimal unitPrice, string currency,
-        decimal commissionRate, DateTime nowUtc)
+        decimal commissionRate, DateTime nowUtc, Guid? variantId = null)
     {
         ArgumentNullException.ThrowIfNull(buyerBusinessId);
         ArgumentNullException.ThrowIfNull(destinationBranchId);
@@ -89,7 +91,7 @@ public sealed class SupplierPurchaseOrder
         if (string.IsNullOrWhiteSpace(currency) || currency.Length > 10) throw new ArgumentException("A valid currency is required.");
         if (nowUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.");
         return new SupplierPurchaseOrder(Guid.NewGuid(), buyerBusinessId, destinationBranchId,
-            supplierBusinessId, supplyOfferId, commissionPolicyId, productId, orderedUnits, unitPrice,
+            supplierBusinessId, supplyOfferId, commissionPolicyId, productId, variantId, orderedUnits, unitPrice,
             currency.Trim().ToUpperInvariant(), commissionRate, nowUtc);
     }
 
