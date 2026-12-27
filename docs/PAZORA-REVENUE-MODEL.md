@@ -285,3 +285,18 @@ The migration consistency assertion reports affected tables, columns, constraint
 - Reusing a key with a different payload returns HTTP 409. Each distinct partial delivery must use a new key and its own lot code.
 - Each accepted receipt is persisted as immutable `SupplierPurchaseOrderReceipt` history linked to the created `InventoryLot`.
 - `GET /api/b2b/purchase-orders/{purchaseOrderId}/receipts?businessId={businessId}` returns receipt history to an authorized buyer or supplier business.
+
+
+## Supplier ETA commitments and delivery reliability
+
+- Purchase orders snapshot an estimated arrival from the verified offer's `LeadTimeDays`. This estimate is not a supplier-confirmed promise.
+- After accepting an order, the supplier can confirm or revise its committed ETA:
+  - `PUT /api/seller/b2b/purchase-orders/{purchaseOrderId}/eta?supplierBusinessId={businessId}`
+  - Body: `{ "committedArrivalAtUtc": "2026-12-31T12:00:00Z", "reason": "Carrier rescheduled" }`
+- ETA changes are append-only and include revision number, previous commitment, new commitment, acting user, timestamp, and optional reason.
+- Authorized buyer/supplier users can read history:
+  - `GET /api/b2b/purchase-orders/{purchaseOrderId}/eta-history?businessId={businessId}`
+- Pro supplier reliability analytics:
+  - `GET /api/seller/b2b/procurement/supplier-reliability?businessId={businessId}&lookbackDays=365`
+  - Uses completed purchase orders and the first supplier commitment (revision 1), reports ETA coverage and observed on-time completion metrics, and marks samples below three completed orders as insufficient history.
+- Replenishment calculations include only accepted/partially received inbound quantities with a future ETA inside the candidate supplier's lead-time horizon. The unified planning workflow uses its selected planning horizon. Overdue and out-of-horizon inbound quantities are not treated as available stock.
