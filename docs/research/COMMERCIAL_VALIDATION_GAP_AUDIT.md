@@ -261,4 +261,5 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - Merchant replenishment queries only offers explicitly covering the selected branch and revalidates coverage again inside the purchase-order transaction.
 - Unified decision procurement carries serviceable branch IDs into the deterministic engine and allocates an offer only to branches covered by that offer.
 - Added migration `20261227220000_AddProducerOfferBranchCoverage`, EF configuration/model snapshot, domain lifecycle tests, unified-engine branch-isolation tests, and SQL Server replenishment integration fixture coverage.
-- This branch-serviceability slice is awaiting its own full CI run. Per-branch delivery capacity, coverage expiry/approval workflow, partial shipment schedules, and proof-of-delivery remain outstanding.
+- CI run [52168020949](https://github.com/Beyenammuni/eMarket/actions/runs/52168020949) passed: build, 401 unit tests, 6 SQL Server integration tests (including migration rollback/re-apply, branch coverage persistence/uniqueness, and branch-aware replenishment), informational vulnerability audit, and production container build.
+- Per-branch delivery capacity, coverage expiry/approval workflow, partial shipment schedules, and proof-of-delivery remain outstanding.
