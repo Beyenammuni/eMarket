@@ -74,7 +74,7 @@ public sealed class MerchantRetailEvidenceService(
                 existing.UnitsSold != unitsSold || existing.ReturnedUnits != returnedUnits ||
                 existing.CancelledUnits != cancelledUnits || existing.GrossRevenue != grossRevenue ||
                 existing.NetRevenue != netRevenue || existing.DiscountAmount != discountAmount ||
-                existing.Currency != currency.Trim().ToUpperInvariant() ||
+                existing.Currency != (string.IsNullOrWhiteSpace(currency) ? string.Empty : currency.Trim().ToUpperInvariant()) ||
                 existing.IsComplete != isComplete || existing.IsExplicitZeroSales != isExplicitZeroSales ||
                 existing.Source != source || existing.ObservedAtUtc != observedAtUtc ||
                 existing.CloseoutId != closeoutId)
