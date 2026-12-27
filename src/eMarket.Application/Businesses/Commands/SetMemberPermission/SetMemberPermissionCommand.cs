@@ -8,5 +8,5 @@ public sealed record SetMemberPermissionCommand(
     Guid BusinessId,
     Guid UserId,
     string Permission,
-    bool IsGranted)
+    bool? IsGranted)
     : IRequest<Result>;
