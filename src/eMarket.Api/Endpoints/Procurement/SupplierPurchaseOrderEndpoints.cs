@@ -67,6 +67,11 @@ public static class SupplierPurchaseOrderEndpoints
                     if (!supplierActive)
                         throw new InvalidOperationException("Supplier business is not active.");
 
+                    var hasBranchCoverage = await db.ProducerSupplyOfferBranchCoverages.AnyAsync(x =>
+                        x.SupplyOfferId == offer.Id && x.BranchId == branch.Id && x.IsActive, token);
+                    if (!hasBranchCoverage)
+                        throw new InvalidOperationException("The supplier has not explicitly confirmed delivery coverage for this destination branch.");
+
                     var outstandingUnits = await db.SupplierPurchaseOrders
                         .Where(x => x.SupplyOfferId == offer.Id &&
                             (x.Status == SupplierPurchaseOrderStatus.Submitted ||
