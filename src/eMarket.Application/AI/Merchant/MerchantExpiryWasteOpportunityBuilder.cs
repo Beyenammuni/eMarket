@@ -25,6 +25,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
         {
             if (candidate.LotId == Guid.Empty || candidate.ProductId == Guid.Empty ||
                 candidate.AvailableUnits < 0 || candidate.UnitsLast30Days < 0 ||
+                (candidate.VariantId == Guid.Empty) ||
                 candidate.CurrentUnitPrice < 0m ||
                 (candidate.UnitCost.HasValue && candidate.UnitCost.Value < 0m))
                 throw new ArgumentException("Lot, product, quantity, sales and price inputs must be valid.", nameof(candidates));
@@ -32,12 +33,13 @@ public static class MerchantExpiryWasteOpportunityBuilder
 
         var opportunities = new List<MerchantExpiryWasteOpportunity>();
         foreach (var productLots in candidates
-            .GroupBy(candidate => candidate.ProductId)
-            .OrderBy(group => group.Key))
+            .GroupBy(candidate => (candidate.ProductId, candidate.VariantId))
+            .OrderBy(group => group.Key.ProductId)
+            .ThenBy(group => group.Key.VariantId))
         {
             var salesTotals = productLots.Select(candidate => candidate.UnitsLast30Days).Distinct().ToArray();
             if (salesTotals.Length != 1)
-                throw new ArgumentException("Product-level 30-day sales must be consistent across all lot candidates.", nameof(candidates));
+                throw new ArgumentException("Product/variant-level 30-day sales must be consistent across all lot candidates.", nameof(candidates));
 
             var unitsLast30Days = salesTotals[0];
             var dailySalesRate = unitsLast30Days / 30m;
@@ -223,7 +225,8 @@ public static class MerchantExpiryWasteOpportunityBuilder
             maximumSafeDiscountPercent,
             atRiskCostExposure,
             markdownEligible,
-            markdownReason);
+            markdownReason,
+            lot.VariantId);
 }
 
 public sealed record MerchantExpiryLotCandidate(
@@ -240,7 +243,8 @@ public sealed record MerchantExpiryLotCandidate(
     string? CostCurrency,
     decimal CurrentUnitPrice,
     string CurrentCurrency,
-    int UnitsLast30Days);
+    int UnitsLast30Days,
+    Guid? VariantId = null);
 
 public sealed record MerchantExpiryWasteOpportunity(
     Guid LotId,
@@ -262,4 +266,5 @@ public sealed record MerchantExpiryWasteOpportunity(
     decimal? MaximumSafeDiscountPercent,
     decimal? AtRiskCostExposure,
     bool MarkdownEligible,
-    string MarkdownReason);
+    string MarkdownReason,
+    Guid? VariantId = null);
