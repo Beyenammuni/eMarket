@@ -48,21 +48,21 @@ For commercial retail validation, the seller planner and merchant analytics/data
 
 The merchant analytics repository aggregates existing order rows. It does not establish that a missing product/day row represents a confirmed zero-sales day. The data-quality analyzer correctly reports missing calendar dates as informational because it cannot distinguish zero sales from a missing source record.
 
-Implemented on `feat/pazora-commercial-validation-foundation`: `MerchantDailyCloseout`, `MerchantDailySalesObservation`, SQL constraints/indexes, an authenticated write service, and closeout/sales-observation API endpoints. Complete observations require a reconciled closeout; explicit zero-sales observations require an all-zero complete row and a closeout reference. Reused idempotency keys with conflicting payloads are rejected.
+Implemented on `feat/pazora-commercial-validation-foundation`: `MerchantDailyCloseout`, `MerchantDailySalesObservation`, SQL constraints/indexes, an authenticated write service, and closeout/sales-observation API endpoints. Complete observations require a reconciled closeout; explicit zero-sales observations require a complete zero-sales row and a closeout reference. Reused idempotency keys with conflicting payloads are rejected. The v1 CSV importer supports closeouts, sales, availability, and unfulfilled-demand datasets with row-level partial acceptance and explicit rejected-row reporting. SQL Server migration execution is covered by CI.
 
-Still missing: bulk CSV parsing/upload, a POS connector, audited correction/versioning, and SQL Server execution evidence for the new migration. The v1 CSV files are templates only, not an implemented importer.
+Still missing: POS connectors, audited correction/versioning, automated reconciliation against source systems, and prospective ingestion validation with an authorized merchant dataset. CSV import is a file-ingestion path, not a live POS integration.
 
 ### 3.2 Availability and unfulfilled demand — persistence implemented; interval reconstruction incomplete
 
-Implemented on the working branch: append-only branch/product/variant availability snapshots and unfulfilled-demand event records, with quantity reconciliation constraints and authenticated endpoints. Snapshots explicitly separate on-hand, reserved, unavailable, and sellable quantities. Unfulfilled events require requested = fulfilled + unavailable.
+Implemented on the branch: append-only branch/product/variant availability snapshots and unfulfilled-demand event records, with quantity reconciliation constraints, authenticated endpoints, and CSV ingestion. Snapshots explicitly separate on-hand, reserved, unavailable, and sellable quantities. Unfulfilled events require requested = fulfilled + unavailable. `MerchantStockoutIntervalReconstructor` groups zero-availability samples conservatively, preserves observed spans and maximum gaps, and does not bridge sparse gaps or infer latent demand. Product-level sampled stockout evidence triggers the planner's existing procurement safety gate; only explicit unavailable quantities are added to demand.
 
-Still missing: source/POS event capture, a validated snapshot cadence, stockout interval reconstruction, and a real-world event completeness signal. A point-in-time zero snapshot is not proof of a full-day stockout.
+Still missing: source/POS event capture, a validated snapshot cadence, and a real-world event completeness signal. A point-in-time zero snapshot is not proof of a full-day stockout.
 
 ### 3.3 Variant-level evidence is stored; planner remains product-level
 
-The planner groups order lines and inventory by `ProductId`. `OrderItem` does persist `VariantId`, and inventory lots can be variant-scoped, but the merchant replenishment pipeline does not use that identity for demand and inventory planning.
+`VariantId` is persisted in sales observations, availability snapshots, unfulfilled-demand events, supplier offers, purchase-order snapshots, receipts, and inventory lots. The write service validates product/variant ownership. A separate read-only variant forecast endpoint requires complete reconciled daily observations for the full lookback window, reports a seasonal-naive backtest, and abstains when dates are missing. Variant supplier offers and variant-specific purchase orders/receipts are supported. Product-level planner paths explicitly exclude variant-level inventory, lots, offers, and POs to prevent cross-level contamination.
 
-VariantId is now persisted in sales observations, availability snapshots, and unfulfilled-demand events, and the write service verifies that a variant belongs to the supplied product. The current replenishment planner deliberately uses product-level observations only and does not silently aggregate variant rows. Variant-level forecast and replenishment output remains outstanding; supplier offers also need variant-aware terms before variant-specific purchase orders can be supported.
+Still missing: an integrated variant replenishment planner, a variant-specific calibrated PO approval gate, and authorized merchant validation. Variant forecast output remains advisory and cannot create purchase orders.
 
 ### 3.4 Returns and post-sale adjustments are not reflected in demand facts
 
@@ -72,11 +72,9 @@ The current planner's demand query sums quantities from qualifying order items. 
 
 ### 3.5 Supplier inbound quantities are not time-phased
 
-`SupplierPurchaseOrder` stores creation, acceptance, completion, and payment timestamps, but no expected-arrival timestamp. The planner counts outstanding submitted/accepted/partially received quantities without verifying whether they arrive before the forecast/replenishment horizon.
+`SupplierPurchaseOrder` now snapshots an expected arrival from offer lead time, and suppliers can append ETA commitments/revisions with actor, timestamp, reason, and revision history. Immutable receipt records preserve partial receipt history and enforce order-scoped idempotency. Replenishment time-phases only accepted/partially received inbound quantities whose ETA falls within the candidate horizon. Supplier offers also require explicit offer-to-branch serviceability before discovery, planning, or PO creation.
 
-Verified supplier offers also do not currently declare branch delivery coverage.
-
-**Required work:** add expected delivery/ETA evidence and receipt history with backward-compatible migration and validation. Count inbound quantities in a time-phased inventory position only when their status and expected arrival support it. Represent supplier-to-branch serviceability explicitly or keep the scenario marked unverified.
+Still missing: per-branch delivery capacity, coverage expiry/approval workflow, partial-shipment schedules, proof-of-delivery, and quality/discrepancy claims. The initial lead-time-derived expected arrival is an estimate, not a supplier promise.
 
 ### 3.6 Forecast validation is not commercial validation
 
@@ -88,9 +86,9 @@ The current seven-day training/evaluation defaults are useful for a transparent 
 
 ### 3.7 FEFO and markdown outputs have explicit limits
 
-The expiry builder uses observed recent sales and lot cost to estimate expiry exposure and calculate a margin-preserving maximum discount ceiling. Variant-scoped lots are excluded where product-level demand/price facts would be an unsupported proxy.
+The expiry builder evaluates product and variant lots separately. Variant lots require a complete 30-day reconciled sales window for the same branch and variant; FEFO allocation is grouped by product + variant, current variant price is used, and inactive variants are excluded. Incomplete demand history abstains. The markdown result remains a cost-backed maximum discount ceiling, not an optimized discount.
 
-**Required work:** add variant-specific inputs after variant demand is available; capture realized waste, markdowns, sell-through, and margin outcomes. Do not call the ceiling an optimized markdown or claim avoided waste without a defensible evaluation design.
+Still missing: capture of realized waste, markdowns, sell-through, and margin outcomes. Do not claim avoided waste or optimized pricing without a defensible prospective evaluation design.
 
 ## 4. External evidence required
 
