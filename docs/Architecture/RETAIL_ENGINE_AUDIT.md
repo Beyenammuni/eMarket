@@ -467,5 +467,14 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - `SupplierPurchaseOrderEtaRevision` stores immutable supplier commitment changes. Revision 1 is retained as the first commitment for descriptive on-time completion metrics.
 - Merchant replenishment time-phases accepted/partially received inbound units against each candidate offer's lead-time horizon. Unified procurement time-phases inbound units against the selected retail planning horizon.
 - The Pro-gated supplier reliability endpoint reports sample counts, ETA coverage, first-commitment on-time completion rate, average completion delta, and average lateness. Fewer than three completed observations are explicitly marked insufficient; no supplier is labeled reliable from a small sample.
-- Supplier service-area coverage, branch delivery capacity, partial-shipment schedules, and quality/discrepancy claims remain unmodeled. `IsLocal` is not treated as proof of branch serviceability.
+- Explicit supplier-offer-to-branch serviceability is now modeled and enforced in direct B2B order creation and both replenishment paths. Per-branch delivery capacity, coverage expiry/approval workflow, partial-shipment schedules, and quality/discrepancy claims remain unmodeled. `IsLocal` is not treated as proof of branch serviceability.
 - CI run [52166220585](https://github.com/Beyenammuni/eMarket/actions/runs/52166220585) passed: build, 398 unit tests, 6 SQL Server integration tests, informational vulnerability audit, and production container build.
+
+
+## Explicit supplier branch coverage follow-up — 2026-12-27
+
+- Suppliers can declare an offer serviceable for a specific active buyer branch. Coverage is stored in `ProducerSupplyOfferBranchCoverages` and is not inferred from the offer's local flag.
+- Direct B2B order creation requires active offer-to-branch coverage. Merchant replenishment filters by the selected branch and rechecks coverage transactionally before creating a PO.
+- Unified procurement includes the serviceable branch set in each offer snapshot and cannot allocate a supplier offer to a branch outside that set.
+- The SQL Server replenishment fixture now includes explicit coverage; unit tests verify branch-specific allocation isolation.
+- CI for this coverage follow-up is pending.
