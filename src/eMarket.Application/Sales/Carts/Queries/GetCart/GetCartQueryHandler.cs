@@ -38,148 +38,99 @@ internal sealed class GetCartQueryHandler
         CancellationToken cancellationToken)
     {
         var userId = _currentUser.UserId;
-
         if (userId is null)
-        {
-            return Result<GetCartResponse>.Failure(
-                CartErrors.Unauthorized);
-        }
+            return Result<GetCartResponse>.Failure(CartErrors.Unauthorized);
 
-        var cart = await _cartRepository.GetActiveByUserAsync(
-            userId,
-            cancellationToken);
-
+        var cart = await _cartRepository.GetActiveByUserAsync(userId, cancellationToken);
         if (cart is null)
-        {
-            return Result<GetCartResponse>.Failure(
-                CartErrors.EmptyCart);
-        }
+            return Result<GetCartResponse>.Failure(CartErrors.EmptyCart);
 
         var changed = false;
-
         foreach (var item in cart.Items.ToList())
         {
-            var product = await _productRepository.GetByIdAsync(
-                item.ProductId,
-                cancellationToken);
-
-            if (product is null ||
-    product.Status != ProductStatus.Active ||
-    product.IsDeleted)
+            var product = await _productRepository.GetByIdAsync(item.ProductId, cancellationToken);
+            if (product is null || product.Status != ProductStatus.Active || product.IsDeleted)
             {
-                cart.RemoveItem(item.ProductId, item.VariantId);
+                cart.RemoveItem(item.Id);
                 changed = true;
                 continue;
             }
 
             var availableStock = product.StockQuantity;
+            var variant = item.VariantId.HasValue
+                ? product.Variants.FirstOrDefault(x => x.Id == item.VariantId.Value && x.IsActive)
+                : null;
 
-            if (item.VariantId.HasValue)
+            if (item.VariantId.HasValue && variant is null)
             {
-                var variant = product.Variants.FirstOrDefault(
-                    x => x.Id == item.VariantId.Value &&
-                         x.IsActive);
-
-                if (variant is null)
-                {
-                    cart.RemoveItem(item.ProductId, item.VariantId);
-                    changed = true;
-                    continue;
-                }
-
-                availableStock = variant.StockQuantity;
+                cart.RemoveItem(item.Id);
+                changed = true;
+                continue;
             }
+
+            if (variant is not null)
+                availableStock = variant.StockQuantity;
 
             if (availableStock <= 0)
             {
-                cart.RemoveItem(item.ProductId, item.VariantId);
+                cart.RemoveItem(item.Id);
                 changed = true;
                 continue;
             }
-
-            var originalUnitPrice = item.VariantId.HasValue
-    ? Money.Create(
-        product.Variants.First(
-            x => x.Id == item.VariantId.Value).Price,
-        product.Price.Currency)
-    : product.Price;
 
             if (!ProductOptionSelection.AreStillValid(
-                product,
-                item.SelectedOptionsJson,
-                out var optionsAdditionalPrice))
+                product, item.SelectedOptionsJson, out var optionsAdditionalPrice))
             {
-                cart.RemoveItem(item.ProductId, item.VariantId);
+                cart.RemoveItem(item.Id);
                 changed = true;
                 continue;
             }
 
+            var originalUnitPrice = variant is not null
+                ? Money.Create(variant.Price, product.Price.Currency)
+                : product.Price;
+
             var pricing = await _promotionPricingService.CalculateAsync(
-                product.BusinessId,
-                product.Id,
-                originalUnitPrice,
-                cancellationToken);
+                product.BusinessId, product.Id, originalUnitPrice, cancellationToken);
+
             var finalPriceWithOptions = Money.Create(
                 pricing.FinalUnitPrice.Amount + optionsAdditionalPrice,
                 pricing.FinalUnitPrice.Currency);
 
             if (!item.UnitPrice.Equals(finalPriceWithOptions))
             {
-                var priceResult = cart.UpdateItemPrice(
-                    item.ProductId,
-                    finalPriceWithOptions,
-                    item.VariantId);
-
-                if (priceResult.IsSuccess)
-                {
-                    changed = true;
-                }
+                var priceResult = cart.UpdateItemPrice(item.Id, finalPriceWithOptions);
+                changed |= priceResult.IsSuccess;
             }
+
             if (item.Quantity.Value > availableStock)
             {
                 var quantityResult = cart.ChangeItemQuantity(
-     item.ProductId,
-     Quantity.Create(availableStock),
-     pricing.FinalUnitPrice,
-     item.VariantId);
-
-                if (quantityResult.IsSuccess)
-                {
-                    changed = true;
-                }
+                    item.Id,
+                    Quantity.Create(availableStock),
+                    finalPriceWithOptions);
+                changed |= quantityResult.IsSuccess;
             }
         }
 
         if (changed)
-        {
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-        }
 
         var items = new List<CartItemResponse>();
-
         foreach (var item in cart.Items)
         {
-            var product = await _productRepository.GetByIdAsync(
-                item.ProductId,
-                cancellationToken);
-
+            var product = await _productRepository.GetByIdAsync(item.ProductId, cancellationToken);
             var variant = item.VariantId.HasValue
-      ? product?.Variants.FirstOrDefault(
-          x => x.Id == item.VariantId.Value)
-      : null;
+                ? product?.Variants.FirstOrDefault(x => x.Id == item.VariantId.Value)
+                : null;
 
-            var stockQuantity = variant?.StockQuantity
-                ?? product?.StockQuantity
-                ?? 0;
-
+            var stockQuantity = variant?.StockQuantity ?? product?.StockQuantity ?? 0;
             var name = product?.Name.Value ?? "Ürün mevcut değil";
-
             if (variant is not null)
-            {
                 name = $"{name} - {variant.Name}";
-            }
 
             items.Add(new CartItemResponse(
+                item.Id,
                 item.ProductId.Value,
                 item.VariantId,
                 item.UnitPrice.Amount,
@@ -194,12 +145,7 @@ internal sealed class GetCartQueryHandler
                 ProductOptionSelection.Read(item.SelectedOptionsJson)));
         }
 
-        var response = new GetCartResponse(
-            cart.Id.Value,
-            cart.TotalItems,
-            cart.TotalAmount,
-            items);
-
-        return Result<GetCartResponse>.Success(response);
+        return Result<GetCartResponse>.Success(new GetCartResponse(
+            cart.Id.Value, cart.TotalItems, cart.TotalAmount, items));
     }
 }
