@@ -31,8 +31,11 @@ public sealed class MerchantRetailEvidenceService(
                 x.IdempotencyKey == idempotencyKey, cancellationToken);
         if (existingByKey is not null)
         {
-            if (existingByKey.BranchId != branchId || existingByKey.BusinessDate != businessDate)
-                throw new InvalidOperationException("The idempotency key was already used for a different closeout.");
+            if (existingByKey.BranchId != branchId || existingByKey.BusinessDate != businessDate ||
+                existingByKey.TimeZoneId != timeZoneId || existingByKey.Source != source ||
+                existingByKey.ReconciliationStatus != reconciliationStatus ||
+                existingByKey.ExternalReference != externalReference)
+                throw new InvalidOperationException("The idempotency key was already used for a different closeout payload.");
             return existingByKey.Id;
         }
 
@@ -67,8 +70,14 @@ public sealed class MerchantRetailEvidenceService(
         if (existing is not null)
         {
             if (existing.BranchId != branchId || existing.ProductId != productId ||
-                existing.VariantId != variantId || existing.BusinessDate != businessDate)
-                throw new InvalidOperationException("The source record key was already used for a different sales observation.");
+                existing.VariantId != variantId || existing.BusinessDate != businessDate ||
+                existing.UnitsSold != unitsSold || existing.ReturnedUnits != returnedUnits ||
+                existing.CancelledUnits != cancelledUnits || existing.GrossRevenue != grossRevenue ||
+                existing.NetRevenue != netRevenue || existing.DiscountAmount != discountAmount ||
+                existing.Currency != currency.Trim().ToUpperInvariant() ||
+                existing.IsComplete != isComplete || existing.IsExplicitZeroSales != isExplicitZeroSales ||
+                existing.CloseoutId != closeoutId)
+                throw new InvalidOperationException("The source record key was already used for a different sales observation payload.");
             return existing.Id;
         }
 
@@ -107,8 +116,10 @@ public sealed class MerchantRetailEvidenceService(
         if (existing is not null)
         {
             if (existing.BranchId != branchId || existing.ProductId != productId ||
-                existing.VariantId != variantId || existing.CapturedAtUtc != capturedAtUtc)
-                throw new InvalidOperationException("The source record key was already used for a different availability observation.");
+                existing.VariantId != variantId || existing.CapturedAtUtc != capturedAtUtc ||
+                existing.OnHandUnits != onHandUnits || existing.ReservedUnits != reservedUnits ||
+                existing.SellableUnits != sellableUnits)
+                throw new InvalidOperationException("The source record key was already used for a different availability observation payload.");
             return existing.Id;
         }
 
@@ -133,8 +144,10 @@ public sealed class MerchantRetailEvidenceService(
         if (existing is not null)
         {
             if (existing.BranchId != branchId || existing.ProductId != productId ||
-                existing.VariantId != variantId || existing.OccurredAtUtc != occurredAtUtc)
-                throw new InvalidOperationException("The source event key was already used for a different demand event.");
+                existing.VariantId != variantId || existing.OccurredAtUtc != occurredAtUtc ||
+                existing.RequestedUnits != requestedUnits || existing.FulfilledUnits != fulfilledUnits ||
+                existing.UnavailableUnits != unavailableUnits || existing.Reason != reason)
+                throw new InvalidOperationException("The source event key was already used for a different demand event payload.");
             return existing.Id;
         }
 
