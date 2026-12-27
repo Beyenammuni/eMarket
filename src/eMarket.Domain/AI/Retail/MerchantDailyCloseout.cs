@@ -51,7 +51,8 @@ public sealed class MerchantDailyCloseout
         if (branchId == Guid.Empty) throw new ArgumentException("Branch is required.", nameof(branchId));
         if (string.IsNullOrWhiteSpace(timeZoneId) || timeZoneId.Length > 100)
             throw new ArgumentException("A valid business time zone is required.", nameof(timeZoneId));
-        try { _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim()); }
+        TimeZoneInfo timeZone;
+        try { timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim()); }
         catch (TimeZoneNotFoundException) { throw new ArgumentException("The business time zone is not recognized.", nameof(timeZoneId)); }
         catch (InvalidTimeZoneException) { throw new ArgumentException("The business time zone is invalid.", nameof(timeZoneId)); }
         if (string.IsNullOrWhiteSpace(source) || source.Length > 30)
@@ -60,6 +61,10 @@ public sealed class MerchantDailyCloseout
             throw new ArgumentException("An idempotency key is required.", nameof(idempotencyKey));
         if (closedAtUtc.Kind != DateTimeKind.Utc)
             throw new ArgumentException("Closeout timestamp must be UTC.", nameof(closedAtUtc));
+        var localCloseoutDate = DateOnly.FromDateTime(
+            TimeZoneInfo.ConvertTimeFromUtc(closedAtUtc, timeZone));
+        if (localCloseoutDate < businessDate)
+            throw new ArgumentException("Closeout cannot occur before the stated business date.", nameof(closedAtUtc));
         if (reconciliationStatus is not ("Reconciled" or "Pending" or "Exception"))
             throw new ArgumentException("Unsupported reconciliation status.", nameof(reconciliationStatus));
         if (externalReference?.Length > 200)
