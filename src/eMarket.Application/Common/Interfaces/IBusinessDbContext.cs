@@ -27,6 +27,7 @@ public interface IBusinessDbContext
     DbSet<OrderLotAllocation> OrderLotAllocations { get; }
     DbSet<Product> Products { get; }
     DbSet<ProducerSupplyOffer> ProducerSupplyOffers { get; }
+    DbSet<ProducerSupplyOfferBranchCoverage> ProducerSupplyOfferBranchCoverages { get; }
     DbSet<SupplierPurchaseOrder> SupplierPurchaseOrders { get; }
     DbSet<SupplierPurchaseOrderReceipt> SupplierPurchaseOrderReceipts { get; }
     DbSet<SupplierPurchaseOrderEtaRevision> SupplierPurchaseOrderEtaRevisions { get; }
