@@ -297,7 +297,7 @@ public sealed class MerchantReplenishmentPlanningService(
         // Rebuild the plan on the server. Never trust quantities or prices sent by the browser.
         var plan = await PlanAsync(
             businessId, branchId, serviceLevelPercent, lookbackDays, cancellationToken);
-        var selected = new List<(Guid ProductId, Guid SupplyOfferId, int Quantity, decimal UnitPrice, string Currency, int LeadTimeDays)>();
+        var selected = new List<(Guid ProductId, Guid SupplyOfferId, Guid SupplierBusinessId, int Quantity, decimal UnitPrice, string Currency, int LeadTimeDays, int? MinimumOrderQuantity, int? OrderMultipleUnits)>();
 
         foreach (var item in selectedOrders)
         {
@@ -314,8 +314,9 @@ public sealed class MerchantReplenishmentPlanningService(
             if (calculation.SuggestedOrderUnits <= 0 || !calculation.SupplierCanFulfilSuggestion)
                 throw new InvalidOperationException("The selected scenario has no valid positive order quantity or the supplier cannot fulfil it.");
 
-            selected.Add((item.ProductId, item.SupplyOfferId, calculation.SuggestedOrderUnits,
-                scenario.UnitPrice, scenario.Currency, calculation.LeadTimeDays));
+            selected.Add((item.ProductId, item.SupplyOfferId, scenario.SupplierBusinessId,
+                calculation.SuggestedOrderUnits, scenario.UnitPrice, scenario.Currency,
+                calculation.LeadTimeDays, calculation.MinimumOrderQuantity, calculation.OrderMultipleUnits));
         }
 
         var created = new List<SupplierPurchaseOrder>();
@@ -384,9 +385,12 @@ public sealed class MerchantReplenishmentPlanningService(
                         x.Status == BusinessStatus.Active, token))
                     throw new InvalidOperationException("The selected supplier offer is no longer verified or the supplier is inactive.");
 
-                if (offer.UnitPrice != item.UnitPrice ||
+                if (offer.ProducerBusinessId.Value != item.SupplierBusinessId ||
+                    offer.UnitPrice != item.UnitPrice ||
                     !offer.Currency.Equals(item.Currency, StringComparison.OrdinalIgnoreCase) ||
-                    offer.LeadTimeDays != item.LeadTimeDays)
+                    offer.LeadTimeDays != item.LeadTimeDays ||
+                    offer.MinimumOrderQuantity != item.MinimumOrderQuantity ||
+                    offer.OrderMultipleUnits != item.OrderMultipleUnits)
                     throw new InvalidOperationException("Supplier terms changed after the recommendation was calculated. Refresh the plan.");
 
                 var outstandingForOffer = await db.SupplierPurchaseOrders
