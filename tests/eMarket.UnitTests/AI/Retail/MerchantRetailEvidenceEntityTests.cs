@@ -70,6 +70,39 @@ public sealed class MerchantRetailEvidenceEntityTests
     }
 
     [Fact]
+    public void CompleteSalesObservation_RequiresReconciledCloseoutReference()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantDailySalesObservation.Create(
+                BusinessId, BranchId, ProductId, null, BusinessDate,
+                3, 1, 0, 30m, 20m, 5m, "TRY",
+                isComplete: true, isExplicitZeroSales: false,
+                "PosImport", "sales-complete-without-closeout", UtcNow));
+    }
+
+    [Fact]
+    public void SalesObservation_ExposesNetUnitsAfterReturns()
+    {
+        var observation = MerchantDailySalesObservation.Create(
+            BusinessId, BranchId, ProductId, null, BusinessDate,
+            8, 2, 1, 80m, 60m, 10m, "TRY",
+            isComplete: false, isExplicitZeroSales: false,
+            "PosImport", "sales-net-units", UtcNow);
+
+        Assert.Equal(6, observation.NetUnitsSold);
+        Assert.Equal(1, observation.CancelledUnits);
+    }
+
+    [Fact]
+    public void DailyCloseout_RejectsUnknownTimeZone()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            MerchantDailyCloseout.Create(
+                BusinessId, BranchId, BusinessDate, "Unknown/Invalid-Time-Zone",
+                "Manual", "closeout-invalid-zone", UtcNow));
+    }
+
+    [Fact]
     public void SalesObservation_RejectsReturnsAboveGrossUnits()
     {
         Assert.Throws<ArgumentException>(() =>
