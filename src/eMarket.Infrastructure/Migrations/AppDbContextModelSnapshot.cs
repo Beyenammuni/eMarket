@@ -3159,6 +3159,130 @@ namespace eMarket.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+
+            modelBuilder.Entity("eMarket.Domain.AI.Retail.MerchantDailyCloseout", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<DateOnly>("BusinessDate").HasColumnType("date");
+                    b.Property<string>("TimeZoneId").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("Source").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
+                    b.Property<Guid?>("ClosedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("ClosedAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("ReconciliationStatus").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<string>("ExternalReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.HasKey("Id");
+                    b.HasIndex("BusinessId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("BusinessId", "BranchId", "BusinessDate").IsUnique();
+                    b.HasIndex("BusinessId", "IdempotencyKey").IsUnique();
+                    b.HasIndex("BusinessId", "BranchId", "ClosedAtUtc");
+                    b.ToTable("MerchantDailyCloseouts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantDailyCloseouts_ReconciliationStatus", "[ReconciliationStatus] IN ('Reconciled','Pending','Exception')");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.AI.Retail.MerchantDailySalesObservation", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
+                    b.Property<DateOnly>("BusinessDate").HasColumnType("date");
+                    b.Property<int>("UnitsSold").HasColumnType("int");
+                    b.Property<int>("ReturnedUnits").HasColumnType("int");
+                    b.Property<int>("CancelledUnits").HasColumnType("int");
+                    b.Property<decimal>("GrossRevenue").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("NetRevenue").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<decimal>("DiscountAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<bool>("IsComplete").HasColumnType("bit");
+                    b.Property<bool>("IsExplicitZeroSales").HasColumnType("bit");
+                    b.Property<string>("Source").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("SourceRecordKey").IsRequired().HasMaxLength(180).HasColumnType("nvarchar(180)");
+                    b.Property<DateTime>("ObservedAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid?>("CloseoutId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("BusinessId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ProductId");
+                    b.HasIndex("CloseoutId");
+                    b.HasIndex("BusinessId", "SourceRecordKey").IsUnique();
+                    b.HasIndex("BusinessId", "BranchId", "ProductId", "BusinessDate").IsUnique().HasFilter("[VariantId] IS NULL");
+                    b.HasIndex("BusinessId", "BranchId", "ProductId", "VariantId", "BusinessDate").IsUnique().HasFilter("[VariantId] IS NOT NULL");
+                    b.HasIndex("BusinessId", "BranchId", "BusinessDate", "IsComplete");
+                    b.ToTable("MerchantDailySalesObservations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_Units", "[UnitsSold] >= 0 AND [ReturnedUnits] >= 0 AND [CancelledUnits] >= 0 AND [ReturnedUnits] <= [UnitsSold]");
+                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_Revenue", "[GrossRevenue] >= 0 AND [NetRevenue] >= 0 AND [DiscountAmount] >= 0 AND [NetRevenue] <= [GrossRevenue]");
+                            t.HasCheckConstraint("CK_MerchantDailySalesObservations_ExplicitZero", "([IsComplete] = 0 OR [CloseoutId] IS NOT NULL) AND ([IsExplicitZeroSales] = 0 OR ([IsComplete] = 1 AND [UnitsSold] = 0 AND [ReturnedUnits] = 0 AND [CancelledUnits] = 0 AND [GrossRevenue] = 0 AND [NetRevenue] = 0 AND [DiscountAmount] = 0 AND [CloseoutId] IS NOT NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.AI.Retail.MerchantInventoryAvailabilityObservation", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CapturedAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("OnHandUnits").HasColumnType("int");
+                    b.Property<int>("ReservedUnits").HasColumnType("int");
+                    b.Property<int>("UnavailableUnits").HasColumnType("int");
+                    b.Property<int>("SellableUnits").HasColumnType("int");
+                    b.Property<string>("Source").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("SourceRecordKey").IsRequired().HasMaxLength(180).HasColumnType("nvarchar(180)");
+                    b.HasKey("Id");
+                    b.HasIndex("BusinessId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ProductId");
+                    b.HasIndex("BusinessId", "SourceRecordKey").IsUnique();
+                    b.HasIndex("BusinessId", "BranchId", "ProductId", "VariantId", "CapturedAtUtc");
+                    b.ToTable("MerchantInventoryAvailabilityObservations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantInventoryAvailabilityObservations_Quantities", "[OnHandUnits] >= 0 AND [ReservedUnits] >= 0 AND [UnavailableUnits] >= 0 AND [SellableUnits] >= 0 AND [ReservedUnits] + [UnavailableUnits] <= [OnHandUnits] AND [SellableUnits] = [OnHandUnits] - [ReservedUnits] - [UnavailableUnits]");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.AI.Retail.MerchantUnfulfilledDemandEvent", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("OccurredAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("RequestedUnits").HasColumnType("int");
+                    b.Property<int>("FulfilledUnits").HasColumnType("int");
+                    b.Property<int>("UnavailableUnits").HasColumnType("int");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("Source").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("SourceEventKey").IsRequired().HasMaxLength(180).HasColumnType("nvarchar(180)");
+                    b.HasKey("Id");
+                    b.HasIndex("BusinessId");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ProductId");
+                    b.HasIndex("BusinessId", "SourceEventKey").IsUnique();
+                    b.HasIndex("BusinessId", "BranchId", "ProductId", "VariantId", "OccurredAtUtc");
+                    b.ToTable("MerchantUnfulfilledDemandEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MerchantUnfulfilledDemandEvents_Units", "[RequestedUnits] > 0 AND [FulfilledUnits] >= 0 AND [UnavailableUnits] >= 0 AND [FulfilledUnits] <= [RequestedUnits] AND [UnavailableUnits] = [RequestedUnits] - [FulfilledUnits]");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.AI.Retail.MerchantDailySalesObservation", b =>
+                {
+                    b.HasOne("eMarket.Domain.AI.Retail.MerchantDailyCloseout", null)
+                        .WithMany()
+                        .HasForeignKey("CloseoutId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
 #pragma warning restore 612, 618
         }
     }
