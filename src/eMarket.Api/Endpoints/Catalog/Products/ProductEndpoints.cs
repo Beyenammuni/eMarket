@@ -8,6 +8,7 @@ using eMarket.Application.Catalog.Products.Commands.AddStock;
 using eMarket.Application.Catalog.Products.Commands.CreateProduct;
 using eMarket.Application.Catalog.Products.Commands.CreateProductReview;
 using eMarket.Application.Catalog.Products.Queries.GetProductReviews;
+using eMarket.Application.Catalog.Products.Queries.GetReviewableOrders;
 using eMarket.Application.Catalog.Products.Commands.DeactivateProduct;
 using eMarket.Application.Catalog.Products.Commands.DeleteProduct;
 using eMarket.Application.Catalog.Products.Commands.RemoveStock;
@@ -110,6 +111,11 @@ public static class ProductEndpoints
         group.MapPost(
             "/{id:guid}/reviews",
             CreateProductReview)
+            .RequireRoles(eMarket.SharedKernel.Constants.Roles.Customer);
+
+        group.MapGet(
+            "/{id:guid}/reviewable-orders",
+            GetReviewableOrders)
             .RequireRoles(eMarket.SharedKernel.Constants.Roles.Customer);
 
         group.MapGet(
@@ -469,6 +475,20 @@ public static class ProductEndpoints
     {
         var result = await sender.Send(
             new GetProductReviewsQuery(id, page <= 0 ? 1 : page, pageSize <= 0 ? 10 : pageSize),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ApiResults.Failure(result.Error)
+            : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetReviewableOrders(
+        Guid id,
+        [FromServices] ISender sender,
+        CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(
+            new GetReviewableOrdersQuery(id),
             cancellationToken);
 
         return result.IsFailure
