@@ -86,6 +86,8 @@ public sealed class MerchantDailySalesObservation
             throw new ArgumentException("A stable source record key is required.", nameof(sourceRecordKey));
         if (observedAtUtc.Kind != DateTimeKind.Utc)
             throw new ArgumentException("Observation timestamp must be UTC.", nameof(observedAtUtc));
+        if (isComplete && closeoutId is null)
+            throw new ArgumentException("A complete daily observation must reference a reconciled closeout.", nameof(closeoutId));
         if (isExplicitZeroSales && (!isComplete || unitsSold != 0 || returnedUnits != 0 ||
             cancelledUnits != 0 || grossRevenue != 0m || netRevenue != 0m || discountAmount != 0m))
             throw new ArgumentException("Explicit zero sales must be a complete all-zero observation.", nameof(isExplicitZeroSales));
