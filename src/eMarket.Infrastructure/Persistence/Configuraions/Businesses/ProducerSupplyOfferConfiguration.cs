@@ -43,7 +43,10 @@ public sealed class ProducerSupplyOfferConfiguration : IEntityTypeConfiguration<
             .HasForeignKey(x => new { x.ProductId, x.VariantId })
             .HasPrincipalKey(x => new { x.ProductId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => new { x.ProducerBusinessId, x.ProductId, x.VariantId }).IsUnique();
+        builder.HasIndex(x => new { x.ProducerBusinessId, x.ProductId })
+            .IsUnique().HasFilter("[VariantId] IS NULL");
+        builder.HasIndex(x => new { x.ProducerBusinessId, x.ProductId, x.VariantId })
+            .IsUnique().HasFilter("[VariantId] IS NOT NULL");
         builder.HasIndex(x => new { x.ProductId, x.IsVerified, x.AvailableUnits });
     }
 }
