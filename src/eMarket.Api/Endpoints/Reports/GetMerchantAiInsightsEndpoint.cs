@@ -1,4 +1,6 @@
 using eMarket.Api.Common;
+using eMarket.Api.Common.Authorization;
+using eMarket.Application.Common.Constants;
 using eMarket.Application.Reports.Queries.GetMerchantAiInsights;
 using MediatR;
 
@@ -28,6 +30,7 @@ public static class GetMerchantAiInsightsEndpoint
                         : Results.Ok(result.Value);
                 })
             .RequireAuthorization()
+            .RequireSellerPlanFeature(SellerPlanFeatureCodes.AI.DemandForecasting)
             .WithName("GetMerchantAiInsights")
             .WithTags("Seller AI");
 
