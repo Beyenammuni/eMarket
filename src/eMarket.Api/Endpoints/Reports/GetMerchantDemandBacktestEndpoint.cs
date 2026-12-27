@@ -47,7 +47,7 @@ public static class GetMerchantDemandBacktestEndpoint
                 if (!hasFeature)
                     return Results.Json(
                         new { Error = "Demand backtesting requires an active Pazora Pro subscription." },
-                        statusCode: StatusCodes.Status403Forbidden);
+                        statusCode: StatusCodes.Status402PaymentRequired);
 
                 var todayUtc = DateTime.UtcNow.Date;
                 var end = toUtc ?? todayUtc;
