@@ -432,6 +432,14 @@ public sealed record MerchantProductReplenishment(
     IReadOnlyList<string> Warnings,
     MerchantProductForecastValidation ForecastValidation);
 
+public sealed record MerchantSupplierReplenishmentScenario(
+    Guid SupplierBusinessId,
+    Guid SupplyOfferId,
+    bool IsLocal,
+    decimal UnitPrice,
+    string Currency,
+    LeadTimeReplenishmentResult Calculation);
+
 public sealed record MerchantProductForecastValidation(
     int EvaluationWindows,
     decimal? MovingAverageDailyWapePercent,
