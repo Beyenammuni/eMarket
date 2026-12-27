@@ -43,7 +43,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
         var productId = Guid.NewGuid();
         var branchId = Guid.NewGuid();
         var history = Enumerable.Range(1, 7).Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2)).ToArray();
-        var local = new LocalProducerOffer(Guid.NewGuid(), productId, 20, 1.5m, "TRY", 2, true, true);
+        var local = new LocalProducerOffer(Guid.NewGuid(), productId, 20, 1.5m, "TRY", 2, true, true, [branchId]);
         var unverified = local with { ProducerId = Guid.NewGuid(), AvailableUnits = 100, IsVerified = false };
         var result = _engine.Evaluate(Request(today, 100m, [], [], history, [unverified, local]));
         var forecast = Assert.Single(result.DemandForecasts);
