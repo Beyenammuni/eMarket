@@ -1,0 +1,124 @@
+# Pazora Commercial Validation — Repository Gap Audit
+
+**Audit date:** 2026-12-27  
+**Repository:** `Beyenammuni/eMarket`  
+**Inspected base:** `feat/research-demand-simulation-v2`  
+**Base commit:** `69a031d38c0778478d2fd4706e36e1fb25e5fa2e`  
+**Purpose:** Record code-verified gaps before implementing the commercial-validation data foundation.
+
+> This is a repository audit, not a claim of commercial validation. GitHub inspection covers committed files only; it does not establish the state of any local working tree.
+
+## 1. Executive finding
+
+Pazora already has meaningful retail decision-support components: merchant data-quality diagnostics, chronological observed-sales backtesting with naive baselines, advisory replenishment planning, lot-level FEFO expiry-risk estimates, a cost-backed markdown ceiling, and synthetic stockout-censoring research.
+
+The principal blocker to a defensible commercial-accuracy claim is not the absence of another forecasting algorithm. It is the absence of an authoritative, historical, branch/product/variant-scoped observation layer that can distinguish complete zero-sales days from missing data and can reconstruct sellable availability and unfulfilled demand.
+
+The next implementation should therefore establish the merchant evidence/data foundation and connect it to the existing planner and evaluator. It must not create a parallel forecasting or replenishment engine.
+
+## 2. Verified existing components
+
+| Capability | Repository evidence | Audit status |
+|---|---|---|
+| Merchant sales quality diagnostics | `MerchantSalesDataQualityAnalyzer`, wired through `MerchantAiAssistant`, with unit tests | Implemented; diagnostics cannot prove completeness of the source feed |
+| Product-level historical sales query | `MerchantAnalyticsRepository.GetProductDailySalesAsync` | Implemented for product/day order facts; no explicit zero-day ledger or variant identity |
+| Chronological demand backtesting | `MerchantDemandBacktestEvaluator`, seller report endpoint, tests | Implemented for observed sales and current baselines; source completeness remains a limitation |
+| Seasonal-naive baseline | Existing evaluator and tests | Implemented |
+| Advisory replenishment | `MerchantReplenishmentPlanningService` and `MerchantReplenishmentCalculator` | Implemented; only runs supplier scenarios with complete daily samples |
+| Forecast calibration gate | `MerchantForecastCalibrationGate` | Implemented as an operational gate; planner currently supplies `hasCompleteDailyObservations: false`, so this does not establish a calibrated model |
+| Lot expiry / FEFO risk | `MerchantExpiryWasteOpportunityBuilder` and seller endpoint | Implemented as an estimate using observed sales |
+| Cost-backed markdown ceiling | Lot cost and margin-floor calculation | Implemented as a safety ceiling, not price optimization |
+| Synthetic stockout censoring research | `SyntheticStockoutCensoringEvaluator` and research tooling | Implemented for synthetic data only; oracle latent demand is not deployable ground truth |
+| Real merchant ingestion | CSV templates and `REAL_MERCHANT_DATA_REQUIREMENTS.md` | Specification only; no production ingestion workflow verified |
+| Real merchant validation | No authorized merchant dataset in the repository evidence | Blocked by external data |
+
+## 3. Code-verified gaps
+
+### 3.1 No authoritative daily closeout / observation ledger
+
+The merchant analytics repository aggregates existing order rows. It does not establish that a missing product/day row represents a confirmed zero-sales day. The data-quality analyzer correctly reports missing calendar dates as informational because it cannot distinguish zero sales from a missing source record.
+
+Repository searches did not find an implemented daily closeout, sales-observation, or closeout-import workflow. The existing merchant CSV templates are header-only specifications.
+
+**Required work:** introduce an auditable, idempotent observation/closeout ingestion path that records source, business date/timezone, product/variant/branch, completeness, reconciliation state, and explicit zero-sales observations. Do not derive zero sales from the absence of order rows.
+
+### 3.2 Historical sellable availability and failed demand are not persisted
+
+The current production schema does not expose an append-only history of sellable availability transitions or persisted failed/partially fulfilled demand events. Current inventory quantity and update timestamps cannot reconstruct past availability.
+
+**Required work:** add branch/product/variant-scoped availability observations or transitions, and an auditable unavailable-demand event record. A product-day whose availability history is incomplete must remain unknown. A day with any stockout interval must be identified as censored rather than treated as an ordinary zero-sales day.
+
+### 3.3 Variant-level forecasting is not implemented in the merchant planner
+
+The planner groups order lines and inventory by `ProductId`. `OrderItem` does persist `VariantId`, and inventory lots can be variant-scoped, but the merchant replenishment pipeline does not use that identity for demand and inventory planning.
+
+**Required work:** carry the nullable variant identity consistently through sales observations, availability, inventory position, lot eligibility, forecasts, backtests, and recommendations. Preserve a product-level aggregate only as an explicit roll-up; never distribute product totals across variants without evidence.
+
+### 3.4 Returns and post-sale adjustments are not reflected in demand facts
+
+The current planner's demand query sums quantities from qualifying order items. The verified audit identifies that returns and post-sale adjustments are not deducted from historical unit demand.
+
+**Required work:** define the demand target explicitly (gross units sold, net retained units, or customer-requested units), incorporate authoritative return/refund/adjustment facts without double counting, and report gross and net measures separately where useful.
+
+### 3.5 Supplier inbound quantities are not time-phased
+
+`SupplierPurchaseOrder` stores creation, acceptance, completion, and payment timestamps, but no expected-arrival timestamp. The planner counts outstanding submitted/accepted/partially received quantities without verifying whether they arrive before the forecast/replenishment horizon.
+
+Verified supplier offers also do not currently declare branch delivery coverage.
+
+**Required work:** add expected delivery/ETA evidence and receipt history with backward-compatible migration and validation. Count inbound quantities in a time-phased inventory position only when their status and expected arrival support it. Represent supplier-to-branch serviceability explicitly or keep the scenario marked unverified.
+
+### 3.6 Forecast validation is not commercial validation
+
+The existing evaluator compares observed-sales forecasts with moving-average, last-day-naive, and seasonal-naive baselines. The current planner passes an explicit false completeness assertion to the calibration gate. This appropriately prevents incomplete order-derived observations from unlocking procurement scenarios.
+
+The current seven-day training/evaluation defaults are useful for a transparent baseline but are not enough to establish robust seasonal, intermittent-demand, or promotion-aware performance.
+
+**Required work:** retain the existing evaluator, strengthen it with completeness-aware observations and configurable rolling-origin windows, then evaluate only on eligible real historical observations. Report performance by product, variant, branch, demand segment, and horizon. Keep the current operational gate distinct from statistical significance.
+
+### 3.7 FEFO and markdown outputs have explicit limits
+
+The expiry builder uses observed recent sales and lot cost to estimate expiry exposure and calculate a margin-preserving maximum discount ceiling. Variant-scoped lots are excluded where product-level demand/price facts would be an unsupported proxy.
+
+**Required work:** add variant-specific inputs after variant demand is available; capture realized waste, markdowns, sell-through, and margin outcomes. Do not call the ceiling an optimized markdown or claim avoided waste without a defensible evaluation design.
+
+## 4. External evidence required
+
+The repository's `docs/research/REAL_MERCHANT_DATA_REQUIREMENTS.md` specifies the required pseudonymized merchant exports:
+
+1. Daily sales including explicit zero-sales observations.
+2. Timestamped sellable-availability snapshots/transitions.
+3. Lot, expiry, remaining quantity, and unit-cost facts.
+4. Supplier order and receipt events.
+5. Failed/partially fulfilled demand events where available.
+
+Preferred evaluation coverage is 180–365 consecutive days; 90 days is exploratory only. Data must be authorized, pseudonymized, timezone-aware, and separated from synthetic datasets.
+
+The FreshRetailNet-50K research files in this repository are an external public benchmark, not local merchant data. They can support a separately labelled benchmark experiment, but cannot prove performance for Pazora merchants or Turkish stores.
+
+## 5. Implementation sequence
+
+1. **Data contracts and observation semantics:** define daily observation completeness, closeout provenance, branch/product/variant keys, and idempotency.
+2. **Merchant ingestion foundation:** validate and ingest the existing CSV specifications; preserve raw provenance and reject ambiguous or conflicting records.
+3. **Availability and unavailable-demand history:** persist timestamped sellable-state evidence and failed-demand events.
+4. **Demand fact reconciliation:** reconcile order lines, returns, cancellations, adjustments, and explicit closeouts without double counting.
+5. **Variant-aware planning:** extend the existing merchant planner and evaluator; do not create a second engine.
+6. **Time-phased supplier inbound:** add expected-arrival evidence and supplier/branch coverage.
+7. **Evaluation hardening:** rolling-origin real-data backtesting, segmented metrics, uncertainty calibration, and explicit abstention.
+8. **Operational shadow mode:** persist immutable forecasts/recommendations and compare them with subsequent actual outcomes.
+9. **Commercial pilot:** measure service, stockouts, waste, margin, and cost using a controlled or defensible matched comparison.
+
+## 6. Acceptance and claim boundaries
+
+- **Technically implemented:** ingestion, data semantics, planner/evaluator paths, authorization, auditability, migrations, and automated tests are verified.
+- **Research-validated:** suitable real historical merchant datasets support repeatable chronological out-of-sample performance against relevant baselines, with limitations and uncertainty reported.
+- **Commercially validated:** prospective real-world evaluation demonstrates repeatable forecast performance and measurable operational outcomes under a documented protocol and adequate comparison design.
+
+Synthetic simulations, public catalog snapshots, passing CI, and the existence of APIs or dashboards do not independently satisfy the research-validated or commercially validated standards.
+
+## 7. Initial verification evidence
+
+- Base branch head: `69a031d38c0778478d2fd4706e36e1fb25e5fa2e`.
+- Latest CI run observed for that head: [run 52150476798](https://github.com/Beyenammuni/eMarket/actions/runs/52150476798), completed successfully.
+- The previous run on parent commit `092e92f89ec183bbf0e6b1dba3a12ab1de9e3e8e` failed; the subsequent commit updated the zero-sales test assertion and the latest run passed.
+- These CI results verify the committed code at that head; they do not verify uncommitted local files or real-world predictive accuracy.
