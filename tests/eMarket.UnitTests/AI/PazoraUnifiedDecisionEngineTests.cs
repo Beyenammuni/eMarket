@@ -43,7 +43,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
         var productId = Guid.NewGuid();
         var branchId = Guid.NewGuid();
         var history = Enumerable.Range(1, 7).Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2)).ToArray();
-        var local = new LocalProducerOffer(Guid.NewGuid(), productId, 20, 1.5m, "TRY", 2, true, true);
+        var local = new LocalProducerOffer(Guid.NewGuid(), productId, 20, 1.5m, "TRY", 2, true, true, [branchId]);
         var unverified = local with { ProducerId = Guid.NewGuid(), AvailableUnits = 100, IsVerified = false };
         var result = _engine.Evaluate(Request(today, 100m, [], [], history, [unverified, local]));
         var forecast = Assert.Single(result.DemandForecasts);
@@ -56,6 +56,26 @@ public sealed class PazoraUnifiedDecisionEngineTests
     }
 
     [Fact]
+    public void Evaluate_AllocatesSupplierCapacityOnlyToCoveredBranches()
+    {
+        var today = new DateOnly(2026, 12, 18);
+        var productId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var otherBranchId = Guid.NewGuid();
+        var history = Enumerable.Range(1, 7)
+            .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2))
+            .ToArray();
+        var offer = new LocalProducerOffer(
+            Guid.NewGuid(), productId, 100, 1m, "TRY", 2, true, true, [otherBranchId]);
+
+        var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
+        var procurement = Assert.Single(result.ProcurementNeeds);
+
+        Assert.Empty(procurement.Allocations);
+        Assert.Equal(28, procurement.UncoveredUnits);
+    }
+
+    [Fact]
     public void Evaluate_DoesNotTreatMissingDatesAsConfirmedZeroDemand()
     {
         var today = new DateOnly(2026, 12, 18);
@@ -65,7 +85,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
             .Where(offset => offset != 4)
             .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2))
             .ToArray();
-        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 100, 1m, "TRY", 2, true, true);
+        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 100, 1m, "TRY", 2, true, true, [branchId]);
         var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
         var forecast = Assert.Single(result.DemandForecasts);
         Assert.False(forecast.IsObservationComplete);
@@ -86,7 +106,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
         var history = Enumerable.Range(1, 7)
             .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 1))
             .ToArray();
-        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 50, 1m, "TRY", 2, true, true,
+        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 50, 1m, "TRY", 2, true, true, [branchId],
             MinimumOrderQuantity: 5, OrderMultipleUnits: 4);
 
         var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
@@ -110,7 +130,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
         var history = Enumerable.Range(1, 7)
             .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 1))
             .ToArray();
-        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 4, 1m, "TRY", 2, true, true,
+        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 4, 1m, "TRY", 2, true, true, [branchId],
             MinimumOrderQuantity: 5);
 
         var result = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
@@ -129,7 +149,7 @@ public sealed class PazoraUnifiedDecisionEngineTests
         var history = Enumerable.Range(1, 7)
             .Select(offset => new DailyDemandObservation(productId, branchId, today.AddDays(-offset), 2))
             .ToArray();
-        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 100, 1m, "TRY", 14, true, true);
+        var offer = new LocalProducerOffer(Guid.NewGuid(), productId, 100, 1m, "TRY", 14, true, true, [branchId]);
         var engineResult = _engine.Evaluate(Request(today, 100m, [], [], history, [offer]));
         var forecast = Assert.Single(engineResult.DemandForecasts);
         var replenishmentSamples = Enumerable.Range(0, 28)

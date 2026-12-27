@@ -7,13 +7,14 @@ public sealed class ProducerSupplyOffer
 {
     private ProducerSupplyOffer() { }
 
-    private ProducerSupplyOffer(Guid id, BusinessId producerBusinessId, ProductId productId,
+    private ProducerSupplyOffer(Guid id, BusinessId producerBusinessId, ProductId productId, Guid? variantId,
         int availableUnits, decimal unitPrice, string currency, int leadTimeDays,
         int? minimumOrderQuantity, int? orderMultipleUnits, DateTime createdAtUtc)
     {
         Id = id;
         ProducerBusinessId = producerBusinessId;
         ProductId = productId;
+        VariantId = variantId;
         AvailableUnits = availableUnits;
         UnitPrice = unitPrice;
         Currency = currency;
@@ -29,6 +30,7 @@ public sealed class ProducerSupplyOffer
     public Guid Id { get; private set; }
     public BusinessId ProducerBusinessId { get; private set; } = default!;
     public ProductId ProductId { get; private set; } = default!;
+    public Guid? VariantId { get; private set; }
     public int AvailableUnits { get; private set; }
     public decimal UnitPrice { get; private set; }
     public string Currency { get; private set; } = string.Empty;
@@ -44,10 +46,11 @@ public sealed class ProducerSupplyOffer
 
     public static ProducerSupplyOffer Create(BusinessId producerBusinessId, ProductId productId,
         int availableUnits, decimal unitPrice, string currency, int leadTimeDays, DateTime nowUtc,
-        int? minimumOrderQuantity = null, int? orderMultipleUnits = null)
+        int? minimumOrderQuantity = null, int? orderMultipleUnits = null, Guid? variantId = null)
     {
         ArgumentNullException.ThrowIfNull(producerBusinessId);
         ArgumentNullException.ThrowIfNull(productId);
+        if (variantId == Guid.Empty) throw new ArgumentException("Variant ID cannot be empty.", nameof(variantId));
         if (availableUnits <= 0) throw new ArgumentOutOfRangeException(nameof(availableUnits));
         if (unitPrice <= 0) throw new ArgumentOutOfRangeException(nameof(unitPrice));
         if (string.IsNullOrWhiteSpace(currency) || currency.Length > 10)
@@ -60,7 +63,7 @@ public sealed class ProducerSupplyOffer
             throw new ArgumentOutOfRangeException(nameof(orderMultipleUnits));
         if (nowUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("Timestamp must be UTC.", nameof(nowUtc));
         return new ProducerSupplyOffer(Guid.NewGuid(), producerBusinessId, productId,
-            availableUnits, unitPrice, currency.Trim().ToUpperInvariant(), leadTimeDays,
+            variantId, availableUnits, unitPrice, currency.Trim().ToUpperInvariant(), leadTimeDays,
             minimumOrderQuantity, orderMultipleUnits, nowUtc);
     }
 

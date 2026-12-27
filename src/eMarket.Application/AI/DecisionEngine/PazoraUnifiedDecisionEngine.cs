@@ -11,7 +11,7 @@ public sealed record HouseholdPlanningProfile(decimal Budget, string Currency, i
 public sealed record InventoryLotSnapshot(Guid LotId, Guid ProductId, Guid BranchId, string LotCode, int AvailableUnits, decimal UnitPrice, string Currency, DateOnly? ExpiryDate, bool StorageConditionsVerified, InventorySafetyStatus SafetyStatus, DateTime LastUpdatedUtc);
 public sealed record DailyDemandObservation(Guid ProductId, Guid BranchId, DateOnly Date, int UnitsSold);
 public sealed record InboundPurchaseOrderSnapshot(Guid ProductId, Guid BranchId, int OutstandingUnits);
-public sealed record LocalProducerOffer(Guid ProducerId, Guid ProductId, int AvailableUnits, decimal UnitPrice, string Currency, int LeadTimeDays, bool IsLocal, bool IsVerified, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null);
+public sealed record LocalProducerOffer(Guid ProducerId, Guid ProductId, int AvailableUnits, decimal UnitPrice, string Currency, int LeadTimeDays, bool IsLocal, bool IsVerified, IReadOnlyList<Guid> ServiceableBranchIds, int? MinimumOrderQuantity = null, int? OrderMultipleUnits = null);
 public sealed record UnifiedDecisionRequest(DateOnly AsOfDate, DateTime AsOfUtc, HouseholdPlanningProfile Household, IReadOnlyList<InventoryLotSnapshot> InventoryLots, IReadOnlyList<DailyDemandObservation> DemandHistory, IReadOnlyList<LocalProducerOffer> ProducerOffers, int RetailPlanningHorizonDays = 14, int NearExpiryWindowDays = 7, decimal? ProcurementBudget = null, bool PreferLocalProducers = true, IReadOnlyList<InboundPurchaseOrderSnapshot>? InboundPurchaseOrders = null);
 public sealed record HouseholdBasketAllocation(Guid ProductId, Guid LotId, Guid BranchId, string LotCode, int Quantity, decimal UnitPrice, decimal LineTotal, DateOnly? ExpiryDate);
 public sealed record HouseholdNeedResult(Guid ProductId, int RequestedUnits, int AllocatedUnits, int UnfulfilledUnits);
@@ -172,10 +172,14 @@ public sealed class PazoraUnifiedDecisionEngine
                 continue;
             }
             var offers = request.ProducerOffers.Where(x => x.ProductId == forecast.ProductId &&
+                    x.ServiceableBranchIds.Contains(forecast.BranchId) &&
                     x.Currency.Equals(currency, StringComparison.OrdinalIgnoreCase) && x.IsVerified &&
                     x.AvailableUnits > 0 && x.UnitPrice > 0 && x.LeadTimeDays <= request.RetailPlanningHorizonDays)
                 .OrderBy(x => request.PreferLocalProducers && x.IsLocal ? 0 : 1)
-                .ThenBy(x => x.UnitPrice).ThenBy(x => x.LeadTimeDays).ThenBy(x => x.ProducerId);
+                .ThenBy(x => x.UnitPrice).ThenBy(x => x.LeadTimeDays).ThenBy(x => x.ProducerId)
+                .ToArray();
+            if (offers.Length == 0 && request.ProducerOffers.Any(x => x.ProductId == forecast.ProductId))
+                warnings.Add($"No verified supplier offer explicitly covers branch {forecast.BranchId} for product {forecast.ProductId}.");
             foreach (var offer in offers)
             {
                 if (remaining == 0 || procurementBudget < offer.UnitPrice) break;
@@ -236,6 +240,9 @@ public sealed class PazoraUnifiedDecisionEngine
             throw new ArgumentException("Demand observations contain invalid identifiers or quantities.");
         if (request.ProducerOffers.Any(x => x.ProducerId == Guid.Empty || x.ProductId == Guid.Empty ||
             x.AvailableUnits < 0 || x.UnitPrice < 0 || x.LeadTimeDays < 0 ||
+            x.ServiceableBranchIds is null || x.ServiceableBranchIds.Count == 0 ||
+            x.ServiceableBranchIds.Any(branchId => branchId == Guid.Empty) ||
+            x.ServiceableBranchIds.Distinct().Count() != x.ServiceableBranchIds.Count ||
             x.MinimumOrderQuantity is <= 0 || x.OrderMultipleUnits is <= 0))
             throw new ArgumentException("Producer offers contain invalid identifiers, quantities, prices, lead times or procurement terms.");
         if (request.InboundPurchaseOrders?.Any(x => x.ProductId == Guid.Empty || x.BranchId == Guid.Empty || x.OutstandingUnits <= 0) == true)

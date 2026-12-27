@@ -22,6 +22,23 @@ public sealed class ProducerSupplyOfferTests
     }
 
     [Fact]
+    public void Create_SnapshotsOptionalVariantIdentity()
+    {
+        var variantId = Guid.NewGuid();
+        var offer = ProducerSupplyOffer.Create(
+            BusinessId.New(), ProductId.New(), 40, 12.5m, "TRY", 3,
+            new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc),
+            variantId: variantId);
+
+        var productOffer = ProducerSupplyOffer.Create(
+            BusinessId.New(), ProductId.New(), 40, 12.5m, "TRY", 3,
+            new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc));
+
+        Assert.Equal(variantId, offer.VariantId);
+        Assert.Null(productOffer.VariantId);
+    }
+
+    [Fact]
     public void Create_PreservesExplicitMinimumAndOrderMultiple()
     {
         var offer = ProducerSupplyOffer.Create(BusinessId.New(), ProductId.New(),

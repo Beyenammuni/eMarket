@@ -25,6 +25,7 @@ public static class MerchantExpiryWasteOpportunityBuilder
         {
             if (candidate.LotId == Guid.Empty || candidate.ProductId == Guid.Empty ||
                 candidate.AvailableUnits < 0 || candidate.UnitsLast30Days < 0 ||
+                (candidate.VariantId == Guid.Empty) ||
                 candidate.CurrentUnitPrice < 0m ||
                 (candidate.UnitCost.HasValue && candidate.UnitCost.Value < 0m))
                 throw new ArgumentException("Lot, product, quantity, sales and price inputs must be valid.", nameof(candidates));
@@ -32,12 +33,13 @@ public static class MerchantExpiryWasteOpportunityBuilder
 
         var opportunities = new List<MerchantExpiryWasteOpportunity>();
         foreach (var productLots in candidates
-            .GroupBy(candidate => candidate.ProductId)
-            .OrderBy(group => group.Key))
+            .GroupBy(candidate => (candidate.ProductId, candidate.VariantId))
+            .OrderBy(group => group.Key.ProductId)
+            .ThenBy(group => group.Key.VariantId))
         {
             var salesTotals = productLots.Select(candidate => candidate.UnitsLast30Days).Distinct().ToArray();
             if (salesTotals.Length != 1)
-                throw new ArgumentException("Product-level 30-day sales must be consistent across all lot candidates.", nameof(candidates));
+                throw new ArgumentException("Product/variant-level 30-day sales must be consistent across all lot candidates.", nameof(candidates));
 
             var unitsLast30Days = salesTotals[0];
             var dailySalesRate = unitsLast30Days / 30m;
@@ -104,6 +106,15 @@ public static class MerchantExpiryWasteOpportunityBuilder
                     continue;
                 }
 
+                if (lot.VariantId.HasValue && !lot.IsVariantActive)
+                {
+                    opportunities.Add(CreateOpportunity(
+                        lot, daysUntilExpiry, dailySalesRate, lot.AvailableUnits,
+                        "VariantInactive", false, null, null, null, knownCostExposure,
+                        "This product variant is inactive. Do not recommend selling or discounting its remaining lots until the variant is reactivated or the inventory is otherwise resolved."));
+                    continue;
+                }
+
                 if (lot.IsBlocked || !lot.StorageVerified)
                 {
                     opportunities.Add(CreateOpportunity(
@@ -115,10 +126,14 @@ public static class MerchantExpiryWasteOpportunityBuilder
 
                 if (unitsLast30Days == 0)
                 {
+                    var zeroDemandIsObserved = lot.HasCompleteSalesWindow;
                     opportunities.Add(CreateOpportunity(
                         lot, daysUntilExpiry, dailySalesRate, 0,
-                        "DemandHistoryInsufficient", false, null, null, null, null,
-                        "No units were sold in the recent 30-day window. Expiry exposure cannot be estimated from this history; review stock and data coverage manually. No markdown is recommended."));
+                        zeroDemandIsObserved ? "ZeroObservedDemand" : "DemandHistoryInsufficient",
+                        false, null, null, null, null,
+                        zeroDemandIsObserved
+                            ? "A complete 30-day window confirms zero fulfilled sales for this variant. No markdown is recommended from zero observed demand; review assortment and stock manually."
+                            : "A complete 30-day demand window is unavailable. Missing days are not treated as zero sales, so expiry exposure cannot be estimated and no markdown is recommended."));
                     continue;
                 }
 
@@ -223,7 +238,8 @@ public static class MerchantExpiryWasteOpportunityBuilder
             maximumSafeDiscountPercent,
             atRiskCostExposure,
             markdownEligible,
-            markdownReason);
+            markdownReason,
+            lot.VariantId);
 }
 
 public sealed record MerchantExpiryLotCandidate(
@@ -240,7 +256,10 @@ public sealed record MerchantExpiryLotCandidate(
     string? CostCurrency,
     decimal CurrentUnitPrice,
     string CurrentCurrency,
-    int UnitsLast30Days);
+    int UnitsLast30Days,
+    Guid? VariantId = null,
+    bool IsVariantActive = true,
+    bool HasCompleteSalesWindow = false);
 
 public sealed record MerchantExpiryWasteOpportunity(
     Guid LotId,
@@ -262,4 +281,5 @@ public sealed record MerchantExpiryWasteOpportunity(
     decimal? MaximumSafeDiscountPercent,
     decimal? AtRiskCostExposure,
     bool MarkdownEligible,
-    string MarkdownReason);
+    string MarkdownReason,
+    Guid? VariantId = null);

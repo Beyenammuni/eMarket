@@ -434,7 +434,7 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - Frontend repository Beyenammuni/eMarket.Web: PR #32 (seller replenishment panel) and PR #34 (historical demand backtest panel) are merged. The current main version of MerchantDemandBacktestPanel.tsx already displays daily moving-average, last-day-naive, and seasonal-naive metrics plus the empirical observed-sales interval.
 - Frontend PR #35 was closed as superseded, not merged. It was 17 commits behind main and proposed an older, less complete version of the backtest panel. The closure comment records that the mainline implementation is the source of truth.
 - The backend mainline CI run 51575922583 completed successfully. The current audit records frontend main CI run 51576305940 as successful; the run details were not independently retrievable during this review, so retain the recorded status rather than claiming a new run was executed here.
-- Additional replenishment limitation found in source review: SupplierPurchaseOrder persists creation/acceptance/receipt timestamps but no expected-arrival timestamp. The planner therefore adds all outstanding accepted/partially received purchase-order units to the inventory position without time-phasing them against a delivery date. Supplier lead time is used for new offer scenarios, not as a verified ETA for existing inbound orders.
+- Follow-up implementation (2026-12-27): supplier purchase orders now snapshot an estimated arrival from the offer lead time and maintain append-only supplier ETA commitments. Replenishment paths count only accepted/partially received inbound quantities with a future ETA inside the relevant planning horizon; overdue, submitted, and out-of-horizon quantities are excluded. The original estimate remains distinct from supplier-confirmed ETA.
 - Other explicit production limits remain: demand and stock are aggregated by ProductId, not variant; returns/post-sale adjustments are not deducted from demand; missing sales rows are treated as zero in backtests; historical stockout censoring is not evaluated; and expiry/markdown outputs are estimates/ceilings rather than measured waste or optimized price response.
 - No authorized real merchant dataset has been supplied or evaluated. Batman Sanal Market remains an observed public catalog snapshot only. Synthetic V2 demand, stock, latent demand, and policy replay outputs must remain labelled synthetic.
 - GitHub inspection cannot establish local uncommitted changes or local runtime behavior. A final local checkout/status and end-to-end seller-account smoke test remain required before claiming local deployment readiness.
@@ -459,3 +459,32 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - These code changes have been committed to a dedicated hardening branch. The new test has not yet been executed in this environment; CI and SQL Server integration results must be checked before merge.
 - Remaining gaps deliberately not hidden by this patch: supplier-offer eligibility still needs an explicit active/approved supplier-business check; supplier delivery coverage is not modeled; inbound purchase orders have no expected-arrival date; returns and stockout-censored demand are not corrected; product variants are not independently forecast; and forecast/service-level calibration still requires authorized real merchant data.
 - This follow-up does not change stock, create purchase orders, alter payment/checkout behavior, or claim measured reductions in waste or stockouts.
+
+
+## Supplier ETA follow-up — 2026-12-27
+
+- `SupplierPurchaseOrder.ExpectedArrivalAtUtc` snapshots the offer lead-time estimate; legacy orders are backfilled from their linked offer and creation timestamp.
+- `SupplierPurchaseOrderEtaRevision` stores immutable supplier commitment changes. Revision 1 is retained as the first commitment for descriptive on-time completion metrics.
+- Merchant replenishment time-phases accepted/partially received inbound units against each candidate offer's lead-time horizon. Unified procurement time-phases inbound units against the selected retail planning horizon.
+- The Pro-gated supplier reliability endpoint reports sample counts, ETA coverage, first-commitment on-time completion rate, average completion delta, and average lateness. Fewer than three completed observations are explicitly marked insufficient; no supplier is labeled reliable from a small sample.
+- Explicit supplier-offer-to-branch serviceability is now modeled and enforced in direct B2B order creation and both replenishment paths. Per-branch delivery capacity, coverage expiry/approval workflow, partial-shipment schedules, and quality/discrepancy claims remain unmodeled. `IsLocal` is not treated as proof of branch serviceability.
+- CI run [52166220585](https://github.com/Beyenammuni/eMarket/actions/runs/52166220585) passed: build, 398 unit tests, 6 SQL Server integration tests, informational vulnerability audit, and production container build.
+
+
+## Explicit supplier branch coverage follow-up — 2026-12-27
+
+- Suppliers can declare an offer serviceable for a specific active buyer branch. Coverage is stored in `ProducerSupplyOfferBranchCoverages` and is not inferred from the offer's local flag.
+- Direct B2B order creation requires active offer-to-branch coverage. Merchant replenishment filters by the selected branch and rechecks coverage transactionally before creating a PO.
+- Unified procurement includes the serviceable branch set in each offer snapshot and cannot allocate a supplier offer to a branch outside that set.
+- The SQL Server replenishment fixture now includes explicit coverage; unit tests verify branch-specific allocation isolation.
+- CI run [52168020949](https://github.com/Beyenammuni/eMarket/actions/runs/52168020949) passed: build, 401 unit tests, 6 SQL Server integration tests, informational vulnerability audit, and production container build.
+
+
+## Variant-scoped expiry analysis follow-up — 2026-12-27
+
+- Expiry exposure now groups lots by product and variant. Variant demand rates are sourced only from 30 consecutive complete daily observations with matching reconciled branch closeouts.
+- Missing variant sales days do not become zeros. Incomplete windows abstain; complete zero-sales windows are reported separately.
+- Inactive variant lots are blocked from markdown recommendations. FEFO lot depletion is isolated per variant.
+- Variant current price and lot-specific unit cost are used to calculate a gross-margin-preserving markdown ceiling. This remains a ceiling, not an optimized markdown.
+- Base product lots for products with variants remain excluded pending a reliable mapping of base stock to variant demand.
+- CI is pending for this variant-expiry follow-up.

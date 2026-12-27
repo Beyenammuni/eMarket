@@ -5,6 +5,7 @@ using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Common;
 using eMarket.Domain.Identity;
 using eMarket.Domain.Inventory.Entities;
+using eMarket.Domain.Procurement;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Sales.Orders.ValueObjects;
 using eMarket.Infrastructure.Persistence;
@@ -18,8 +19,8 @@ namespace eMarket.IntegrationTests;
 
 public sealed class PazoraSqlServerMigrationLifecycleTests
 {
-    private const string LatestMigration = "20261218183000_AddOrderLotAllocations";
-    private const string PreviousMigration = "20261218181500_AddProducerSupplyOffers";
+    private const string LatestMigration = "20261227220000_AddProducerOfferBranchCoverage";
+    private const string PreviousMigration = "20261227210000_AddSupplierPurchaseOrderEtaTracking";
 
     [Fact]
     public async Task SqlServer_MigratesAndRunsFefoOrderCancellationRestorationLifecycle()
@@ -97,15 +98,24 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             Assert.Contains("InventoryLots", schemaObjects);
             Assert.Contains("ProducerSupplyOffers", schemaObjects);
             Assert.Contains("OrderLotAllocations", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderEtaRevisions", schemaObjects);
+            Assert.Contains("ProducerSupplyOfferBranchCoverages", schemaObjects);
 
             // Exercise rollback of the last migration and a clean re-apply.
             await db.Database.MigrateAsync(PreviousMigration);
             schemaObjects = await ReadSchemaObjectsAsync(db);
-            Assert.DoesNotContain("OrderLotAllocations", schemaObjects);
+            Assert.Contains("OrderLotAllocations", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderEtaRevisions", schemaObjects);
+            Assert.DoesNotContain("ProducerSupplyOfferBranchCoverages", schemaObjects);
 
             await db.Database.MigrateAsync();
             schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("OrderLotAllocations", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
+            Assert.Contains("SupplierPurchaseOrderEtaRevisions", schemaObjects);
+            Assert.Contains("ProducerSupplyOfferBranchCoverages", schemaObjects);
 
             // The test database is disposable. Disable only FK checks for the
             // deliberately synthetic Business/Branch/Product/User identifiers;
@@ -115,12 +125,72 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
                 "ALTER TABLE [dbo].[Orders] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[InventoryLots] NOCHECK CONSTRAINT ALL; " +
-                "ALTER TABLE [dbo].[OrderLotAllocations] NOCHECK CONSTRAINT ALL;");
+                "ALTER TABLE [dbo].[OrderLotAllocations] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[SupplierPurchaseOrders] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[SupplierPurchaseOrderReceipts] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[SupplierPurchaseOrderEtaRevisions] NOCHECK CONSTRAINT ALL;");
 
             var now = DateTime.UtcNow;
             var today = DateOnly.FromDateTime(now);
             var branchId = BranchId.New();
             var productId = ProductId.New();
+
+            // Persist an immutable supplier receipt and prove the SQL unique
+            // index rejects a second receipt using the same order-scoped key.
+            var supplierOrder = SupplierPurchaseOrder.Submit(
+                BusinessId.New(), branchId, BusinessId.New(), Guid.NewGuid(), Guid.NewGuid(),
+                productId, orderedUnits: 5, unitPrice: 8m, currency: "TRY",
+                commissionRate: 2m, nowUtc: now, leadTimeDays: 5);
+            supplierOrder.Accept(now.AddSeconds(1));
+            var firstCommittedEta = now.AddDays(3);
+            var firstEtaRevisionNumber = supplierOrder.UpdateSupplierCommittedArrival(
+                firstCommittedEta, now.AddSeconds(2));
+            var firstEtaRevision = SupplierPurchaseOrderEtaRevision.Record(
+                supplierOrder.Id, firstEtaRevisionNumber, null, firstCommittedEta,
+                UserId.New(), "Initial supplier commitment", now.AddSeconds(2));
+            var revisedCommittedEta = now.AddDays(4);
+            var secondEtaRevisionNumber = supplierOrder.UpdateSupplierCommittedArrival(
+                revisedCommittedEta, now.AddSeconds(3));
+            var secondEtaRevision = SupplierPurchaseOrderEtaRevision.Record(
+                supplierOrder.Id, secondEtaRevisionNumber, firstCommittedEta, revisedCommittedEta,
+                UserId.New(), "Carrier delay", now.AddSeconds(3));
+            supplierOrder.RecordReceipt(2, now.AddSeconds(4));
+            var supplierLot = InventoryLot.Receive(
+                branchId, productId, null, $"SUPPLIER-{Guid.NewGuid():N}",
+                now.AddSeconds(2), today.AddDays(20), 2, "Refrigerated", 8m, "TRY");
+            db.SupplierPurchaseOrders.Add(supplierOrder);
+            db.SupplierPurchaseOrderEtaRevisions.AddRange(firstEtaRevision, secondEtaRevision);
+            db.InventoryLots.Add(supplierLot);
+            db.SupplierPurchaseOrderReceipts.Add(SupplierPurchaseOrderReceipt.Record(
+                supplierOrder.Id, supplierLot.Id, "sql-receipt-retry-001",
+                2, supplierLot.LotCode, supplierLot.ExpiryDate, supplierLot.StorageCondition,
+                now.AddSeconds(2)));
+            await db.SaveChangesAsync();
+
+            db.ChangeTracker.Clear();
+            var persistedReceipt = await db.SupplierPurchaseOrderReceipts.SingleAsync(x =>
+                x.SupplierPurchaseOrderId == supplierOrder.Id &&
+                x.IdempotencyKey == "sql-receipt-retry-001");
+            Assert.Equal(2, persistedReceipt.Quantity);
+            Assert.Equal(supplierLot.Id, persistedReceipt.InventoryLotId);
+            var persistedEtaRevisions = await db.SupplierPurchaseOrderEtaRevisions
+                .Where(x => x.SupplierPurchaseOrderId == supplierOrder.Id)
+                .OrderBy(x => x.RevisionNumber)
+                .ToListAsync();
+            Assert.Equal(2, persistedEtaRevisions.Count);
+            Assert.Null(persistedEtaRevisions[0].PreviousCommittedArrivalAtUtc);
+            Assert.Equal(firstCommittedEta, persistedEtaRevisions[0].CommittedArrivalAtUtc);
+            Assert.Equal(firstCommittedEta, persistedEtaRevisions[1].PreviousCommittedArrivalAtUtc);
+            Assert.Equal(revisedCommittedEta, persistedEtaRevisions[1].CommittedArrivalAtUtc);
+
+            await using (var duplicateDb = new AppDbContext(options))
+            {
+                duplicateDb.SupplierPurchaseOrderReceipts.Add(SupplierPurchaseOrderReceipt.Record(
+                    supplierOrder.Id, Guid.NewGuid(), "sql-receipt-retry-001",
+                    2, supplierLot.LotCode, supplierLot.ExpiryDate, supplierLot.StorageCondition,
+                    now.AddSeconds(3)));
+                await Assert.ThrowsAsync<DbUpdateException>(() => duplicateDb.SaveChangesAsync());
+            }
 
             var earlyLot = InventoryLot.Receive(
                 branchId, productId, null, $"EARLY-{Guid.NewGuid():N}",
@@ -227,7 +297,7 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText =
             "SELECT [name] FROM sys.tables WHERE [name] IN " +
-            "('InventoryLots', 'ProducerSupplyOffers', 'OrderLotAllocations');";
+            "('InventoryLots', 'ProducerSupplyOffers', 'OrderLotAllocations', 'SupplierPurchaseOrderReceipts', 'SupplierPurchaseOrderEtaRevisions', 'ProducerSupplyOfferBranchCoverages');";
 
         if (command.Connection!.State != System.Data.ConnectionState.Open)
             await command.Connection.OpenAsync();
