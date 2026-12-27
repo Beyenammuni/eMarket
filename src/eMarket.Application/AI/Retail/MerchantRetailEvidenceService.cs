@@ -19,7 +19,7 @@ public sealed class MerchantRetailEvidenceService(
     public async Task<Guid> RecordDailyCloseoutAsync(
         Guid businessId, Guid branchId, DateOnly businessDate,
         string timeZoneId, string source, string idempotencyKey,
-        DateTime closedAtUtc, Guid? closedByUserId = null,
+        DateTime closedAtUtc,
         string reconciliationStatus = "Reconciled",
         string? externalReference = null,
         CancellationToken cancellationToken = default)
@@ -44,7 +44,7 @@ public sealed class MerchantRetailEvidenceService(
 
         var closeout = MerchantDailyCloseout.Create(
             businessId, branchId, businessDate, timeZoneId, source,
-            idempotencyKey, closedAtUtc, closedByUserId,
+            idempotencyKey, closedAtUtc, currentUser.UserId?.Value,
             reconciliationStatus, externalReference);
         db.MerchantDailyCloseouts.Add(closeout);
         await db.SaveChangesAsync(cancellationToken);
