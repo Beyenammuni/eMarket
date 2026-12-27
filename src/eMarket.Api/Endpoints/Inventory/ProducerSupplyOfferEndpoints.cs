@@ -106,6 +106,10 @@ public static class ProducerSupplyOfferEndpoints
                 x.Id.Value == request.BranchId && x.IsActive, ct);
             if (branch is null)
                 return Results.BadRequest(new { Error = "The destination branch does not exist or is inactive." });
+            var buyerBusinessActive = await db.Businesses.AnyAsync(x =>
+                x.Id == branch.BusinessId && x.IsApproved && x.Status == BusinessStatus.Active, ct);
+            if (!buyerBusinessActive)
+                return Results.BadRequest(new { Error = "The destination branch owner is not an approved active business." });
             if (branch.BusinessId == supplierBusinessId)
                 return Results.Conflict(new { Error = "A supplier offer cannot declare its own business branch as a buyer destination." });
 
