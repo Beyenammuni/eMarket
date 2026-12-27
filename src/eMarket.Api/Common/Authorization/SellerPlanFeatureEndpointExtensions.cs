@@ -1,7 +1,5 @@
-using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
 using eMarket.SharedKernel.Constants;
-using eMarket.SharedKernel.Results;
 
 namespace eMarket.Api.Common.Authorization;
 
