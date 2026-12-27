@@ -144,6 +144,9 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                             sales.CloseoutId.HasValue &&
                             db.MerchantDailyCloseouts.Any(closeout =>
                                 closeout.Id == sales.CloseoutId.Value &&
+                                closeout.BusinessId == sales.BusinessId &&
+                                closeout.BranchId == sales.BranchId &&
+                                closeout.BusinessDate == sales.BusinessDate &&
                                 closeout.ReconciliationStatus == "Reconciled"))
                         .Select(sales => new
                         {
