@@ -1110,7 +1110,8 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
                     b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
                     b.HasKey("Id");
-                    b.HasIndex("ProducerBusinessId", "ProductId", "VariantId").IsUnique();
+                    b.HasIndex("ProducerBusinessId", "ProductId").IsUnique().HasFilter("[VariantId] IS NULL");
+                    b.HasIndex("ProducerBusinessId", "ProductId", "VariantId").IsUnique().HasFilter("[VariantId] IS NOT NULL");
                     b.HasIndex("ProductId", "VariantId");
                     b.HasIndex("ProductId", "IsVerified", "AvailableUnits");
                     b.ToTable("ProducerSupplyOffers", null, t =>
