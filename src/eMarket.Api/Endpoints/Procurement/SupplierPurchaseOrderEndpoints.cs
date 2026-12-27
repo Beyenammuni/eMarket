@@ -629,6 +629,97 @@ public static class SupplierPurchaseOrderEndpoints
         .WithTags("B2B Procurement", "Pazora Pro");
 
 
+        app.MapGet("/api/seller/b2b/procurement/supplier-reliability", async (
+            Guid businessId, int? lookbackDays,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (businessId == Guid.Empty)
+                return Results.BadRequest(new { Error = "A valid buyer businessId is required." });
+
+            var days = lookbackDays ?? 365;
+            if (days is < 30 or > 730)
+                return Results.BadRequest(new { Error = "lookbackDays must be between 30 and 730." });
+
+            var buyerId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            var fromUtc = DateTime.UtcNow.AddDays(-days);
+            var completedOrders = await db.SupplierPurchaseOrders.AsNoTracking()
+                .Where(x => x.BuyerBusinessId == buyerId &&
+                    x.Status == SupplierPurchaseOrderStatus.Received &&
+                    x.CompletedAtUtc.HasValue && x.CreatedAtUtc >= fromUtc)
+                .Select(x => new
+                {
+                    x.Id,
+                    SupplierBusinessId = x.SupplierBusinessId.Value,
+                    x.CompletedAtUtc
+                }).ToListAsync(ct);
+
+            var orderIds = completedOrders.Select(x => x.Id).ToArray();
+            var firstCommitments = orderIds.Length == 0
+                ? []
+                : await db.SupplierPurchaseOrderEtaRevisions.AsNoTracking()
+                    .Where(x => orderIds.Contains(x.SupplierPurchaseOrderId) && x.RevisionNumber == 1)
+                    .Select(x => new { x.SupplierPurchaseOrderId, x.CommittedArrivalAtUtc })
+                    .ToListAsync(ct);
+            var firstEtaByOrder = firstCommitments.ToDictionary(
+                x => x.SupplierPurchaseOrderId, x => x.CommittedArrivalAtUtc);
+
+            var supplierIds = completedOrders.Select(x => x.SupplierBusinessId).Distinct().ToArray();
+            var supplierNames = supplierIds.Length == 0
+                ? new Dictionary<Guid, string>()
+                : await db.Businesses.AsNoTracking()
+                    .Where(x => supplierIds.Contains(x.Id.Value))
+                    .Select(x => new { Id = x.Id.Value, Name = x.Name.Value })
+                    .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+
+            var supplierMetrics = completedOrders.GroupBy(x => x.SupplierBusinessId)
+                .Select(group =>
+                {
+                    var evaluated = group
+                        .Where(order => firstEtaByOrder.ContainsKey(order.Id))
+                        .Select(order => (order.CompletedAtUtc!.Value - firstEtaByOrder[order.Id]).TotalHours)
+                        .ToArray();
+                    var evaluatedCount = evaluated.Length;
+                    var onTimeCount = evaluated.Count(delta => delta <= 0d);
+                    return new
+                    {
+                        SupplierBusinessId = group.Key,
+                        SupplierName = supplierNames.GetValueOrDefault(group.Key, "Unknown supplier"),
+                        CompletedOrders = group.Count(),
+                        OrdersWithInitialCommittedEta = evaluatedCount,
+                        EtaCoverageRate = group.Count() == 0 ? 0m :
+                            decimal.Round(evaluatedCount * 100m / group.Count(), 2),
+                        OnTimeCompletionRate = evaluatedCount == 0 ? (decimal?)null :
+                            decimal.Round(onTimeCount * 100m / evaluatedCount, 2),
+                        AverageCompletionDeltaHours = evaluatedCount == 0 ? (double?)null :
+                            Math.Round(evaluated.Average(), 2),
+                        AverageLatenessHours = evaluatedCount == 0 ? (double?)null :
+                            Math.Round(evaluated.Average(delta => Math.Max(0d, delta)), 2),
+                        SampleSufficient = evaluatedCount >= 3,
+                        EvidenceStatus = evaluatedCount >= 3 ? "ObservedSample" : "InsufficientHistory"
+                    };
+                })
+                .OrderByDescending(x => x.CompletedOrders)
+                .ToList();
+
+            return Results.Ok(new
+            {
+                BusinessId = businessId,
+                LookbackDays = days,
+                GeneratedAtUtc = DateTime.UtcNow,
+                MetricsUseFirstSupplierEtaCommitment = true,
+                SupplierReliability = supplierMetrics
+            });
+        })
+        .RequireAuthorization()
+        .WithName("GetSupplierReliabilityMetrics")
+        .WithTags("B2B Procurement", "Pazora Pro");
+
         app.MapGet("/api/admin/marketplace/b2b-commission-policy", async (
             ICurrentUser currentUser, IBusinessDbContext db, CancellationToken ct) =>
         {
