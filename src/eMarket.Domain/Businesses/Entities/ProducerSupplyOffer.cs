@@ -50,6 +50,7 @@ public sealed class ProducerSupplyOffer
     {
         ArgumentNullException.ThrowIfNull(producerBusinessId);
         ArgumentNullException.ThrowIfNull(productId);
+        if (variantId == Guid.Empty) throw new ArgumentException("Variant ID cannot be empty.", nameof(variantId));
         if (availableUnits <= 0) throw new ArgumentOutOfRangeException(nameof(availableUnits));
         if (unitPrice <= 0) throw new ArgumentOutOfRangeException(nameof(unitPrice));
         if (string.IsNullOrWhiteSpace(currency) || currency.Length > 10)
