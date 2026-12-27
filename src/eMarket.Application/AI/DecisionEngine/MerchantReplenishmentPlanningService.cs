@@ -96,7 +96,8 @@ public sealed class MerchantReplenishmentPlanningService(
         var inboundRows = await db.SupplierPurchaseOrders.AsNoTracking()
             .Where(x => x.BuyerBusinessId == scopedBusinessId &&
                 x.DestinationBranchId == scopedBranchId &&
-                (x.Status == SupplierPurchaseOrderStatus.Accepted ||
+                (x.Status == SupplierPurchaseOrderStatus.Submitted ||
+                 x.Status == SupplierPurchaseOrderStatus.Accepted ||
                  x.Status == SupplierPurchaseOrderStatus.PartiallyReceived) &&
                 x.OrderedUnits > x.ReceivedUnits)
             .Select(x => new
@@ -139,6 +140,7 @@ public sealed class MerchantReplenishmentPlanningService(
             {
                 ProductId = offer.ProductId.Value,
                 SupplierBusinessId = offer.ProducerBusinessId.Value,
+                SupplyOfferId = offer.Id,
                 offer.AvailableUnits,
                 offer.UnitPrice,
                 offer.Currency,
@@ -191,14 +193,14 @@ public sealed class MerchantReplenishmentPlanningService(
             var aggregateAvailableStock = aggregateStockByKey.GetValueOrDefault(key);
             var eligibleOnHand = Math.Min(eligibleLotStock, aggregateAvailableStock);
             var hasObservedSales = samples.Any(x => x.UnitsSold > 0);
-            MerchantSupplierReplenishmentScenario[] supplierScenarios = hasObservedSales
+            MerchantSupplierReplenishmentScenario[] supplierScenarios = daysWithSales >= 6
                 ? offers
                     .Where(x => x.ProductId == key.ProductId &&
                         x.Currency.Equals(product.Currency, StringComparison.OrdinalIgnoreCase))
                     .OrderBy(x => x.LeadTimeDays).ThenBy(x => x.UnitPrice)
                     .ThenBy(x => x.SupplierBusinessId)
                     .Select(offer => new MerchantSupplierReplenishmentScenario(
-                        offer.SupplierBusinessId, offer.IsLocal, offer.UnitPrice, offer.Currency,
+                        offer.SupplierBusinessId, offer.SupplyOfferId, offer.IsLocal, offer.UnitPrice, offer.Currency,
                         MerchantReplenishmentCalculator.Calculate(
                             samples, serviceLevelPercent, offer.LeadTimeDays,
                             eligibleOnHand,
@@ -217,9 +219,9 @@ public sealed class MerchantReplenishmentPlanningService(
                 "Verified supplier offers do not declare branch delivery coverage; confirm that each supplier can serve this branch before ordering."
             };
             if (inboundByKey.GetValueOrDefault(key) > 0)
-                warnings.Add("Accepted inbound units are counted without an expected-arrival date; arrival before the planning horizon is not verified.");
+                warnings.Add("Submitted, accepted, and partially received inbound units are counted without a verified expected-arrival date; supplier acceptance and arrival before the planning horizon are not guaranteed.");
             if (daysWithSales is > 0 and < 6)
-                warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; treat replenishment scenarios as low-coverage estimates, not calibrated demand forecasts.");
+                warnings.Add($"Sales were observed on only {daysWithSales} of {lookbackDays} days; supplier order scenarios are withheld until at least 6 selling days are observed. This is a minimum data gate, not forecast calibration.");
             if (!hasObservedSales)
                 warnings.Add("No sales were recorded in the selected complete-day window; supplier recommendations were withheld because zero demand is not proof of zero future demand.");
             else if (supplierScenarios.Length == 0)
@@ -257,5 +259,5 @@ public sealed record MerchantProductReplenishment(
     IReadOnlyList<string> Warnings);
 
 public sealed record MerchantSupplierReplenishmentScenario(
-    Guid SupplierBusinessId, bool IsLocal, decimal UnitPrice, string Currency,
+    Guid SupplierBusinessId, Guid SupplyOfferId, bool IsLocal, decimal UnitPrice, string Currency,
     LeadTimeReplenishmentResult Calculation);
