@@ -49,10 +49,6 @@ public sealed class AddVariantAwareSupplierProcurement : Migration
             name: "VariantId", table: "SupplierPurchaseOrders",
             type: "uniqueidentifier", nullable: true);
 
-        migrationBuilder.DropIndex(
-            name: "IX_SupplierPurchaseOrders_ProductId",
-            table: "SupplierPurchaseOrders");
-
         migrationBuilder.CreateIndex(
             name: "IX_SupplierPurchaseOrders_ProductId_VariantId",
             table: "SupplierPurchaseOrders",
@@ -75,10 +71,6 @@ public sealed class AddVariantAwareSupplierProcurement : Migration
         migrationBuilder.DropIndex(
             name: "IX_SupplierPurchaseOrders_ProductId_VariantId",
             table: "SupplierPurchaseOrders");
-        migrationBuilder.CreateIndex(
-            name: "IX_SupplierPurchaseOrders_ProductId",
-            table: "SupplierPurchaseOrders",
-            column: "ProductId");
         migrationBuilder.DropColumn(name: "VariantId", table: "SupplierPurchaseOrders");
 
         migrationBuilder.DropForeignKey(
