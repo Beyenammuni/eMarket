@@ -19,4 +19,5 @@ public sealed record CartItemResponse(
     string ProductStatus,
     Guid BusinessId,
     string Name,
-    string? ImageUrl);
+    string? ImageUrl,
+    IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);
