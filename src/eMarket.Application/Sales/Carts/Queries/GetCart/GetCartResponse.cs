@@ -24,4 +24,3 @@ public sealed record CartItemResponse(
     string Name,
     string? ImageUrl,
     IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);
-    IReadOnlyList<SelectedProductOptionSnapshot> SelectedOptions);
