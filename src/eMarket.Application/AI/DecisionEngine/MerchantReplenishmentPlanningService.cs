@@ -148,6 +148,33 @@ public sealed class MerchantReplenishmentPlanningService(
         var productsWithUnvalidatedStockoutDemand = confirmedUnfulfilledRows
             .Select(x => x.ProductId).ToHashSet();
 
+        // A zero-sellable snapshot is evidence of a possible censored-sales period.
+        // Reconstruct only sampled intervals; never infer continuous stockout between
+        // widely spaced snapshots or fabricate latent demand from availability alone.
+        var availabilitySamples = await db.MerchantInventoryAvailabilityObservations.AsNoTracking()
+            .Where(x => x.BusinessId == businessId && x.BranchId == branchId &&
+                x.VariantId == null && x.CapturedAtUtc >= periodStartUtc &&
+                x.CapturedAtUtc < periodEndUtc)
+            .Select(x => new
+            {
+                x.ProductId,
+                x.CapturedAtUtc,
+                x.SellableUnits
+            })
+            .ToListAsync(cancellationToken);
+        var sampledStockoutIntervals = MerchantStockoutIntervalReconstructor.Reconstruct(
+            availabilitySamples.Select(x => new MerchantAvailabilitySample(
+                x.ProductId,
+                null,
+                DateTime.SpecifyKind(x.CapturedAtUtc, DateTimeKind.Utc),
+                x.SellableUnits)).ToArray(),
+            DateTime.SpecifyKind(asOfUtc, DateTimeKind.Utc),
+            TimeSpan.FromHours(24));
+        var productsWithSampledStockout = sampledStockoutIntervals
+            .Select(x => x.ProductId)
+            .ToHashSet();
+        productsWithUnvalidatedStockoutDemand.UnionWith(productsWithSampledStockout);
+
         var lots = await db.InventoryLots.AsNoTracking()
             .Where(x => x.BranchId == scopedBranchId)
             .Select(x => new
@@ -363,7 +390,12 @@ public sealed class MerchantReplenishmentPlanningService(
                 warnings.Add("This product is still using legacy order-derived sales or has no product-level observation feed. Such rows do not prove complete daily coverage; returns and post-sale adjustments are not reconciled in this legacy path.");
             else
                 warnings.Add("Demand uses gross fulfilled units; returns are recorded separately and do not erase the original customer demand. Returned stock is not added back to sellable inventory unless inventory movements record its disposition.");
-            warnings.Add("Availability snapshots are persisted, but this planner does not yet reconstruct stockout intervals from snapshot history; only explicitly recorded OutOfStock demand events are added.");
+            if (productsWithSampledStockout.Contains(key.ProductId))
+                warnings.Add("Zero-sellable inventory snapshots indicate possible stockout-censored sales. Only sampled intervals are identified; no continuous outage duration or latent demand is inferred.");
+            else
+                warnings.Add("No product-level zero-sellable availability samples were found in this window. Sparse snapshots cannot prove continuous availability.");
+            if (confirmedLostUnitsForProduct > 0)
+                warnings.Add("Explicitly recorded unavailable demand events are included as observed lost units; sampled availability intervals are used only as a conservative forecast safety gate.");
             if (hasProductLevelObservations && !completeProductObservationIds.Contains(key.ProductId))
                 warnings.Add("Imported product-level sales observations do not cover every day with a reconciled closeout; incomplete days remain unknown and are not converted to zero.");
             if (confirmedLostUnitsForProduct > 0)
