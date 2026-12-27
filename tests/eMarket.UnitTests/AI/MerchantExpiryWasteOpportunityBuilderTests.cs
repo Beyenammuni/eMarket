@@ -104,13 +104,15 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
                 asOfDate.AddDays(4), 10, 30, 5m, "TRY", true) with
             {
                 VariantId = fastVariantId,
-                HasCompleteSalesWindow = true
+                HasCompleteSalesWindow = true,
+                CurrentUnitPrice = 10m
             },
             Candidate(Guid.NewGuid(), productId, "ZERO-VARIANT-LOT",
                 asOfDate.AddDays(4), 10, 0, 5m, "TRY", true) with
             {
                 VariantId = zeroDemandVariantId,
-                HasCompleteSalesWindow = true
+                HasCompleteSalesWindow = true,
+                CurrentUnitPrice = 10m
             }
         };
 
