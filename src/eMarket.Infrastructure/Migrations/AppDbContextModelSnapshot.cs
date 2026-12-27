@@ -1091,6 +1091,20 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Users", (string)null);
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOfferBranchCoverage", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("SupplyOfferId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsActive").HasColumnType("bit");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId", "IsActive");
+                    b.HasIndex("SupplyOfferId", "BranchId").IsUnique();
+                    b.ToTable("ProducerSupplyOfferBranchCoverages");
+                });
+
             modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
@@ -2261,6 +2275,14 @@ namespace eMarket.Infrastructure.Migrations
 
                     b.Navigation("PhoneNumber")
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOfferBranchCoverage", b =>
+                {
+                    b.HasOne("eMarket.Domain.Businesses.Entities.Branch", null)
+                        .WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", null)
+                        .WithMany().HasForeignKey("SupplyOfferId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
             modelBuilder.Entity("eMarket.Domain.Businesses.Entities.ProducerSupplyOffer", b =>
