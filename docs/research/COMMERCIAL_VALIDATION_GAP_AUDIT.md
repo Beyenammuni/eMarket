@@ -237,4 +237,16 @@ This CI evidence establishes software build/test integrity for the commit. It do
 - The authorized receipt-history route is `GET /api/b2b/purchase-orders/{purchaseOrderId}/receipts?businessId={businessId}`; it is available to an authorized buyer or supplier business.
 - Unit tests cover payload equality and validation. SQL Server integration coverage verifies persistence and database-level duplicate-key rejection, plus migration rollback/re-apply.
 - CI run [52163991659](https://github.com/Beyenammuni/eMarket/actions/runs/52163991659) passed: build, 393 unit tests, 6 SQL Server integration tests (including migration snapshot comparison, receipt persistence, and duplicate-key rejection), informational vulnerability audit, and production container build.
-- Supplier delivery ETA, partial shipment scheduling, supplier reliability metrics, discrepancy/quality claims, and supplier-specific SLA calibration remain separate work.
+- Partial shipment scheduling, supplier serviceability, discrepancy/quality claims, and supplier-specific SLA calibration remain separate work. ETA history and descriptive reliability metrics are implemented in section 15.
+
+
+## 15. Supplier ETA commitments and observed delivery reliability (2026-12-27)
+
+- New purchase orders snapshot `ExpectedArrivalAtUtc` from the supplier offer's `LeadTimeDays`. The migration backfills existing orders from their linked offer lead time and creation timestamp; this is a historical estimate, not proof of a supplier promise.
+- Suppliers can publish or revise a committed ETA only after accepting an order or while it is partially received. Each change is append-only, records the previous and new ETA, revision number, user, timestamp, and optional reason.
+- Buyer and supplier businesses can read the authorized ETA revision history. The current commitment is also returned with purchase-order details.
+- Merchant replenishment now counts only accepted or partially received inbound quantities whose expected or supplier-committed ETA is in the future and falls within the candidate offer's lead-time horizon. Submitted, overdue, and out-of-horizon units are excluded from that scenario's inventory position.
+- Unified procurement applies the same future-ETA and planning-horizon boundary. An unconfirmed ETA uses the original supplier offer lead-time estimate and is not presented as a supplier-confirmed promise.
+- Added a Pro-gated supplier reliability endpoint. It evaluates fully received purchase orders against the first supplier ETA commitment (revision 1), reports ETA coverage, on-time completion rate, average completion delta and lateness, and marks fewer than three observations as `InsufficientHistory`. It is descriptive evidence, not a trained score or guaranteed service-level claim.
+- Migration `20261227210000_AddSupplierPurchaseOrderEtaTracking`, EF configuration/model snapshot, domain and API endpoints, unit tests, and SQL Server migration/history persistence coverage have been added.
+- This ETA milestone is awaiting its own full CI run. Supplier service-area coverage, delivery capacity by branch, partial-shipment schedules, quality/discrepancy claims, and contractual SLA calibration remain outstanding.
