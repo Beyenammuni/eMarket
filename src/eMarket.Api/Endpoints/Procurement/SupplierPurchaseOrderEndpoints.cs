@@ -632,6 +632,7 @@ public static class SupplierPurchaseOrderEndpoints
         app.MapGet("/api/seller/b2b/procurement/supplier-reliability", async (
             Guid businessId, int? lookbackDays,
             ICurrentUser currentUser, IBusinessAuthorization authorization,
+            ISellerPlanFeatureService planFeatures,
             IBusinessDbContext db, CancellationToken ct) =>
         {
             if (!currentUser.IsAuthenticated || currentUser.UserId is null)
@@ -646,6 +647,13 @@ public static class SupplierPurchaseOrderEndpoints
             var buyerId = BusinessId.Create(businessId);
             if (!await authorization.HasPermissionAsync(buyerId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
+            if (!await planFeatures.HasFeatureAsync(businessId,
+                SellerPlanFeatureCodes.Procurement.AdvancedAnalytics, ct))
+                return Results.Json(new
+                {
+                    Error = "Supplier reliability analytics requires Pazora Pro.",
+                    RequiredFeature = SellerPlanFeatureCodes.Procurement.AdvancedAnalytics
+                }, statusCode: StatusCodes.Status402PaymentRequired);
 
             var fromUtc = DateTime.UtcNow.AddDays(-days);
             var completedOrders = await db.SupplierPurchaseOrders.AsNoTracking()
