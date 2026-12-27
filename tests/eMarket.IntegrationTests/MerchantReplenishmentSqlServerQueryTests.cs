@@ -268,6 +268,14 @@ public sealed class MerchantReplenishmentSqlServerQueryTests
                     $"UPDATE [dbo].[Orders] SET [CreatedAt] = {salesOrder.CreatedAtUtc} WHERE [Id] = {salesOrder.Order.Id.Value}");
             }
 
+            await using (var duplicateCoverageDb = new AppDbContext(options))
+            {
+                duplicateCoverageDb.ProducerSupplyOfferBranchCoverages.Add(
+                    ProducerSupplyOfferBranchCoverage.Create(offer.Id, branch.Id, DateTime.UtcNow));
+                await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    duplicateCoverageDb.SaveChangesAsync());
+            }
+
             db.ChangeTracker.Clear();
             var populatedPlan = await planner.PlanAsync(
                 businessId.Value,
