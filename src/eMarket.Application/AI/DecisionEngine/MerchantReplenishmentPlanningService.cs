@@ -229,7 +229,7 @@ public sealed class MerchantReplenishmentPlanningService(
                             inboundByKey.GetValueOrDefault(key),
                             offer.AvailableUnits,
                             offer.MinimumOrderQuantity, offer.OrderMultipleUnits,
-                            recentAverageDailyDemand))
+                            recentAverageDailyDemand)))
                     .ToArray()
                 : [];
 
