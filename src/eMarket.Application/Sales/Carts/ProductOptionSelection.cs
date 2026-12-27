@@ -65,6 +65,11 @@ public static class ProductOptionSelection
         return result ?? new List<SelectedProductOptionSnapshot>();
     }
 
+    public static decimal GetSnapshotAdditionalPrice(string? json)
+    {
+        return Read(json).Sum(x => x.AdditionalPrice);
+    }
+
     public static bool AreStillValid(Product product, string? json, out decimal additionalPrice)
     {
         additionalPrice = 0m;
