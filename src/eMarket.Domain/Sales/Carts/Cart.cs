@@ -82,7 +82,8 @@ public sealed class Cart : AggregateRoot<CartId>
         string? variantName,
         Money unitPrice,
         Quantity quantity,
-        int availableStock)
+        int availableStock,
+        string selectedOptionsJson = "[]")
     {
         if (Status != CartStatus.Active)
         {
@@ -91,7 +92,8 @@ public sealed class Cart : AggregateRoot<CartId>
 
         var existingItem = _items.FirstOrDefault(x =>
             x.ProductId == productId &&
-            x.VariantId == variantId);
+            x.VariantId == variantId &&
+            x.SelectedOptionsJson == selectedOptionsJson);
 
         if (existingItem is not null)
         {
@@ -121,7 +123,8 @@ public sealed class Cart : AggregateRoot<CartId>
             variantId,
             variantName,
             unitPrice,
-            quantity));
+            quantity,
+            selectedOptionsJson));
 
         UpdatedAt = DateTime.UtcNow;
 
