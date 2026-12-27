@@ -96,7 +96,7 @@ public sealed class MerchantRetailEvidenceEntityTests
     }
 
     [Fact]
-    public void SalesObservation_ExposesNetUnitsAfterReturns()
+    public void SalesObservation_ExposesSameDayUnitMovementSeparately()
     {
         var observation = MerchantDailySalesObservation.Create(
             BusinessId, BranchId, ProductId, null, BusinessDate,
@@ -104,7 +104,7 @@ public sealed class MerchantRetailEvidenceEntityTests
             isComplete: false, isExplicitZeroSales: false,
             "PosImport", "sales-net-units", UtcNow);
 
-        Assert.Equal(6, observation.NetUnitsSold);
+        Assert.Equal(6, observation.NetUnitMovement);
         Assert.Equal(1, observation.CancelledUnits);
     }
 
