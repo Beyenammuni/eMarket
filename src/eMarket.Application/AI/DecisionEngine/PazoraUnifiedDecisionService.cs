@@ -160,7 +160,7 @@ public sealed class PazoraUnifiedDecisionService(
         if (offers.Count > 0)
             warnings.Add("Verified supplier offers do not declare branch delivery coverage; procurement allocations are candidate offers, not confirmation that a supplier can serve the selected branch.");
         if (inboundPurchaseOrders.Length > 0)
-            warnings.Add("Accepted and partially received inbound quantities are included, but supplier purchase orders have no expected-arrival date; arrival before the planning horizon is not verified.");
+            warnings.Add("Only accepted or partially received inbound quantities with a future expected or supplier-committed ETA inside the selected planning horizon are included. Unconfirmed ETAs use the original supplier-offer lead-time estimate; overdue and out-of-horizon quantities are excluded.");
         foreach (var row in aggregateByKey)
         {
             var tracked = trackedByKey.GetValueOrDefault(row.Key);
