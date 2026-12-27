@@ -47,8 +47,8 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
 
         var result = MerchantExpiryWasteOpportunityBuilder.Build(candidates, asOfDate);
 
-        var early = Assert.Single(result.Where(item => item.LotId == earlyLotId));
-        var later = Assert.Single(result.Where(item => item.LotId == laterLotId));
+        var early = Assert.Single(result, item => item.LotId == earlyLotId);
+        var later = Assert.Single(result, item => item.LotId == laterLotId);
         Assert.Equal(7, early.AtRiskUnits);
         Assert.Equal(2, later.AtRiskUnits);
     }
@@ -119,8 +119,8 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         var result = MerchantExpiryWasteOpportunityBuilder.Build(
             candidates, asOfDate, maximumExpiryHorizonDays: 30, minimumMarginPercent: 20m);
 
-        var fast = Assert.Single(result.Where(x => x.VariantId == fastVariantId));
-        var zero = Assert.Single(result.Where(x => x.VariantId == zeroDemandVariantId));
+        var fast = Assert.Single(result, x => x.VariantId == fastVariantId);
+        var zero = Assert.Single(result, x => x.VariantId == zeroDemandVariantId);
         Assert.Equal(1m, fast.DailySalesRate);
         Assert.Equal(5, fast.AtRiskUnits);
         Assert.Equal(6.25m, fast.MinimumSellingPrice);
@@ -198,10 +198,10 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
             [expired, unverified], asOfDate);
 
         Assert.Equal(2, result.Count);
-        var expiredOpportunity = Assert.Single(result.Where(item => item.Status == "Expired"));
+        var expiredOpportunity = Assert.Single(result, item => item.Status == "Expired");
         Assert.False(expiredOpportunity.MarkdownEligible);
         Assert.Equal(60m, expiredOpportunity.AtRiskCostExposure);
-        var unverifiedOpportunity = Assert.Single(result.Where(item => item.Status == "StorageReviewRequired"));
+        var unverifiedOpportunity = Assert.Single(result, item => item.Status == "StorageReviewRequired");
         Assert.False(unverifiedOpportunity.MarkdownEligible);
         Assert.Equal(80m, unverifiedOpportunity.AtRiskCostExposure);
     }
