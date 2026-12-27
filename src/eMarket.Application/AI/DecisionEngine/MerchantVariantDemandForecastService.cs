@@ -177,7 +177,8 @@ public sealed class MerchantVariantDemandForecastService(
             results.Count(x => x.HasCompleteHistory),
             results.Count(x => x.Status == "ObservedSalesOnlyStockoutCensored"),
             false,
-            "Variant forecasts are isolated by VariantId. They are advisory observed-sales baselines only; variant-level supplier offers and purchase-order execution are not implemented.");
+            "Variant forecasts are isolated by VariantId. They are advisory observed-sales baselines only; variant-level supplier offers and purchase-order execution are not implemented.",
+            results);
     }
 }
 
