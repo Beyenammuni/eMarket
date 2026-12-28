@@ -190,6 +190,21 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             db.Payments.AddRange(sessionlessPayment, b2bPayment.Value!);
             await db.SaveChangesAsync();
 
+            // The filtered active-payment index also arbitrates parallel B2B
+            // checkout reservations for the same supplier purchase order.
+            await using (var duplicateB2bPaymentDb = new AppDbContext(options))
+            {
+                var duplicateB2bPaymentResult = Payment.CreateForPurchaseOrder(
+                    b2bPayment.Value!.PurchaseOrderId!.Value,
+                    Money.Create(10m, Currency.TRY),
+                    PaymentMethod.Card,
+                    10m);
+                Assert.True(duplicateB2bPaymentResult.IsSuccess);
+                duplicateB2bPaymentDb.Payments.Add(duplicateB2bPaymentResult.Value!);
+                await Assert.ThrowsAsync<DbUpdateException>(
+                    () => duplicateB2bPaymentDb.SaveChangesAsync());
+            }
+
             // The database unique index on Payments.OrderId is the final
             // guard against two concurrent requests reserving payment for the
             // same order before either request reaches the provider gateway.
