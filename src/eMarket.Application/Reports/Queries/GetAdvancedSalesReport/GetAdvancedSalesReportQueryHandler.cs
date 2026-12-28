@@ -81,6 +81,7 @@ internal sealed class GetAdvancedSalesReportQueryHandler
             .Where(order =>
                 (order.CheckoutId.HasValue && checkoutIds.Contains(order.CheckoutId.Value)) ||
                 (!order.CheckoutId.HasValue && standaloneOrderIds.Contains(order.Id)))
+            .OrderBy(order => order.Id)
             .Select(order => new { order.Id, order.CheckoutId })
             .ToListAsync(cancellationToken);
 
@@ -94,7 +95,7 @@ internal sealed class GetAdvancedSalesReportQueryHandler
 
         var primaryOrderIdsByCheckout = checkoutOrderKeys
             .GroupBy(order => order.CheckoutId)
-            .ToDictionary(group => group.Key, group => group.Min(order => order.OrderId));
+            .ToDictionary(group => group.Key, group => group.First().OrderId);
 
         var primaryOrderIds = primaryOrderIdsByCheckout.Values.Distinct().ToList();
 
