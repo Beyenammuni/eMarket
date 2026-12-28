@@ -64,8 +64,8 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             var paymentAmount = Money.Create(10m, Currency.TRY);
             var oldOrders = new List<Order>();
 
-            // 60 regular unpaid orders plus one subscription-generated order.
-            // None has a Payment row or checkout session.
+            // 60 unpaid orders have no Payment row (including the same
+            // persistence shape used by subscription-generated orders).
             for (var index = 0; index < 61; index++)
             {
                 var address = CreateAddress();
@@ -105,7 +105,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             // One regular unpaid order has a Payment row but no checkout session.
             var sessionlessPaymentResult = Payment.Create(
                 oldOrders[0].Id.Value,
-                paymentAmount,
+                Money.Create(10m, Currency.TRY),
                 PaymentMethod.Card,
                 10m);
             Assert.True(sessionlessPaymentResult.IsSuccess);
@@ -115,7 +115,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             // order-expiration batch slot or prevent B2C/subscription cleanup.
             var b2bPayment = Payment.CreateForPurchaseOrder(
                 Guid.NewGuid(),
-                paymentAmount,
+                Money.Create(10m, Currency.TRY),
                 PaymentMethod.Card,
                 10m);
             Assert.True(b2bPayment.IsSuccess);
