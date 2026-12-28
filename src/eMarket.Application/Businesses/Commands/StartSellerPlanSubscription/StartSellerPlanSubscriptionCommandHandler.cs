@@ -225,13 +225,29 @@ public sealed class StartSellerPlanSubscriptionCommandHandler
                 ex);
         }
 
+        if (gatewayResult.CreationStatus == PaymentCreationStatus.Failed)
+        {
+            // The provider explicitly rejected initialization, so it is safe
+            // to release the Pending reservation and allow a fresh attempt.
+            payment.MarkAsFailed();
+            subscription.MarkAsFailed();
+            await _businessDb.SaveChangesAsync(cancellationToken);
+
+            throw new InvalidOperationException(
+                gatewayResult.Error ?? "iyzico rejected seller plan checkout initialization.");
+        }
+
         if (!string.IsNullOrWhiteSpace(gatewayResult.ProviderPaymentId))
         {
+            // Persist the provider token before returning anything to the
+            // browser. If the response is ambiguous, this token supports
+            // later provider reconciliation without creating a new checkout.
             payment.SetProviderToken(gatewayResult.ProviderPaymentId);
             await _businessDb.SaveChangesAsync(cancellationToken);
         }
 
         if (!gatewayResult.IsSuccess ||
+            gatewayResult.CreationStatus != PaymentCreationStatus.Succeeded ||
             string.IsNullOrWhiteSpace(gatewayResult.PaymentUrl) ||
             string.IsNullOrWhiteSpace(gatewayResult.ProviderPaymentId))
         {
@@ -239,11 +255,6 @@ public sealed class StartSellerPlanSubscriptionCommandHandler
                 gatewayResult.Error ??
                 "Seller plan checkout initialization is not confirmed. The pending attempt must be reconciled before retrying.");
         }
-
-        // ProviderPaymentId returned here is the checkout token.
-        payment.SetProviderToken(gatewayResult.ProviderPaymentId);
-
-        await _businessDb.SaveChangesAsync(cancellationToken);
 
         return new StartSellerPlanSubscriptionResult(
             subscription.Id,
