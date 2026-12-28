@@ -404,9 +404,19 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
 
         if (!gatewayResult.IsSuccess)
         {
-            // The provider may have accepted the request even if the response
-            // was lost. Keep the reservation Pending and fail closed; do not
-            // create another subscription checkout automatically.
+            // Preserve any provider token returned alongside an error. The
+            // request outcome may be ambiguous, so never mark it Failed or
+            // automatically initialize another provider checkout.
+            if (!string.IsNullOrWhiteSpace(gatewayResult.Token))
+            {
+                var uncertainSession = payment.SetCheckoutSession(
+                    gatewayResult.Token,
+                    DateTime.UtcNow.AddMinutes(30));
+
+                if (uncertainSession.IsSuccess)
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
             return Result<CreateSubscriptionPaymentResponse>.Failure(
                 new Error(
                     "Payment.InitializationUnknown",
