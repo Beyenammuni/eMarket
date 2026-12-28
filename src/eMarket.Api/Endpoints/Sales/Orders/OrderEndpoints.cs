@@ -134,23 +134,6 @@ public static class OrderEndpoints
 
         return Results.NoContent();
     }
-    private static async Task<IResult> MarkAsPaid(
-    Guid id,
-    ISender sender,
-    CancellationToken cancellationToken)
-    {
-        var result = await sender.Send(
-            new MarkAsPaidCommand(id),
-            cancellationToken);
-
-        if (result.IsFailure)
-        {
-            return ApiResults.Failure(result.Error);
-        }
-
-        return Results.NoContent();
-    }
-
     private static async Task<IResult> CreateOrder(
       CreateOrderRequest request,
       ISender sender,
