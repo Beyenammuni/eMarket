@@ -63,6 +63,38 @@ public sealed class PaymentProviderTransactionTests
         Assert.True(result.IsFailure);
     }
 
+
+    [Fact]
+    public void RecordVerificationAttempt_UpdatesRetryTimestampForPendingPayment()
+    {
+        var payment = Payment.Create(
+            Guid.NewGuid(),
+            Money.Create(100m, Currency.TRY),
+            PaymentMethod.Card,
+            10m).Value;
+        var attemptedAt = new DateTime(2026, 12, 28, 12, 30, 0, DateTimeKind.Utc);
+
+        var result = payment.RecordVerificationAttempt(attemptedAt);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(attemptedAt, payment.UpdatedAt);
+    }
+
+    [Fact]
+    public void RecordVerificationAttempt_RejectsTerminalPayment()
+    {
+        var payment = Payment.Create(
+            Guid.NewGuid(),
+            Money.Create(100m, Currency.TRY),
+            PaymentMethod.Card,
+            10m).Value;
+        Assert.True(payment.MarkAsFailed().IsSuccess);
+
+        var result = payment.RecordVerificationAttempt(DateTime.UtcNow);
+
+        Assert.True(result.IsFailure);
+    }
+
     [Fact]
     public void SetProviderTransactions_CannotChangeAfterPaymentSucceeds()
     {
