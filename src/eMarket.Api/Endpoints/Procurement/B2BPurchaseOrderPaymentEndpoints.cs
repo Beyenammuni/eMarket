@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
@@ -118,7 +118,6 @@ public static class B2BPurchaseOrderPaymentEndpoints
             }
             catch (DbUpdateException)
             {
-                db.Entry(payment).State = EntityState.Detached;
                 var winningPaymentExists = await db.Payments.AsNoTracking().AnyAsync(x =>
                     x.PurchaseOrderId == purchaseOrderId &&
                     (x.Status == PaymentStatus.Pending || x.Status == PaymentStatus.Succeeded), ct);

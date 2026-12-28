@@ -1,4 +1,4 @@
-using eMarket.Application.Sales.Orders.Services;
+﻿using eMarket.Application.Sales.Orders.Services;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
@@ -119,7 +119,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                     "iyzico", "subscription-ref-concurrency").IsSuccess);
 
                 await callbackDbA.SaveChangesAsync();
-                await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+                await Assert.ThrowsAsync<eMarket.SharedKernel.Exceptions.ConcurrencyException>(
                     () => callbackDbB.SaveChangesAsync());
             }
 
@@ -414,3 +414,4 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             lastError);
     }
 }
+
