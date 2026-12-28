@@ -56,6 +56,7 @@ internal sealed class GetSmartBasketHandler(
 
         var nutritionLines = new List<NutritionBasketLine>();
         var safetyLines = new List<SmartBasketSafetyItem>();
+        var availabilityCandidates = new List<(Guid ProductId, string ProductName, Guid? VariantId)>();
         var personalAnalysisRequiresConsent = healthProfile is null;
         var foodBusinessCache = new Dictionary<Guid, string?>();
 
@@ -90,6 +91,10 @@ internal sealed class GetSmartBasketHandler(
             }
 
             nutritionLines.Add(new(product, item.Quantity.Value));
+            availabilityCandidates.Add((
+                product.Id.Value,
+                product.Name.Value,
+                item.VariantId));
 
             if (healthProfile is not null)
             {
@@ -106,10 +111,33 @@ internal sealed class GetSmartBasketHandler(
             }
         }
 
+        // The cart does not persist a selected fulfillment branch. This query
+        // therefore reports availability in any active branch, never a promise
+        // that the item is available in a branch selected by the customer.
+        var stock = nutritionLines.Count == 0
+            ? Array.Empty<ProductStockAvailability>()
+            : (await products.GetStockAvailabilityAsync(
+                nutritionLines.Select(line => line.Product.Id).Distinct().ToArray(),
+                cancellationToken: cancellationToken)).ToArray();
+
+        var availability = availabilityCandidates
+            .Distinct()
+            .Select(candidate => new SmartBasketAvailabilityItem(
+                candidate.ProductId,
+                candidate.ProductName,
+                candidate.VariantId,
+                SmartBasketAvailabilityEvaluator.Evaluate(
+                    candidate.ProductId,
+                    candidate.VariantId,
+                    stock)))
+            .ToArray();
+
         return Result<SmartBasketResponse>.Success(
             new(
                 calculator.Calculate(nutritionLines),
                 safetyLines,
+                availability,
+                "AnyActiveBranch (the cart does not yet store a selected fulfillment branch).",
                 nutritionLines.Count > 0,
                 personalAnalysisRequiresConsent));
     }
