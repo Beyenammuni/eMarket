@@ -215,7 +215,7 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 !Guid.TryParse(request.Query["paymentId"].FirstOrDefault(), out var paymentId))
                 return Results.BadRequest("A valid checkout token and payment ID are required.");
 
-            var payment = await db.Payments.FirstOrDefaultAsync(x => x.Id.Value == paymentId, ct);
+            var payment = await db.Payments.FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
             if (payment?.PurchaseOrderId is null ||
                 !string.Equals(payment.CheckoutToken, token, StringComparison.Ordinal))
                 return Results.BadRequest("B2B payment reference or checkout token does not match.");
@@ -270,7 +270,7 @@ public static class B2BPurchaseOrderPaymentEndpoints
             {
                 await db.ExecuteInSerializableTransactionAsync(async tokenCt =>
                 {
-                    var trackedPayment = await db.Payments.FirstOrDefaultAsync(x => x.Id.Value == paymentId, tokenCt)
+                    var trackedPayment = await db.Payments.FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), tokenCt)
                         ?? throw new InvalidOperationException("Payment no longer exists.");
                     var trackedOrder = await db.SupplierPurchaseOrders.FirstOrDefaultAsync(x => x.Id == purchaseOrder.Id, tokenCt)
                         ?? throw new InvalidOperationException("Purchase order no longer exists.");
