@@ -44,6 +44,28 @@ public sealed class AddPendingSubscriptionPaymentUniqueness : Migration
             END;
             """);
 
+        migrationBuilder.Sql("""
+            IF EXISTS (
+                SELECT [BusinessId], [SellerPlanId]
+                FROM [SellerPlanSubscriptions]
+                WHERE [Status] = 'Pending'
+                GROUP BY [BusinessId], [SellerPlanId]
+                HAVING COUNT_BIG(*) > 1
+            )
+            BEGIN
+                THROW 51002,
+                    'Cannot enforce one pending seller plan checkout per business and plan: duplicate pending subscriptions require manual reconciliation.',
+                    1;
+            END;
+            """);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_SellerPlanSubscriptions_Business_Plan_Pending",
+            table: "SellerPlanSubscriptions",
+            columns: new[] { "BusinessId", "SellerPlanId" },
+            unique: true,
+            filter: "[Status] = 'Pending'");
+
         migrationBuilder.CreateIndex(
             name: "IX_Payments_PurchaseOrderId_Active",
             table: "Payments",
@@ -64,6 +86,9 @@ public sealed class AddPendingSubscriptionPaymentUniqueness : Migration
         migrationBuilder.DropIndex(
             name: "IX_Payments_SubscriptionId_Pending",
             table: "Payments");
+        migrationBuilder.DropIndex(
+            name: "IX_SellerPlanSubscriptions_Business_Plan_Pending",
+            table: "SellerPlanSubscriptions");
         migrationBuilder.DropIndex(
             name: "IX_Payments_PurchaseOrderId_Active",
             table: "Payments");
