@@ -130,6 +130,7 @@ public sealed class PaymentOrderQuerySqlServerTests
                 .Where(order =>
                     (order.CheckoutId.HasValue && checkoutIds.Contains(order.CheckoutId.Value)) ||
                     (!order.CheckoutId.HasValue && standaloneOrderIds.Contains(order.Id)))
+                .OrderBy(order => order.Id)
                 .Select(order => new { order.Id, order.CheckoutId })
                 .ToListAsync();
 
@@ -144,7 +145,7 @@ public sealed class PaymentOrderQuerySqlServerTests
             Assert.Equal(3, checkoutOrderKeys.Count);
             var primaryOrderIds = checkoutOrderKeys
                 .GroupBy(order => order.CheckoutId)
-                .Select(group => group.Min(order => order.OrderId))
+                .Select(group => group.First().OrderId)
                 .Distinct()
                 .ToArray();
 
