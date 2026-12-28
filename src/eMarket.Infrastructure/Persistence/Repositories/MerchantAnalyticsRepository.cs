@@ -244,6 +244,9 @@ public sealed class MerchantAnalyticsRepository(
             })
             .ToListAsync(cancellationToken);
 
+        // Aggregate branch stock is a physical control total, not proof that stock
+        // is sellable. Only verified, unblocked, unexpired lots count as available
+        // for surplus decisions. The difference is surfaced as excluded stock.
         var inventoryQuery = context.BranchInventories
             .AsNoTracking()
             .Where(inventory =>
@@ -252,23 +255,47 @@ public sealed class MerchantAnalyticsRepository(
                     branch.BusinessId == typedBusinessId &&
                     branch.IsActive));
 
+        var lotQuery = context.InventoryLots
+            .AsNoTracking()
+            .Where(lot =>
+                context.Branches.Any(branch =>
+                    branch.Id == lot.BranchId &&
+                    branch.BusinessId == typedBusinessId &&
+                    branch.IsActive) &&
+                !lot.IsBlocked &&
+                lot.StorageVerifiedAtUtc.HasValue &&
+                lot.QuantityRemaining > lot.ReservedQuantity &&
+                (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= DateOnly.FromDateTime(asOfUtc)));
+
         if (typedBranchId is not null)
+        {
             inventoryQuery = inventoryQuery.Where(
                 inventory => inventory.BranchId == typedBranchId);
+            lotQuery = lotQuery.Where(lot => lot.BranchId == typedBranchId);
+        }
 
         var inventoryRows = await inventoryQuery
             .Select(inventory => new
             {
-                inventory.ProductId,
+                ProductId = inventory.ProductId.Value,
                 AvailableQuantity = inventory.Quantity - inventory.ReservedQuantity
             })
             .ToListAsync(cancellationToken);
 
-        var inventoryByProduct = inventoryRows
-            .GroupBy(item => item.ProductId.Value)
-            .ToDictionary(
-                group => group.Key,
-                group => group.Sum(item => item.AvailableQuantity));
+        var eligibleLotRows = await lotQuery
+            .Select(lot => new
+            {
+                ProductId = lot.ProductId.Value,
+                AvailableQuantity = lot.QuantityRemaining - lot.ReservedQuantity
+            })
+            .ToListAsync(cancellationToken);
+
+        var aggregateStockByProduct = inventoryRows
+            .GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => group.Sum(item => item.AvailableQuantity));
+        var eligibleLotStockByProduct = eligibleLotRows
+            .GroupBy(item => item.ProductId)
+            .ToDictionary(group => group.Key, group => group.Sum(item => item.AvailableQuantity));
 
         var start = asOfUtc.AddDays(-60);
 
@@ -301,14 +328,20 @@ public sealed class MerchantAnalyticsRepository(
                     x.CreatedAt < thirtyDaysAgo)
                 .Sum(x => x.Quantity);
 
-            var stock = inventoryByProduct.GetValueOrDefault(product.Id.Value);
+            var aggregateStock = aggregateStockByProduct.GetValueOrDefault(product.Id.Value);
+            var eligibleLotStock = eligibleLotStockByProduct.GetValueOrDefault(product.Id.Value);
+            var stock = Math.Min(aggregateStock, eligibleLotStock);
+            var excludedUntrackedStock = Math.Max(0, aggregateStock - eligibleLotStock);
+            var lotInventoryMismatch = Math.Max(0, eligibleLotStock - aggregateStock);
 
             return new MerchantProductSignal(
                 product.Id.Value,
                 product.Name.Value,
                 stock,
                 recent,
-                previous);
+                previous,
+                excludedUntrackedStock,
+                lotInventoryMismatch);
         }).ToList();
     }
 
