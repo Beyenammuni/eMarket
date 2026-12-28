@@ -110,6 +110,25 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "B2B payment could not be created.");
             db.Payments.Add(payment);
 
+            // Reserve this purchase order payment in SQL Server before calling
+            // iyzico. The filtered unique index arbitrates parallel checkout requests.
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                db.Entry(payment).State = EntityState.Detached;
+                var winningPaymentExists = await db.Payments.AsNoTracking().AnyAsync(x =>
+                    x.PurchaseOrderId == purchaseOrderId &&
+                    (x.Status == PaymentStatus.Pending || x.Status == PaymentStatus.Succeeded), ct);
+
+                if (winningPaymentExists)
+                    return Results.Conflict(new { Error = "A pending or successful payment already exists for this purchase order." });
+
+                throw;
+            }
+
             var callbackUrl = $"{callbackBase.TrimEnd('/')}?paymentId={payment.Id.Value}";
             var buyer = new PaymentBuyer(
                 currentUser.UserId.Value,
@@ -169,6 +188,12 @@ public static class B2BPurchaseOrderPaymentEndpoints
 
             if (string.IsNullOrWhiteSpace(gatewayResult.CheckoutToken))
             {
+                // Unknown means the provider may have created a checkout even
+                // though its response/token was lost. Keep the reservation Pending.
+                if (gatewayResult.CreationStatus == PaymentCreationStatus.Unknown)
+                    return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                        title: "B2B checkout initialization is unknown. Reconcile this payment before retrying.");
+
                 payment.MarkAsFailed();
                 await db.SaveChangesAsync(ct);
                 return Results.Problem(statusCode: StatusCodes.Status502BadGateway,
