@@ -66,6 +66,7 @@ internal sealed class RemoveStockCommandHandler
             return Result.Failure(ProductErrors.InvalidStock);
 
         var inventory = await _businessDbContext.BranchInventories
+            .AsNoTracking()
             .FirstOrDefaultAsync(item =>
                 item.BranchId == branchId &&
                 item.ProductId == productId &&
