@@ -120,7 +120,10 @@ public sealed class PaymentConfiguration
         builder.Property(x => x.CreatedAt)
             .IsRequired();
 
-        builder.Property(x => x.UpdatedAt);
+        // Payment state transitions use UpdatedAt as an optimistic
+        // concurrency token so duplicate provider callbacks cannot both commit.
+        builder.Property(x => x.UpdatedAt)
+            .IsConcurrencyToken();
 
         builder.Ignore(x => x.DomainEvents);
     }
