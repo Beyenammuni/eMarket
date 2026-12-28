@@ -62,24 +62,6 @@ public sealed class GetAdvancedInventoryQueryHandler
         var totalProducts = await products.CountAsync(
             cancellationToken);
 
-        var outOfStockCount = await products
-            .CountAsync(
-                product => product.StockQuantity == 0,
-                cancellationToken);
-
-        var lowStockCount = await products
-            .CountAsync(
-                product =>
-                    product.StockQuantity > 0 &&
-                    product.StockQuantity <= LowStockThreshold,
-                cancellationToken);
-
-        var totalInventoryValue = await products
-            .SumAsync(
-                product =>
-                    product.Price.Amount * product.StockQuantity,
-                cancellationToken);
-
         var availableInventory = _dbContext.BranchInventories
             .AsNoTracking()
             .Where(inventory =>
