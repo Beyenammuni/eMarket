@@ -67,14 +67,7 @@ public sealed class OrderStockReleaseService
                     {
                         var persistedOrder = await _businessDbContext.Orders
                             .AsNoTracking()
-                            .Where(x => x.Id == order.Id)
-                            .Select(x => new
-                            {
-                                x.Status,
-                                x.StockReleased,
-                                x.BranchId
-                            })
-                            .SingleOrDefaultAsync(ct);
+                            .SingleOrDefaultAsync(x => x.Id == order.Id, ct);
 
                         if (persistedOrder is null)
                             throw new StockReleaseException(OrderErrors.NotFound);
@@ -86,8 +79,7 @@ public sealed class OrderStockReleaseService
                             continue;
 
                         if (persistedOrder.Status != OrderStatus.PendingPayment ||
-                            persistedOrder.BranchId is null ||
-                            order.BranchId is null)
+                            persistedOrder.BranchId is null)
                         {
                             throw new StockReleaseException(OrderErrors.InvalidStatus);
                         }
