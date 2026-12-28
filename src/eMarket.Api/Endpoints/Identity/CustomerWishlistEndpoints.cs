@@ -54,7 +54,6 @@ public static class CustomerWishlistEndpoints
                     product.Price.Amount,
                     product.Price.Currency,
                     product.ImageUrl,
-                    product.StockQuantity,
                     product.Status
                 })
             .Join(
@@ -72,7 +71,6 @@ public static class CustomerWishlistEndpoints
                     item.Amount,
                     item.Currency,
                     item.ImageUrl,
-                    item.StockQuantity,
                     item.Status
                 })
             .OrderByDescending(item => item.CreatedAtUtc)
