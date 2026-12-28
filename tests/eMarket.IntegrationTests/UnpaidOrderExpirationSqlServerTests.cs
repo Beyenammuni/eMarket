@@ -121,6 +121,22 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             db.Payments.AddRange(sessionlessPayment, b2bPayment.Value!);
             await db.SaveChangesAsync();
 
+            // The database unique index on Payments.OrderId is the final
+            // guard against two concurrent requests reserving payment for the
+            // same order before either request reaches the provider gateway.
+            await using (var duplicatePaymentDb = new AppDbContext(options))
+            {
+                var duplicatePaymentResult = Payment.Create(
+                    oldOrders[0].Id.Value,
+                    Money.Create(10m, Currency.TRY),
+                    PaymentMethod.Card,
+                    10m);
+                Assert.True(duplicatePaymentResult.IsSuccess);
+                duplicatePaymentDb.Payments.Add(duplicatePaymentResult.Value!);
+                await Assert.ThrowsAsync<DbUpdateException>(
+                    () => duplicatePaymentDb.SaveChangesAsync());
+            }
+
             var oldIds = oldOrders.Select(x => x.Id.Value).ToArray();
             foreach (var oldId in oldIds)
             {
