@@ -271,8 +271,45 @@ public static class B2BPurchaseOrderPaymentEndpoints
             var checkout = await gateway.GetCheckoutResultAsync(token, ct);
             if (checkout.VerificationStatus == PaymentVerificationStatus.Failed)
             {
-                payment.MarkAsFailed();
-                await db.SaveChangesAsync(ct);
+                try
+                {
+                    await db.ExecuteInSerializableTransactionAsync(async tokenCt =>
+                    {
+                        var trackedPayment = await db.Payments
+                            .FirstOrDefaultAsync(x => x.Id.Value == paymentId, tokenCt)
+                            ?? throw new InvalidOperationException("Payment no longer exists.");
+
+                        if (trackedPayment.Status == PaymentStatus.Failed)
+                            return;
+
+                        if (trackedPayment.Status != PaymentStatus.Pending)
+                            throw new InvalidOperationException("Payment is no longer pending.");
+
+                        trackedPayment.MarkAsFailed();
+                        await db.SaveChangesAsync(tokenCt);
+                    }, ct);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    var persistedPayment = await db.Payments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id.Value == paymentId, ct);
+
+                    if (persistedPayment?.Status != PaymentStatus.Failed)
+                    {
+                        return Results.Problem(
+                            statusCode: StatusCodes.Status503ServiceUnavailable,
+                            title: "B2B payment failure confirmation is being processed. Retry the callback or check payment status.");
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    var persistedPayment = await db.Payments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id.Value == paymentId, ct);
+
+                    if (persistedPayment?.Status != PaymentStatus.Failed)
+                        return Results.Conflict(new { Error = "B2B payment state changed during failure confirmation." });
+                }
+
                 return Results.Redirect($"{returnUrl}{separator}paymentStatus=failed&purchaseOrderId={payment.PurchaseOrderId}");
             }
 
