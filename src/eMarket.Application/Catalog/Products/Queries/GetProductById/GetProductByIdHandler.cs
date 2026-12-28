@@ -42,7 +42,7 @@ internal sealed class GetProductByIdHandler
             [product.Id],
             cancellationToken: cancellationToken);
         var stockByKey = stockAvailability.ToDictionary(
-            item => item.VariantId,
+            item => item.VariantId ?? Guid.Empty,
             item => item.AvailableQuantity);
 
         var promotions = await _promotionRepository.GetActiveForProductAsync(
