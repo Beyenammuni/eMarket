@@ -32,6 +32,14 @@ public sealed class PaymentConfiguration
 
         builder.Property(x => x.PurchaseOrderId).IsRequired(false);
         builder.HasIndex(x => x.PurchaseOrderId);
+
+        // Failed B2B attempts remain historical; a purchase order can have
+        // only one pending or successful payment reservation.
+        builder.HasIndex(
+                x => x.PurchaseOrderId,
+                "IX_Payments_PurchaseOrderId_Active")
+            .IsUnique()
+            .HasFilter("[PurchaseOrderId] IS NOT NULL AND [Status] IN (1, 2)");
         builder.HasOne<SupplierPurchaseOrder>().WithMany()
             .HasForeignKey(x => x.PurchaseOrderId)
             .OnDelete(DeleteBehavior.Restrict);
