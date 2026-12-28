@@ -91,6 +91,37 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                     () => duplicateSubscriptionPaymentDb.SaveChangesAsync());
             }
 
+            // Payment.UpdatedAt is an optimistic concurrency token. Two
+            // callback workers that load the same pending payment cannot both
+            // commit a success transition.
+            var callbackPaymentResult = Payment.Create(
+                null,
+                Guid.NewGuid(),
+                Money.Create(30m, Currency.TRY),
+                PaymentMethod.Card,
+                10m);
+            Assert.True(callbackPaymentResult.IsSuccess);
+            db.Payments.Add(callbackPaymentResult.Value!);
+            await db.SaveChangesAsync();
+
+            await using (var callbackDbA = new AppDbContext(options))
+            await using (var callbackDbB = new AppDbContext(options))
+            {
+                var callbackPaymentA = await callbackDbA.Payments.SingleAsync(
+                    x => x.Id == callbackPaymentResult.Value!.Id);
+                var callbackPaymentB = await callbackDbB.Payments.SingleAsync(
+                    x => x.Id == callbackPaymentResult.Value!.Id);
+
+                Assert.True(callbackPaymentA.MarkAsSucceeded(
+                    "iyzico", "subscription-ref-concurrency").IsSuccess);
+                Assert.True(callbackPaymentB.MarkAsSucceeded(
+                    "iyzico", "subscription-ref-concurrency").IsSuccess);
+
+                await callbackDbA.SaveChangesAsync();
+                await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+                    () => callbackDbB.SaveChangesAsync());
+            }
+
             await db.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE [dbo].[Orders] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL; " +
