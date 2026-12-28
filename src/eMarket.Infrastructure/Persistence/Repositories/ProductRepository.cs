@@ -213,28 +213,21 @@ public sealed class ProductRepository : IProductRepository
         if (requestedIds.Length == 0)
             return [];
 
-        var activeBranches = _context.Branches
+        var groupedInventory = _context.BranchInventories
             .AsNoTracking()
-            .Where(branch => branch.IsActive);
+            .Where(inventory =>
+                requestedIds.Contains(inventory.ProductId) &&
+                _context.Branches.Any(branch =>
+                    branch.Id == inventory.BranchId && branch.IsActive));
 
         if (branchId.HasValue)
         {
             var selectedBranchId = eMarket.Domain.Businesses.BranchId.Create(branchId.Value);
-            activeBranches = activeBranches.Where(branch => branch.Id == selectedBranchId);
+            groupedInventory = groupedInventory.Where(
+                inventory => inventory.BranchId == selectedBranchId);
         }
 
-        var activeBranchIds = await activeBranches
-            .Select(branch => branch.Id)
-            .ToListAsync(cancellationToken);
-
-        if (activeBranchIds.Count == 0)
-            return [];
-
-        var groupedStock = await _context.BranchInventories
-            .AsNoTracking()
-            .Where(inventory =>
-                requestedIds.Contains(inventory.ProductId) &&
-                activeBranchIds.Contains(inventory.BranchId))
+        var groupedStock = await groupedInventory
             .GroupBy(inventory => new
             {
                 inventory.ProductId,
