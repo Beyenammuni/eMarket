@@ -288,9 +288,10 @@ public static class ProductEndpoints
         }
         var result = await sender.Send(
             new AddStockCommand(
-    id,
-    businessGuid,
-    request.Quantity),
+                id,
+                businessGuid,
+                request.BranchId,
+                request.Quantity),
             cancellationToken);
 
         if (result.IsFailure)
@@ -318,9 +319,10 @@ public static class ProductEndpoints
         }
         var result = await sender.Send(
             new RemoveStockCommand(
-    id,
-    businessGuid,
-    request.Quantity),
+                id,
+                businessGuid,
+                request.BranchId,
+                request.Quantity),
             cancellationToken);
 
         if (result.IsFailure)
