@@ -74,9 +74,11 @@ internal sealed class RemoveStockCommandHandler
         if (inventory is null || request.Quantity > inventory.AvailableQuantity)
             return Result.Failure(ProductErrors.InvalidStock);
 
-        await _businessDbContext.ExecuteInSerializableTransactionAsync(
-            async ct =>
-            {
+        try
+        {
+            await _businessDbContext.ExecuteInSerializableTransactionAsync(
+                async ct =>
+                {
                 var currentInventory = await _businessDbContext.BranchInventories
                     .FirstOrDefaultAsync(item =>
                         item.BranchId == branchId &&
@@ -121,9 +123,14 @@ internal sealed class RemoveStockCommandHandler
                         "Lot quantities do not reconcile with branch inventory.");
 
                 currentInventory.DecreaseStock(request.Quantity);
-                await _unitOfWork.SaveChangesAsync(ct);
-            },
-            cancellationToken);
+                    await _unitOfWork.SaveChangesAsync(ct);
+                },
+                cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            return Result.Failure(ProductErrors.InvalidStock);
+        }
 
         return Result.Success();
     }
