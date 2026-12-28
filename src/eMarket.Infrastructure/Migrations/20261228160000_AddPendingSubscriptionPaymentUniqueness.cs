@@ -29,6 +29,28 @@ public sealed class AddPendingSubscriptionPaymentUniqueness : Migration
             END;
             """);
 
+        migrationBuilder.Sql("""
+            IF EXISTS (
+                SELECT [PurchaseOrderId]
+                FROM [Payments]
+                WHERE [PurchaseOrderId] IS NOT NULL AND [Status] IN (1, 2)
+                GROUP BY [PurchaseOrderId]
+                HAVING COUNT_BIG(*) > 1
+            )
+            BEGIN
+                THROW 51001,
+                    'Cannot enforce one active B2B payment per purchase order: duplicate active attempts require manual reconciliation.',
+                    1;
+            END;
+            """);
+
+        migrationBuilder.CreateIndex(
+            name: "IX_Payments_PurchaseOrderId_Active",
+            table: "Payments",
+            column: "PurchaseOrderId",
+            unique: true,
+            filter: "[PurchaseOrderId] IS NOT NULL AND [Status] IN (1, 2)");
+
         migrationBuilder.CreateIndex(
             name: "IX_Payments_SubscriptionId_Pending",
             table: "Payments",
@@ -41,6 +63,9 @@ public sealed class AddPendingSubscriptionPaymentUniqueness : Migration
     {
         migrationBuilder.DropIndex(
             name: "IX_Payments_SubscriptionId_Pending",
+            table: "Payments");
+        migrationBuilder.DropIndex(
+            name: "IX_Payments_PurchaseOrderId_Active",
             table: "Payments");
     }
 }
