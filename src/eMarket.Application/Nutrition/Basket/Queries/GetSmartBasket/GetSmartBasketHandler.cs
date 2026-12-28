@@ -166,6 +166,7 @@ internal sealed class GetSmartBasketHandler(
                 branchInventories);
             businessFulfillment.Add(new(
                 businessGroup.Key,
+                business?.Name.Value ?? "Mağaza",
                 fulfillment.Status,
                 fulfillment.EligibleBranchCount));
         }
