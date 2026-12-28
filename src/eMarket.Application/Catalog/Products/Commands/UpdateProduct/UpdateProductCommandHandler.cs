@@ -15,17 +15,20 @@ internal sealed class UpdateProductCommandHandler
         Result<UpdateProductResponse>>
 {
     private readonly IProductRepository _productRepository;
+    private readonly ICategoryRepository _categoryRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IBusinessAuthorization _authorization;
 
     public UpdateProductCommandHandler(
         IProductRepository productRepository,
+        ICategoryRepository categoryRepository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
         IBusinessAuthorization authorization)
     {
         _productRepository = productRepository;
+        _categoryRepository = categoryRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _authorization = authorization;
@@ -76,8 +79,15 @@ internal sealed class UpdateProductCommandHandler
         product.ChangePrice(
      Money.Create(request.Price, request.Currency));
 
-        product.ChangeCategory(
-            CategoryId.Create(request.CategoryId));
+        var categoryId = CategoryId.Create(request.CategoryId);
+        var category = await _categoryRepository.GetByIdAsync(
+            categoryId, businessId, cancellationToken);
+        if (category is null || category.Status != CategoryStatus.Active)
+        {
+            return Result<UpdateProductResponse>.Failure(ProductErrors.CategoryNotFound);
+        }
+
+        product.ChangeCategory(categoryId);
 
         product.ChangeSku(
             Sku.Create(request.Sku));
