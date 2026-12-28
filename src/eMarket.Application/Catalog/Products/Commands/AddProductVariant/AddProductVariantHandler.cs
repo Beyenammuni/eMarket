@@ -69,6 +69,11 @@ internal sealed class AddProductVariantHandler
                 ProductErrors.NotFound);
         }
 
+        if (request.StockQuantity < 0)
+        {
+            return Result<Guid>.Failure(ProductErrors.InvalidStock);
+        }
+
         var mainBranch = await _businessDbContext.Branches
             .FirstOrDefaultAsync(
                 branch => branch.BusinessId == businessId &&
