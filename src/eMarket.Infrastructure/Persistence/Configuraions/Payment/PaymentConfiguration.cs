@@ -38,7 +38,11 @@ public sealed class PaymentConfiguration
 
         // Historical subscription payments remain unrestricted, but only one
         // Pending attempt may exist for a subscription at any time.
-        builder.HasIndex(x => x.SubscriptionId)
+        builder.HasIndex(x => x.SubscriptionId);
+
+        builder.HasIndex(
+                x => x.SubscriptionId,
+                "IX_Payments_SubscriptionId_Pending")
             .IsUnique()
             .HasFilter("[SubscriptionId] IS NOT NULL AND [Status] = 1");
 
