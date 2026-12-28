@@ -394,6 +394,10 @@ namespace eMarket.Infrastructure.Migrations
 
                     b.HasIndex("BusinessId");
 
+                    b.HasIndex("BusinessId", "SellerPlanId", "IX_SellerPlanSubscriptions_Business_Plan_Pending")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'Pending'");
+
                     b.HasIndex("SellerPlanId");
 
                     b.HasIndex("BusinessId", "Status");
