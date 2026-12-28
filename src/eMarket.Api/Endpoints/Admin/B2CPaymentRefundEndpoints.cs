@@ -2,6 +2,7 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Revenue;
+using eMarket.Domain.Sales.Orders;
 using eMarket.SharedKernel.Constants;
 using Microsoft.EntityFrameworkCore;
 
@@ -69,7 +70,7 @@ public static class B2CPaymentRefundEndpoints
             var primaryOrder = await db.Orders
                 .AsNoTracking()
                 .Include(order => order.Items)
-                .FirstOrDefaultAsync(order => order.Id.Value == payment.OrderId.Value, ct);
+                .FirstOrDefaultAsync(order => order.Id == OrderId.Create(payment.OrderId.Value), ct);
 
             if (primaryOrder is null)
                 return Results.Conflict(new { Error = "The order associated with this payment could not be found." });
