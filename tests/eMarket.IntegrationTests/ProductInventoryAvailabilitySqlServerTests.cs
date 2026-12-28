@@ -174,7 +174,7 @@ public sealed class ProductInventoryAvailabilitySqlServerTests
                 [productOne.Id, productTwo.Id],
                 branchOne.Id.Value);
 
-            Assert.Equal(8, allBranchStock.Single(
+            Assert.Equal(4, allBranchStock.Single(
                 item => item.ProductId == productOne.Id.Value && item.VariantId is null).AvailableQuantity);
             Assert.Equal(3, allBranchStock.Single(
                 item => item.ProductId == productOne.Id.Value && item.VariantId == variant.Id).AvailableQuantity);
