@@ -158,12 +158,28 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             Assert.Null(persistedSessionlessPayment.CheckoutToken);
             Assert.True(persistedSessionlessPayment.MarkAsFailed().IsSuccess);
 
+            // Load one order in a second DbContext before the first release.
+            // This deliberately retains a stale StockReleased=false and RowVersion
+            // snapshot to model two worker scopes racing/retrying the same order.
+            await using var retryDb = new AppDbContext(options);
+            var staleOrderForRetry = await retryDb.Orders
+                .Include(x => x.Items)
+                .SingleAsync(x => x.Id == oldOrders[0].Id);
+
             var releaseService = new OrderStockReleaseService(
                 db,
                 new UnitOfWork(db));
 
             var releaseResult = await releaseService.ReleaseManyAsync(expiredOrders);
             Assert.True(releaseResult.IsSuccess);
+
+            // A retry using the stale entity must be a successful no-op. It
+            // must not restore the same inventory quantity or FEFO allocations.
+            var retryReleaseService = new OrderStockReleaseService(
+                retryDb,
+                new UnitOfWork(retryDb));
+            var retryResult = await retryReleaseService.ReleaseAsync(staleOrderForRetry);
+            Assert.True(retryResult.IsSuccess);
 
             db.ChangeTracker.Clear();
 
