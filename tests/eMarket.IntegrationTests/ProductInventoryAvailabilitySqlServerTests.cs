@@ -2,6 +2,7 @@ using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
 using eMarket.Domain.Catalog.Categories;
+using eMarket.Domain.Catalog.Categories.ValueObjects;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Catalog.Products.Variants;
