@@ -61,7 +61,6 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             var branchId = BranchId.New();
             var productId = ProductId.New();
             var businessId = BusinessId.New();
-            var paymentAmount = Money.Create(10m, Currency.TRY);
             var oldOrders = new List<Order>();
 
             // 60 unpaid orders have no Payment row (including the same
