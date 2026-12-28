@@ -68,7 +68,7 @@ public static class OrderEndpoints
      Deliver)
      .RequireBusinessPermission(
          Permissions.Orders.Deliver)
-     .RequireRoles(Roles.Seller, Roles.StoreManager, Roles.Owner, Roles.Admin, Roles.SuperAdmin);
+     .RequireRoles(Roles.Seller, Roles.StoreManager, Roles.DeliveryDriver, Roles.Owner, Roles.Admin, Roles.SuperAdmin);
 
         group.MapPatch(
     "/{id:guid}/cancel",
