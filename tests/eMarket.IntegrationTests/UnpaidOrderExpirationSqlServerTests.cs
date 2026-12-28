@@ -61,7 +61,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             var branchId = BranchId.New();
             var productId = ProductId.New();
             var businessId = BusinessId.New();
-            var money = Money.Create(10m, Currency.TRY);
+            var paymentAmount = Money.Create(10m, Currency.TRY);
             var oldOrders = new List<Order>();
 
             // 60 regular unpaid orders plus one subscription-generated order.
@@ -78,13 +78,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
 
                 Assert.True(orderResult.IsSuccess);
                 var order = orderResult.Value!;
-                Assert.True(order.AddItem(
-                    productId,
-                    $"Expiration product {index}",
-                    money,
-                    Money.Zero(Currency.TRY),
-                    money,
-                    1).IsSuccess);
+                AddItem(order, productId, $"Expiration product {index}");
                 oldOrders.Add(order);
             }
 
@@ -93,16 +87,14 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                 UserId.New(), businessId, branchId, CreateAddress(), 0m);
             Assert.True(recentResult.IsSuccess);
             var recentOrder = recentResult.Value!;
-            Assert.True(recentOrder.AddItem(
-                productId, "Recent order", money, Money.Zero(Currency.TRY), money, 1).IsSuccess);
+            AddItem(recentOrder, productId, "Recent order");
 
             // A paid order must never be returned as an unpaid expiration candidate.
             var paidResult = Order.Create(
                 UserId.New(), businessId, branchId, CreateAddress(), 0m);
             Assert.True(paidResult.IsSuccess);
             var paidOrder = paidResult.Value!;
-            Assert.True(paidOrder.AddItem(
-                productId, "Paid order", money, Money.Zero(Currency.TRY), money, 1).IsSuccess);
+            AddItem(paidOrder, productId, "Paid order");
             Assert.True(paidOrder.MarkAsPaid().IsSuccess);
 
             var branchInventory = BranchInventory.Create(branchId, productId, null, 0);
@@ -113,7 +105,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             // One regular unpaid order has a Payment row but no checkout session.
             var sessionlessPaymentResult = Payment.Create(
                 oldOrders[0].Id.Value,
-                money,
+                paymentAmount,
                 PaymentMethod.Card,
                 10m);
             Assert.True(sessionlessPaymentResult.IsSuccess);
@@ -123,7 +115,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             // order-expiration batch slot or prevent B2C/subscription cleanup.
             var b2bPayment = Payment.CreateForPurchaseOrder(
                 Guid.NewGuid(),
-                money,
+                paymentAmount,
                 PaymentMethod.Card,
                 10m);
             Assert.True(b2bPayment.IsSuccess);
@@ -131,11 +123,14 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             await db.SaveChangesAsync();
 
             var oldIds = oldOrders.Select(x => x.Id.Value).ToArray();
-            var oldIdSql = string.Join(",", oldIds.Select(id => $"'{id:D}'"));
-            await db.Database.ExecuteSqlRawAsync(
-                $"UPDATE [dbo].[Orders] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] IN ({oldIdSql});");
+            foreach (var oldId in oldIds)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE [dbo].[Orders] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] = {oldId}");
+            }
+
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE [dbo].[Payments] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] IN ({sessionlessPayment.Id.Value}, {b2bPayment.Value!.Id.Value});");
+                $"UPDATE [dbo].[Payments] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] IN ({sessionlessPayment.Id.Value}, {b2bPayment.Value!.Id.Value})");
 
             db.ChangeTracker.Clear();
 
@@ -202,6 +197,19 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                 $"DROP DATABASE {quotedDatabaseName}; END;";
             await drop.ExecuteNonQueryAsync();
         }
+    }
+
+    private static void AddItem(Order order, ProductId productId, string productName)
+    {
+        var result = order.AddItem(
+            productId,
+            productName,
+            Money.Create(10m, Currency.TRY),
+            Money.Zero(Currency.TRY),
+            Money.Create(10m, Currency.TRY),
+            1);
+
+        Assert.True(result.IsSuccess);
     }
 
     private static DeliveryAddress CreateAddress()
