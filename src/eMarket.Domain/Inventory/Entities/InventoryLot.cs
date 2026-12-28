@@ -127,6 +127,17 @@ public sealed class InventoryLot
         UpdatedAtUtc = atUtc;
     }
 
+    public void RemoveAvailableQuantity(int quantity, DateTime atUtc)
+    {
+        if (atUtc.Kind != DateTimeKind.Utc)
+            throw new ArgumentException("Adjustment timestamp must be UTC.", nameof(atUtc));
+        if (quantity <= 0 || quantity > AvailableQuantity)
+            throw new InvalidOperationException("Adjustment exceeds the lot's available quantity.");
+
+        QuantityRemaining -= quantity;
+        UpdatedAtUtc = atUtc;
+    }
+
     public void Reserve(int quantity, DateTime atUtc)
     {
         if (quantity <= 0 || quantity > AvailableQuantity)
