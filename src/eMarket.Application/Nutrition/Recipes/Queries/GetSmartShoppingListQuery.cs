@@ -140,9 +140,17 @@ internal sealed class GetSmartShoppingListHandler(
             if (q.BranchId.HasValue && candidates.Count > 0)
             {
                 var ids = candidates.Select(x => x.Id).ToArray();
-                branchStock = await businessContext.BranchInventories.AsNoTracking()
-                    .Where(x => x.BranchId == new BranchId(q.BranchId.Value) && ids.Contains(x.ProductId) && x.VariantId == null)
-                    .ToDictionaryAsync(x => x.ProductId.Value, x => x.AvailableQuantity, ct);
+                branchStock = (await businessContext.BranchInventories.AsNoTracking()
+                    .Where(x => x.BranchId == new BranchId(q.BranchId.Value) &&
+                                ids.Contains(x.ProductId) &&
+                                x.VariantId == null)
+                    .Select(x => new
+                    {
+                        ProductId = x.ProductId.Value,
+                        AvailableQuantity = x.Quantity - x.ReservedQuantity
+                    })
+                    .ToListAsync(ct))
+                    .ToDictionary(x => x.ProductId, x => x.AvailableQuantity);
             }
 
             var alternatives = new List<ShoppingAlternative>();
@@ -184,7 +192,7 @@ internal sealed class GetSmartShoppingListHandler(
             costByCurrency[selected.Price.Currency] = costByCurrency.GetValueOrDefault(selected.Price.Currency) +
                 selected.Price.Amount * packageCount!.Value;
             lines.Add(new(item.Name, item.Quantity, item.Unit.ToString(), selected.Id.Value,
-                selected.Name.Value, selected.BusinessId.Value, packageCount, selected.StockQuantity, selected.Price.Amount,
+                selected.Name.Value, selected.BusinessId.Value, packageCount, branchStock.GetValueOrDefault(selected.Id.Value), selected.Price.Amount,
                 selected.Price.Currency, alternatives.Where(x => x.ProductId != selected.Id.Value).ToArray(), note));
         }
 
