@@ -146,11 +146,11 @@ internal sealed class GetSmartShoppingListHandler(
                                 x.VariantId == null)
                     .Select(x => new
                     {
-                        ProductId = x.ProductId.Value,
+                        x.ProductId,
                         AvailableQuantity = x.Quantity - x.ReservedQuantity
                     })
                     .ToListAsync(ct))
-                    .ToDictionary(x => x.ProductId, x => x.AvailableQuantity);
+                    .ToDictionary(x => x.ProductId.Value, x => x.AvailableQuantity);
             }
 
             var alternatives = new List<ShoppingAlternative>();
