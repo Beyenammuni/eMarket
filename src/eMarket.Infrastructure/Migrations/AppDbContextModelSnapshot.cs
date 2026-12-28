@@ -1561,6 +1561,7 @@ namespace eMarket.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
@@ -1580,7 +1581,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Payments", (string)null);
                 });
 
-            modelBuilder.Entity("eMarket.Domain.Payments.Payment", b =>
+            ayment", b =>
                 {
                     b.HasOne("eMarket.Domain.Procurement.SupplierPurchaseOrder", null)
                         .WithMany()
