@@ -66,9 +66,6 @@ internal sealed class AddStockCommandHandler
                 "Inventory.BranchNotFound",
                 "The selected active branch does not belong to this business."));
 
-        if (request.Quantity <= 0)
-            return Result.Failure(ProductErrors.InvalidStock);
-
         await _businessDbContext.ExecuteInSerializableTransactionAsync(
             async ct =>
             {
