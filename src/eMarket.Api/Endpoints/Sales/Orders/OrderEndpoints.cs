@@ -3,7 +3,6 @@ using eMarket.Api.Common.Authorization;
 using eMarket.Application.Sales.Orders.Commands.Cancel;
 using eMarket.Application.Sales.Orders.Commands.CreateOrder;
 using eMarket.Application.Sales.Orders.Commands.Deliver;
-using eMarket.Application.Sales.Orders.Commands.MarkAsPaid;
 using eMarket.Application.Sales.Orders.Commands.Ship;
 using eMarket.Application.Sales.Orders.Commands.StartProcessing;
 using eMarket.Application.Sales.Orders.Queries.GetBusinessOrderById;
@@ -45,21 +44,18 @@ public static class OrderEndpoints
             .RequireRoles(Roles.Customer);
 
         group.MapPatch(
-    "/{id:guid}/pay",
-    MarkAsPaid)
-            .RequireRoles(Roles.Customer);
-
-        group.MapPatch(
     "/{id:guid}/processing",
     StartProcessing)
     .RequireBusinessPermission(
-        Permissions.Orders.Manage);
+        Permissions.Orders.Manage)
+    .RequireRoles(Roles.Seller, Roles.StoreManager, Roles.Owner, Roles.Admin, Roles.SuperAdmin);
 
         group.MapPatch(
     "/{id:guid}/ship",
     Ship)
     .RequireBusinessPermission(
-        Permissions.Orders.Manage);
+        Permissions.Orders.Manage)
+    .RequireRoles(Roles.Seller, Roles.StoreManager, Roles.Owner, Roles.Admin, Roles.SuperAdmin);
 
         group.MapGet(
             "/business/{businessId:guid}/{orderId:guid}",
@@ -71,7 +67,8 @@ public static class OrderEndpoints
      "/{id:guid}/deliver",
      Deliver)
      .RequireBusinessPermission(
-         Permissions.Orders.Deliver);
+         Permissions.Orders.Deliver)
+     .RequireRoles(Roles.Seller, Roles.StoreManager, Roles.DeliveryDriver, Roles.Owner, Roles.Admin, Roles.SuperAdmin);
 
         group.MapPatch(
     "/{id:guid}/cancel",
@@ -137,23 +134,6 @@ public static class OrderEndpoints
 
         return Results.NoContent();
     }
-    private static async Task<IResult> MarkAsPaid(
-    Guid id,
-    ISender sender,
-    CancellationToken cancellationToken)
-    {
-        var result = await sender.Send(
-            new MarkAsPaidCommand(id),
-            cancellationToken);
-
-        if (result.IsFailure)
-        {
-            return ApiResults.Failure(result.Error);
-        }
-
-        return Results.NoContent();
-    }
-
     private static async Task<IResult> CreateOrder(
       CreateOrderRequest request,
       ISender sender,

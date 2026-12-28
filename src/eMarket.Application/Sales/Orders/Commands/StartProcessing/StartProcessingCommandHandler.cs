@@ -1,3 +1,4 @@
+using eMarket.Application.Catalog.Categories.Commands.UpdateCategory;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Sales.Orders;
@@ -11,13 +12,16 @@ internal sealed class StartProcessingCommandHandler
 {
     private readonly IOrderRepository _orderRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IBusinessContext _businessContext;
 
     public StartProcessingCommandHandler(
         IOrderRepository orderRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IBusinessContext businessContext)
     {
         _orderRepository = orderRepository;
         _unitOfWork = unitOfWork;
+        _businessContext = businessContext;
     }
 
     public async Task<Result> Handle(
@@ -28,7 +32,8 @@ internal sealed class StartProcessingCommandHandler
             OrderId.Create(request.Id),
             cancellationToken);
 
-        if (order is null)
+        var businessId = _businessContext.BusinessId;
+        if (order is null || businessId is null || order.BusinessId != businessId)
         {
             return Result.Failure(OrderErrors.NotFound);
         }
@@ -36,13 +41,9 @@ internal sealed class StartProcessingCommandHandler
         var result = order.StartProcessing();
 
         if (result.IsFailure)
-        {
             return result;
-        }
 
-        await _unitOfWork.SaveChangesAsync(
-            cancellationToken);
-
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 }

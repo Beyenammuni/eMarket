@@ -1,4 +1,7 @@
+using eMarket.Api.Common;
+using eMarket.Api.Common.Authorization;
 using eMarket.Application.Identity.Users.GetUsers;
+using eMarket.SharedKernel.Constants;
 using eMarket.Application.Identity.Users.Queries.GetUserById;
 using eMarket.Application.Identity.Users.SetCustomerIdentityNumber;
 using MediatR;
@@ -15,7 +18,8 @@ public static class UserEndpoints
             .WithTags("Users")
             .RequireAuthorization();
 
-        group.MapGet("/", GetUsers);
+        group.MapGet("/", GetUsers)
+            .RequireRoles(Roles.Admin, Roles.SuperAdmin);
         group.MapGet("/{userId:guid}", GetUser);
 
         group.MapPut("/me/identity-number", SetIdentityNumber)
@@ -32,7 +36,7 @@ public static class UserEndpoints
             cancellationToken);
 
         return result.IsFailure
-            ? Results.BadRequest(result.Error)
+            ? ApiResults.Failure(result.Error)
             : Results.Ok(result.Value);
     }
     private static async Task<IResult> SetIdentityNumber(
@@ -58,7 +62,7 @@ public static class UserEndpoints
             cancellationToken);
 
         return result.IsFailure
-            ? Results.NotFound(result.Error)
+            ? ApiResults.Failure(result.Error)
             : Results.Ok(result.Value);
     }
 }
