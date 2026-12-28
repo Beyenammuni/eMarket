@@ -1569,7 +1569,9 @@ namespace eMarket.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("[OrderId] IS NOT NULL");
 
-                    b.HasIndex("SubscriptionId")
+                    b.HasIndex("SubscriptionId");
+
+                    b.HasIndex("SubscriptionId", "IX_Payments_SubscriptionId_Pending")
                         .IsUnique()
                         .HasFilter("[SubscriptionId] IS NOT NULL AND [Status] = 1");
 
