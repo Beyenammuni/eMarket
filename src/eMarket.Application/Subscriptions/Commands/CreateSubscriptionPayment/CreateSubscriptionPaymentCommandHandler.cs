@@ -414,13 +414,12 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
                     "The provider did not confirm whether checkout initialization completed. The attempt is reserved for reconciliation."));
         }
 
-        if (string.IsNullOrWhiteSpace(gatewayResult.Token) ||
-            string.IsNullOrWhiteSpace(gatewayResult.CheckoutFormContent))
+        if (string.IsNullOrWhiteSpace(gatewayResult.Token))
         {
             return Result<CreateSubscriptionPaymentResponse>.Failure(
                 new Error(
                     "Payment.InvalidProviderResponse",
-                    "The provider returned an incomplete subscription checkout session. The attempt is reserved for reconciliation."));
+                    "The provider did not return a checkout token. The attempt is reserved for reconciliation."));
         }
 
         // Persist the provider token as soon as it is available, even if
@@ -434,6 +433,15 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
         {
             return Result<CreateSubscriptionPaymentResponse>.Failure(
                 checkoutSessionResult.Error);
+        }
+
+        if (string.IsNullOrWhiteSpace(gatewayResult.CheckoutFormContent))
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result<CreateSubscriptionPaymentResponse>.Failure(
+                new Error(
+                    "Payment.InvalidProviderResponse",
+                    "The provider returned a token but no checkout form. The token was retained for reconciliation."));
         }
 
         if (string.IsNullOrWhiteSpace(
