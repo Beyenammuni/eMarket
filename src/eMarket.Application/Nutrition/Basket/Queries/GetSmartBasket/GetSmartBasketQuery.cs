@@ -30,5 +30,6 @@ public sealed record SmartBasketAvailabilityItem(
 
 public sealed record SmartBasketBusinessFulfillment(
     Guid BusinessId,
+    string BusinessName,
     SmartBasketStockStatus Status,
     int EligibleBranchCount);
