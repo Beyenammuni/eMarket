@@ -35,6 +35,13 @@ public sealed class NutritionProductSearchService(
             await productRepository.SearchNutritionProductsAsync(
                 criteria,
                 cancellationToken);
+        var stockAvailability = await productRepository.GetStockAvailabilityAsync(
+            products.Select(product => product.Id).ToArray(),
+            cancellationToken: cancellationToken);
+        var stockByProduct = stockAvailability
+            .Where(item => item.VariantId is null)
+            .ToDictionary(item => item.ProductId, item => item.AvailableQuantity);
+
         var results = products
             .Select(product =>
             {
@@ -45,7 +52,7 @@ public sealed class NutritionProductSearchService(
                     BusinessId: product.BusinessId.Value,
                     Name: product.Name.ToString(),
                     Price: product.Price.Amount,
-                    StockQuantity: product.StockQuantity,
+                    StockQuantity: stockByProduct.GetValueOrDefault(product.Id.Value),
                     HasNutritionData: nutrition is not null,
                     DataSource: nutrition?.DataSource,
                     IsNutritionDataVerified: nutrition?.IsVerified ?? false,
