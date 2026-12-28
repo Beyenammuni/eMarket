@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Common;
 using eMarket.Domain.Payments;
 using eMarket.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
