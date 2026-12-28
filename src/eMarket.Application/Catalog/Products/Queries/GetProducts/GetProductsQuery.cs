@@ -12,5 +12,6 @@ public sealed record GetProductsQuery(
     string? SortBy = null,
     bool SortDescending = false,
     bool ActiveOnly = false,
-    bool InStockOnly = false)
+    bool InStockOnly = false,
+    Guid? BranchId = null)
     : IRequest<Result<GetProductsResponse>>;
