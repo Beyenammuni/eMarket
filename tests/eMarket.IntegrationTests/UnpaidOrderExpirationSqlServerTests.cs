@@ -110,6 +110,15 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             db.Orders.AddRange(recentOrder, paidOrder);
             db.BranchInventories.Add(branchInventory);
 
+            // One regular unpaid order has a Payment row but no checkout session.
+            var sessionlessPaymentResult = Payment.Create(
+                oldOrders[0].Id.Value,
+                money,
+                PaymentMethod.Card,
+                10m);
+            Assert.True(sessionlessPaymentResult.IsSuccess);
+            var sessionlessPayment = sessionlessPaymentResult.Value!;
+
             // An unrelated B2B payment has no OrderId. It must not occupy an
             // order-expiration batch slot or prevent B2C/subscription cleanup.
             var b2bPayment = Payment.CreateForPurchaseOrder(
@@ -118,7 +127,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                 PaymentMethod.Card,
                 10m);
             Assert.True(b2bPayment.IsSuccess);
-            db.Payments.Add(b2bPayment.Value!);
+            db.Payments.AddRange(sessionlessPayment, b2bPayment.Value!);
             await db.SaveChangesAsync();
 
             var oldIds = oldOrders.Select(x => x.Id.Value).ToArray();
@@ -126,7 +135,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             await db.Database.ExecuteSqlRawAsync(
                 $"UPDATE [dbo].[Orders] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] IN ({oldIdSql});");
             await db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE [dbo].[Payments] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] = {b2bPayment.Value!.Id.Value}");
+                $"UPDATE [dbo].[Payments] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] IN ({sessionlessPayment.Id.Value}, {b2bPayment.Value!.Id.Value});");
 
             db.ChangeTracker.Clear();
 
@@ -144,6 +153,12 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                 .Include(x => x.Items)
                 .Where(x => candidates.Contains(x.Id.Value))
                 .ToListAsync();
+
+            var persistedSessionlessPayment = await db.Payments.SingleAsync(
+                x => x.Id == sessionlessPayment.Id);
+            Assert.Equal(PaymentStatus.Pending, persistedSessionlessPayment.Status);
+            Assert.Null(persistedSessionlessPayment.CheckoutToken);
+            Assert.True(persistedSessionlessPayment.MarkAsFailed().IsSuccess);
 
             var releaseService = new OrderStockReleaseService(
                 db,
@@ -167,6 +182,10 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                 Assert.Equal(OrderStatus.Cancelled, order.Status);
                 Assert.True(order.StockReleased);
             });
+
+            var persistedFailedPayment = await db.Payments.SingleAsync(
+                x => x.Id == sessionlessPayment.Id);
+            Assert.Equal(PaymentStatus.Failed, persistedFailedPayment.Status);
 
             var secondPassCandidates = await repository.GetExpiredPendingOrderIdsAsync(
                 DateTime.UtcNow.AddMinutes(-15));
