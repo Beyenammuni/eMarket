@@ -1578,9 +1578,6 @@ namespace eMarket.Infrastructure.Migrations
 
                     b.HasIndex("PurchaseOrderId");
 
-                    b.HasIndex("PurchaseOrderId", "IX_Payments_PurchaseOrderId_Active")
-                        .IsUnique()
-                        .HasFilter("[PurchaseOrderId] IS NOT NULL AND [Status] IN (1, 2)");
 
                     b.ToTable("Payments", (string)null);
                 });
