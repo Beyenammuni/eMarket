@@ -1,6 +1,7 @@
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Identity.Wishlist;
 using eMarket.Application.Common.Interfaces;
+using eMarket.Application.Common.IRepositories;
 using eMarket.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,7 @@ public static class CustomerWishlistEndpoints
     private static async Task<IResult> GetWishlist(
         [FromServices] AppDbContext db,
         [FromServices] ICurrentUser currentUser,
+        [FromServices] IProductRepository productRepository,
         CancellationToken cancellationToken)
     {
         var customerId = currentUser.UserId;
@@ -76,6 +78,13 @@ public static class CustomerWishlistEndpoints
             .OrderByDescending(item => item.CreatedAtUtc)
             .ToListAsync(cancellationToken);
 
+        var stockAvailability = await productRepository.GetStockAvailabilityAsync(
+            rows.Select(item => item.ProductId).ToArray(),
+            cancellationToken: cancellationToken);
+        var stockByProduct = stockAvailability
+            .Where(item => item.VariantId is null)
+            .ToDictionary(item => item.ProductId, item => item.AvailableQuantity);
+
         var response = rows.Select(item => new CustomerWishlistItemResponse(
             item.ProductId.Value,
             item.BusinessId.Value,
@@ -85,7 +94,7 @@ public static class CustomerWishlistEndpoints
             item.Amount,
             item.Currency.ToString(),
             item.ImageUrl,
-            item.StockQuantity,
+            stockByProduct.GetValueOrDefault(item.ProductId.Value),
             item.Status.ToString(),
             item.CreatedAtUtc));
 
