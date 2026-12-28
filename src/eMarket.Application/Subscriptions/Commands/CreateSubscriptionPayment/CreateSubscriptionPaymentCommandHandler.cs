@@ -423,24 +423,9 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
                     "The provider returned an incomplete subscription checkout session. The attempt is reserved for reconciliation."));
         }
 
-        if (string.IsNullOrWhiteSpace(
-        gatewayResult.PricingPlanReferenceCode))
-        {
-            return Result<CreateSubscriptionPaymentResponse>.Failure(
-                new Error(
-                    "Payment.PricingPlanReferenceMissing",
-                    "The iyzico pricing plan reference is missing."));
-        }
-
-        var planResult =
-            subscription.SetIyzicoPricingPlanReference(
-                gatewayResult.PricingPlanReferenceCode);
-
-        if (planResult.IsFailure)
-        {
-            return Result<CreateSubscriptionPaymentResponse>.Failure(
-                planResult.Error);
-        }
+        // Persist the provider token as soon as it is available, even if
+        // later metadata validation fails. This gives reconciliation a durable
+        // provider reference without ever issuing a second checkout.
         var checkoutSessionResult = payment.SetCheckoutSession(
             gatewayResult.Token,
             DateTime.UtcNow.AddMinutes(30));
@@ -449,6 +434,27 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
         {
             return Result<CreateSubscriptionPaymentResponse>.Failure(
                 checkoutSessionResult.Error);
+        }
+
+        if (string.IsNullOrWhiteSpace(
+        gatewayResult.PricingPlanReferenceCode))
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result<CreateSubscriptionPaymentResponse>.Failure(
+                new Error(
+                    "Payment.PricingPlanReferenceMissing",
+                    "The iyzico pricing plan reference is missing. The provider token was retained for reconciliation."));
+        }
+
+        var planResult =
+            subscription.SetIyzicoPricingPlanReference(
+                gatewayResult.PricingPlanReferenceCode);
+
+        if (planResult.IsFailure)
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result<CreateSubscriptionPaymentResponse>.Failure(
+                planResult.Error);
         }
 
         await _unitOfWork.SaveChangesAsync(
