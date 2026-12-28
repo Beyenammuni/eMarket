@@ -8,6 +8,7 @@ using eMarket.Domain.Catalog.Products.Variants;
 using eMarket.Domain.Common;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Infrastructure.Persistence;
+using eMarket.Infrastructure.Persistence.Repositories;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
