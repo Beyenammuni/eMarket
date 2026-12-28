@@ -1569,7 +1569,9 @@ namespace eMarket.Infrastructure.Migrations
                         .IsUnique()
                         .HasFilter("[OrderId] IS NOT NULL");
 
-                    b.HasIndex("SubscriptionId");
+                    b.HasIndex("SubscriptionId")
+                        .IsUnique()
+                        .HasFilter("[SubscriptionId] IS NOT NULL AND [Status] = 1");
 
                     b.HasIndex("PurchaseOrderId");
 
