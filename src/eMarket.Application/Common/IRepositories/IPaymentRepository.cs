@@ -15,15 +15,12 @@ public interface IPaymentRepository
     Task AddAsync(
         Payment payment,
         CancellationToken cancellationToken = default);
+
     Task<Payment?> GetBySubscriptionIdAsync(
-    Guid subscriptionId,
-    CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<Payment>> GetExpiredPendingAsync(
-    DateTime now,
-    int take,
-    CancellationToken cancellationToken = default);
+        Guid subscriptionId,
+        CancellationToken cancellationToken = default);
 
     Task<Payment?> GetByProviderPaymentIdAsync(
-    string providerPaymentId,
-    CancellationToken cancellationToken = default);
+        string providerPaymentId,
+        CancellationToken cancellationToken = default);
 }
