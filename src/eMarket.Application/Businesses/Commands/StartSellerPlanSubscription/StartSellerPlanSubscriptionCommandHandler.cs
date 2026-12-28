@@ -151,6 +151,18 @@ public sealed class StartSellerPlanSubscriptionCommandHandler
                 "Seller plan callback URL must be configured as a valid HTTPS URL.");
         }
 
+        // A previous initialization may have reached iyzico even if the
+        // application lost its response. Never create a second pending checkout.
+        var pendingExists = await _businessDb.SellerPlanSubscriptions.AnyAsync(
+            x => x.BusinessId == businessId &&
+                 x.SellerPlanId == plan.Id &&
+                 x.Status == "Pending",
+            cancellationToken);
+
+        if (pendingExists)
+            throw new InvalidOperationException(
+                "A seller plan payment is already pending. Reconcile its provider status before retrying.");
+
         // 7. Create pending subscription and payment records first.
         var subscription = SellerPlanSubscription.CreatePending(
             businessId,
@@ -166,7 +178,15 @@ public sealed class StartSellerPlanSubscriptionCommandHandler
         _businessDb.SellerPlanSubscriptions.Add(subscription);
         _businessDb.SellerPlanPayments.Add(payment);
 
-        await _businessDb.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _businessDb.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            throw new InvalidOperationException(
+                "A seller plan checkout is already being initialized. Reconcile the existing attempt before retrying.");
+        }
 
         // 8. Create iyzico checkout
         PaymentGatewayResult gatewayResult;
@@ -196,32 +216,45 @@ public sealed class StartSellerPlanSubscriptionCommandHandler
       ),
       cancellationToken);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            payment.MarkAsFailed();
-            subscription.MarkAsFailed();
-
-            await _businessDb.SaveChangesAsync(cancellationToken);
-            throw;
+            // A transport failure does not prove iyzico rejected the request.
+            // Keep the durable Pending reservation and reconcile it operationally.
+            throw new InvalidOperationException(
+                "Seller plan checkout initialization has an unknown provider outcome. The attempt remains pending and must be reconciled before retrying.",
+                ex);
         }
 
-        if (!gatewayResult.IsSuccess ||
-            string.IsNullOrWhiteSpace(gatewayResult.PaymentUrl) ||
-            string.IsNullOrWhiteSpace(gatewayResult.ProviderPaymentId))
+        if (gatewayResult.CreationStatus == PaymentCreationStatus.Failed)
         {
+            // The provider explicitly rejected initialization, so it is safe
+            // to release the Pending reservation and allow a fresh attempt.
             payment.MarkAsFailed();
             subscription.MarkAsFailed();
-
             await _businessDb.SaveChangesAsync(cancellationToken);
 
             throw new InvalidOperationException(
-                gatewayResult.Error ?? "Could not initialize seller plan payment.");
+                gatewayResult.Error ?? "iyzico rejected seller plan checkout initialization.");
         }
 
-        // ProviderPaymentId returned here is the checkout token.
-        payment.SetProviderToken(gatewayResult.ProviderPaymentId);
+        if (!string.IsNullOrWhiteSpace(gatewayResult.ProviderPaymentId))
+        {
+            // Persist the provider token before returning anything to the
+            // browser. If the response is ambiguous, this token supports
+            // later provider reconciliation without creating a new checkout.
+            payment.SetProviderToken(gatewayResult.ProviderPaymentId);
+            await _businessDb.SaveChangesAsync(cancellationToken);
+        }
 
-        await _businessDb.SaveChangesAsync(cancellationToken);
+        if (!gatewayResult.IsSuccess ||
+            gatewayResult.CreationStatus != PaymentCreationStatus.Succeeded ||
+            string.IsNullOrWhiteSpace(gatewayResult.PaymentUrl) ||
+            string.IsNullOrWhiteSpace(gatewayResult.ProviderPaymentId))
+        {
+            throw new InvalidOperationException(
+                gatewayResult.Error ??
+                "Seller plan checkout initialization is not confirmed. The pending attempt must be reconciled before retrying.");
+        }
 
         return new StartSellerPlanSubscriptionResult(
             subscription.Id,

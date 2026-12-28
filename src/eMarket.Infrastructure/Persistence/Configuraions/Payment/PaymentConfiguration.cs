@@ -32,11 +32,25 @@ public sealed class PaymentConfiguration
 
         builder.Property(x => x.PurchaseOrderId).IsRequired(false);
         builder.HasIndex(x => x.PurchaseOrderId);
+        builder.HasIndex(
+                x => x.PurchaseOrderId,
+                "IX_Payments_PurchaseOrderId_Active")
+            .IsUnique()
+            .HasFilter("[PurchaseOrderId] IS NOT NULL AND [Status] IN (1, 2)");
+
         builder.HasOne<SupplierPurchaseOrder>().WithMany()
             .HasForeignKey(x => x.PurchaseOrderId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Historical subscription payments remain unrestricted, but only one
+        // Pending attempt may exist for a subscription at any time.
         builder.HasIndex(x => x.SubscriptionId);
+
+        builder.HasIndex(
+                x => x.SubscriptionId,
+                "IX_Payments_SubscriptionId_Pending")
+            .IsUnique()
+            .HasFilter("[SubscriptionId] IS NOT NULL AND [Status] = 1");
 
         builder.Property(x => x.Status)
             .HasConversion<int>()
@@ -112,7 +126,10 @@ public sealed class PaymentConfiguration
         builder.Property(x => x.CreatedAt)
             .IsRequired();
 
-        builder.Property(x => x.UpdatedAt);
+        // Payment state transitions use UpdatedAt as an optimistic
+        // concurrency token so duplicate provider callbacks cannot both commit.
+        builder.Property(x => x.UpdatedAt)
+            .IsConcurrencyToken();
 
         builder.Ignore(x => x.DomainEvents);
     }

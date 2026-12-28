@@ -124,15 +124,31 @@ internal sealed class CompleteSubscriptionCheckoutCommandHandler
                     "The cancelled checkout could not be stopped at the payment provider."));
             }
 
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-            return Result.Success();
+            return await SaveChangesSafelyAsync(cancellationToken);
         }
 
         var activationResult = subscription.Activate();
         if (activationResult.IsFailure)
             return activationResult;
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        return await SaveChangesSafelyAsync(cancellationToken);
+    }
+
+    private async Task<Result> SaveChangesSafelyAsync(
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent callback committed first. Do not replay side effects;
+            // a retry will observe the durable payment state.
+            return Result.Failure(new Error(
+                "Payment.ConfirmationInProgress",
+                "Another payment confirmation was committed concurrently. Retry the status check."));
+        }
     }
 }
