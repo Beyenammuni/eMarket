@@ -38,7 +38,7 @@ internal sealed class AddStockCommandHandler
         CancellationToken cancellationToken)
     {
         var businessId = _currentUser.BusinessId;
-        if (businessId is null || request.BusinessId != businessId.Value)
+        if (businessId is null || request.BusinessId != businessId.Value.Value)
             return Result.Failure(ProductErrors.BusinessRequired);
 
         var authorized = await _authorization.HasPermissionAsync(
@@ -51,6 +51,9 @@ internal sealed class AddStockCommandHandler
             productId, businessId, cancellationToken);
         if (product is null)
             return Result.Failure(ProductErrors.NotFound);
+
+        if (request.Quantity <= 0)
+            return Result.Failure(ProductErrors.InvalidStock);
 
         var branchId = BranchId.Create(request.BranchId);
         var branch = await _businessDbContext.Branches.FirstOrDefaultAsync(
