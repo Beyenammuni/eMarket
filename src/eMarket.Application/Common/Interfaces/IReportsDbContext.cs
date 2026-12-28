@@ -1,5 +1,7 @@
 
 using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Businesses.Entities;
+using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Revenue;
 using eMarket.Domain.Sales.Orders;
@@ -15,5 +17,7 @@ public interface IReportsDbContext
     DbSet<PlatformRevenueLedgerEntry> PlatformRevenueLedgerEntries { get; }
 
     DbSet<Product> Products { get; }
+    DbSet<Branch> Branches { get; }
+    DbSet<BranchInventory> BranchInventories { get; }
 
 }
