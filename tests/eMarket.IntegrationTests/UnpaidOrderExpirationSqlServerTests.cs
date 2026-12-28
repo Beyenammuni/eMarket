@@ -53,6 +53,44 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             await using var db = new AppDbContext(options);
             await db.Database.MigrateAsync();
 
+            // Historical failed attempts remain allowed, while SQL Server
+            // rejects a second concurrently-pending attempt for the same subscription.
+            var testSubscriptionId = Guid.NewGuid();
+            var historicalAttemptResult = Payment.Create(
+                null,
+                testSubscriptionId,
+                Money.Create(25m, Currency.TRY),
+                PaymentMethod.Card,
+                10m);
+            Assert.True(historicalAttemptResult.IsSuccess);
+            Assert.True(historicalAttemptResult.Value!.MarkAsFailed().IsSuccess);
+            db.Payments.Add(historicalAttemptResult.Value!);
+
+            var pendingAttemptResult = Payment.Create(
+                null,
+                testSubscriptionId,
+                Money.Create(25m, Currency.TRY),
+                PaymentMethod.Card,
+                10m);
+            Assert.True(pendingAttemptResult.IsSuccess);
+            db.Payments.Add(pendingAttemptResult.Value!);
+            await db.SaveChangesAsync();
+
+            var duplicatePendingAttemptResult = Payment.Create(
+                null,
+                testSubscriptionId,
+                Money.Create(25m, Currency.TRY),
+                PaymentMethod.Card,
+                10m);
+            Assert.True(duplicatePendingAttemptResult.IsSuccess);
+            await using (var duplicateSubscriptionPaymentDb = new AppDbContext(options))
+            {
+                duplicateSubscriptionPaymentDb.Payments.Add(
+                    duplicatePendingAttemptResult.Value!);
+                await Assert.ThrowsAsync<DbUpdateException>(
+                    () => duplicateSubscriptionPaymentDb.SaveChangesAsync());
+            }
+
             await db.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE [dbo].[Orders] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL; " +
