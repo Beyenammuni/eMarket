@@ -1581,7 +1581,7 @@ namespace eMarket.Infrastructure.Migrations
                     b.ToTable("Payments", (string)null);
                 });
 
-            ayment", b =>
+            modelBuilder.Entity("eMarket.Domain.Payments.Payment", b =>
                 {
                     b.HasOne("eMarket.Domain.Procurement.SupplierPurchaseOrder", null)
                         .WithMany()
