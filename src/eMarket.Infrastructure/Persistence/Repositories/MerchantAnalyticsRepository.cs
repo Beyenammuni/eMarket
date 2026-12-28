@@ -1,5 +1,6 @@
 
 using eMarket.Application.Common.IRepositories;
+using eMarket.Application.AI.Merchant;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Businesses;
@@ -328,20 +329,18 @@ public sealed class MerchantAnalyticsRepository(
                     x.CreatedAt < thirtyDaysAgo)
                 .Sum(x => x.Quantity);
 
-            var aggregateStock = aggregateStockByProduct.GetValueOrDefault(product.Id.Value);
-            var eligibleLotStock = eligibleLotStockByProduct.GetValueOrDefault(product.Id.Value);
-            var stock = Math.Min(aggregateStock, eligibleLotStock);
-            var excludedUntrackedStock = Math.Max(0, aggregateStock - eligibleLotStock);
-            var lotInventoryMismatch = Math.Max(0, eligibleLotStock - aggregateStock);
+            var stockProjection = MerchantInventoryStockProjection.Calculate(
+                aggregateStockByProduct.GetValueOrDefault(product.Id.Value),
+                eligibleLotStockByProduct.GetValueOrDefault(product.Id.Value));
 
             return new MerchantProductSignal(
                 product.Id.Value,
                 product.Name.Value,
-                stock,
+                stockProjection.AvailableStock,
                 recent,
                 previous,
-                excludedUntrackedStock,
-                lotInventoryMismatch);
+                stockProjection.ExcludedUntrackedStockUnits,
+                stockProjection.LotInventoryMismatchUnits);
         }).ToList();
     }
 
