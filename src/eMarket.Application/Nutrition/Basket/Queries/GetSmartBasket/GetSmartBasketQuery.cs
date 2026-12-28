@@ -10,6 +10,7 @@ public sealed record SmartBasketResponse(
     NutritionBasketResult Nutrition,
     IReadOnlyList<SmartBasketSafetyItem> Safety,
     IReadOnlyList<SmartBasketAvailabilityItem> Availability,
+    IReadOnlyList<SmartBasketBusinessFulfillment> BusinessFulfillment,
     string AvailabilityScope,
     bool HasFoodItems,
     bool PersonalAnalysisRequiresConsent);
@@ -26,3 +27,8 @@ public sealed record SmartBasketAvailabilityItem(
     string ProductName,
     Guid? VariantId,
     SmartBasketStockStatus Status);
+
+public sealed record SmartBasketBusinessFulfillment(
+    Guid BusinessId,
+    SmartBasketStockStatus Status,
+    int EligibleBranchCount);
