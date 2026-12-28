@@ -156,7 +156,7 @@ internal sealed class GetProductByIdHandler
                 product.Price.Amount,
                 product.Sku.Value,
                 product.ImageUrl,
-                stockByKey.GetValueOrDefault(null),
+                stockByKey.GetValueOrDefault(Guid.Empty),
                 product.Status.ToString(),
                 product.CreatedAt,
                 variants,
