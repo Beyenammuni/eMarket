@@ -32,9 +32,8 @@ internal sealed class ShipCommandHandler
             OrderId.Create(request.Id),
             cancellationToken);
 
-        if (order is null ||
-            _businessContext.BusinessId is null ||
-            order.BusinessId.Value != _businessContext.BusinessId.Value.Value)
+        var businessId = _businessContext.BusinessId;
+        if (order is null || businessId is null || order.BusinessId != businessId)
         {
             return Result.Failure(OrderErrors.NotFound);
         }
