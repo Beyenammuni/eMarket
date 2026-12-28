@@ -1,3 +1,4 @@
+using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
 using eMarket.Application.Identity.Users.GetUsers;
 using eMarket.SharedKernel.Constants;
