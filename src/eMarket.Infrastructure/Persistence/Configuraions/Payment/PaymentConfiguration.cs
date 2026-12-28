@@ -36,7 +36,11 @@ public sealed class PaymentConfiguration
             .HasForeignKey(x => x.PurchaseOrderId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(x => x.SubscriptionId);
+        // Historical subscription payments remain unrestricted, but only one
+        // Pending attempt may exist for a subscription at any time.
+        builder.HasIndex(x => x.SubscriptionId)
+            .IsUnique()
+            .HasFilter("[SubscriptionId] IS NOT NULL AND [Status] = 1");
 
         builder.Property(x => x.Status)
             .HasConversion<int>()
