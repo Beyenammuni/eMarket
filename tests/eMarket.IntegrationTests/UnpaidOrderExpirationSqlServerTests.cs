@@ -6,6 +6,7 @@ using eMarket.Domain.Common;
 using eMarket.Domain.Identity;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Revenue;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Sales.Orders.ValueObjects;
 using eMarket.Infrastructure.Persistence;
@@ -120,6 +121,45 @@ public sealed class UnpaidOrderExpirationSqlServerTests
                 await callbackDbA.SaveChangesAsync();
                 await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
                     () => callbackDbB.SaveChangesAsync());
+            }
+
+            // The unique ledger idempotency key is the final database
+            // guard if two callback workers race past the application-level
+            // existence check for the same financial recognition.
+            var ledgerSourceId = Guid.NewGuid();
+            const string ledgerIdempotencyKey = "H6:SQLSERVER:LEDGER:RETRY";
+            db.PlatformRevenueLedgerEntries.Add(
+                PlatformRevenueLedgerEntry.Recognize(
+                    PlatformRevenueCategory.B2CMarketplaceCommission,
+                    "Payment",
+                    ledgerSourceId,
+                    null,
+                    10m,
+                    1m,
+                    "TRY",
+                    ledgerIdempotencyKey,
+                    "iyzico",
+                    "provider-payment-ledger-test",
+                    DateTime.UtcNow));
+            await db.SaveChangesAsync();
+
+            await using (var duplicateLedgerDb = new AppDbContext(options))
+            {
+                duplicateLedgerDb.PlatformRevenueLedgerEntries.Add(
+                    PlatformRevenueLedgerEntry.Recognize(
+                        PlatformRevenueCategory.B2CMarketplaceCommission,
+                        "Payment",
+                        ledgerSourceId,
+                        null,
+                        10m,
+                        1m,
+                        "TRY",
+                        ledgerIdempotencyKey,
+                        "iyzico",
+                        "provider-payment-ledger-test",
+                        DateTime.UtcNow));
+                await Assert.ThrowsAsync<DbUpdateException>(
+                    () => duplicateLedgerDb.SaveChangesAsync());
             }
 
             await db.Database.ExecuteSqlRawAsync(
