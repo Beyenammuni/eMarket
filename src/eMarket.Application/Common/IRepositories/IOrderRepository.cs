@@ -17,6 +17,10 @@ public interface IOrderRepository
         Guid checkoutId,
         CancellationToken cancellationToken = default);
 
+    Task<List<Guid>> GetExpiredPendingOrderIdsAsync(
+        DateTime createdBeforeUtc,
+        CancellationToken cancellationToken = default);
+
     Task<List<Order>> GetByUserIdAsync(
         UserId userId,
         CancellationToken cancellationToken = default);
@@ -26,9 +30,10 @@ public interface IOrderRepository
         CancellationToken cancellationToken = default);
 
     Task<List<Order>> GetByBusinessIdAsync(
-    Guid businessId,
-    CancellationToken cancellationToken = default);
+        Guid businessId,
+        CancellationToken cancellationToken = default);
+
     Task<bool> HasActiveOrdersAsync(
-    Guid branchId,
-    CancellationToken cancellationToken = default);
+        Guid branchId,
+        CancellationToken cancellationToken = default);
 }
