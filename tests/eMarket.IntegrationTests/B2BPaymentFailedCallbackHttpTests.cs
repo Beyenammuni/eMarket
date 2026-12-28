@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using eMarket.Api.Endpoints.Procurement;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Domain.Catalog.Products.ValueObjects;
