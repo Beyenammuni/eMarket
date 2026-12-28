@@ -16,20 +16,17 @@ internal sealed class AddProductVariantHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IBusinessAuthorization _authorization;
-    private readonly IBusinessDbContext _businessDbContext;
 
     public AddProductVariantHandler(
         IProductRepository productRepository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        IBusinessAuthorization authorization,
-        IBusinessDbContext businessDbContext)
+        IBusinessAuthorization authorization)
     {
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _authorization = authorization;
-        _businessDbContext = businessDbContext;
     }
 
     public async Task<Result<Guid>> Handle(
