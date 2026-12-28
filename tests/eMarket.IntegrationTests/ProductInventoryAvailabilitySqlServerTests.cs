@@ -60,7 +60,8 @@ public sealed class ProductInventoryAvailabilitySqlServerTests
                 "ALTER TABLE [dbo].[Categories] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[Products] NOCHECK CONSTRAINT ALL; " +
                 "ALTER TABLE [dbo].[ProductVariants] NOCHECK CONSTRAINT ALL; " +
-                "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL;");
+                "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[InventoryLots] NOCHECK CONSTRAINT ALL;");
 
             var businessId = BusinessId.New();
             var branchOne = CreateBranch(businessId, "Branch One", isMain: true);
@@ -96,13 +97,24 @@ public sealed class ProductInventoryAvailabilitySqlServerTests
             var productTwo = productTwoResult.Value!;
             Assert.True(productTwo.Activate().IsSuccess);
 
+            var productThreeResult = Product.Create(
+                businessId,
+                category.Id,
+                ProductName.Create("Unverified Lot Product"),
+                ProductDescription.Create("SQL Server inventory fixture"),
+                Money.Create(14m, Currency.TRY),
+                Sku.Create($"INV-{Guid.NewGuid():N}"[..12]));
+            Assert.True(productThreeResult.IsSuccess);
+            var productThree = productThreeResult.Value!;
+            Assert.True(productThree.Activate().IsSuccess);
+
             var variant = ProductVariant.Create(
                 productOne.Id, "Blue", "INV-BLUE", 11m, stockQuantity: 0);
             Assert.True(productOne.AddVariant(variant).IsSuccess);
 
             db.Branches.AddRange(branchOne, branchTwo, inactiveBranch);
             db.Categories.Add(category);
-            db.Products.AddRange(productOne, productTwo);
+            db.Products.AddRange(productOne, productTwo, productThree);
 
             var parentOneBranchOne = BranchInventory.Create(
                 branchOne.Id, productOne.Id, null, quantity: 8);
@@ -117,32 +129,63 @@ public sealed class ProductInventoryAvailabilitySqlServerTests
             variantBranchOne.ReserveStock(3);
             var productTwoBranchTwo = BranchInventory.Create(
                 branchTwo.Id, productTwo.Id, null, quantity: 4);
+            var productThreeBranchOne = BranchInventory.Create(
+                branchOne.Id, productThree.Id, null, quantity: 5);
+
+            var now = DateTime.UtcNow;
+            var today = DateOnly.FromDateTime(now);
+            var eligibleParentLot = InventoryLot.Receive(
+                branchOne.Id, productOne.Id, null,
+                "LOT-PARENT-ELIGIBLE", now, today.AddDays(10), 3, "Ambient");
+            eligibleParentLot.VerifyStorage("Verified", now.AddMinutes(1));
+            var unverifiedParentLot = InventoryLot.Receive(
+                branchOne.Id, productOne.Id, null,
+                "LOT-PARENT-UNVERIFIED", now, today.AddDays(10), 2, "Ambient");
+            var eligibleVariantLot = InventoryLot.Receive(
+                branchOne.Id, productOne.Id, variant.Id,
+                "LOT-VARIANT-ELIGIBLE", now, today.AddDays(10), 2, "Ambient");
+            eligibleVariantLot.VerifyStorage("Verified", now.AddMinutes(1));
+            var unverifiedVariantLot = InventoryLot.Receive(
+                branchOne.Id, productOne.Id, variant.Id,
+                "LOT-VARIANT-UNVERIFIED", now, today.AddDays(10), 1, "Ambient");
+            var unverifiedOnlyLot = InventoryLot.Receive(
+                branchOne.Id, productThree.Id, null,
+                "LOT-ONLY-UNVERIFIED", now, today.AddDays(10), 5, "Ambient");
 
             db.BranchInventories.AddRange(
                 parentOneBranchOne,
                 parentOneBranchTwo,
                 parentOneInactive,
                 variantBranchOne,
-                productTwoBranchTwo);
+                productTwoBranchTwo,
+                productThreeBranchOne);
+            db.InventoryLots.AddRange(
+                eligibleParentLot,
+                unverifiedParentLot,
+                eligibleVariantLot,
+                unverifiedVariantLot,
+                unverifiedOnlyLot);
             await db.SaveChangesAsync();
 
             var repository = new ProductRepository(db);
             var allBranchStock = await repository.GetStockAvailabilityAsync(
-                [productOne.Id, productTwo.Id]);
+                [productOne.Id, productTwo.Id, productThree.Id]);
             var selectedBranchStock = await repository.GetStockAvailabilityAsync(
                 [productOne.Id, productTwo.Id],
                 branchOne.Id.Value);
 
-            Assert.Equal(10, allBranchStock.Single(
+            Assert.Equal(8, allBranchStock.Single(
                 item => item.ProductId == productOne.Id.Value && item.VariantId is null).AvailableQuantity);
-            Assert.Equal(4, allBranchStock.Single(
+            Assert.Equal(3, allBranchStock.Single(
                 item => item.ProductId == productOne.Id.Value && item.VariantId == variant.Id).AvailableQuantity);
             Assert.Equal(4, allBranchStock.Single(
                 item => item.ProductId == productTwo.Id.Value && item.VariantId is null).AvailableQuantity);
+            Assert.Equal(0, allBranchStock.Single(
+                item => item.ProductId == productThree.Id.Value && item.VariantId is null).AvailableQuantity);
 
-            Assert.Equal(6, selectedBranchStock.Single(
-                item => item.ProductId == productOne.Id.Value && item.VariantId is null).AvailableQuantity);
             Assert.Equal(4, selectedBranchStock.Single(
+                item => item.ProductId == productOne.Id.Value && item.VariantId is null).AvailableQuantity);
+            Assert.Equal(3, selectedBranchStock.Single(
                 item => item.ProductId == productOne.Id.Value && item.VariantId == variant.Id).AvailableQuantity);
             Assert.DoesNotContain(
                 selectedBranchStock,
