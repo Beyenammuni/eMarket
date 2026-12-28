@@ -310,4 +310,16 @@ public sealed class Payment : AggregateRoot<PaymentId>
 
         return Result.Success();
     }
+
+    public Result RecordVerificationAttempt(DateTime attemptedAtUtc)
+    {
+        if (Status != PaymentStatus.Pending)
+            return Result.Failure(PaymentErrors.InvalidStatus);
+
+        if (attemptedAtUtc == default)
+            return Result.Failure(PaymentErrors.InvalidProviderResponse);
+
+        UpdatedAt = DateTime.SpecifyKind(attemptedAtUtc, DateTimeKind.Utc);
+        return Result.Success();
+    }
 }
