@@ -1,4 +1,6 @@
+using eMarket.Api.Common;
 using eMarket.Api.Common.Authorization;
+using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Identity.Users.GetUsers;
 using eMarket.Application.Identity.Users.Queries.GetUserById;
 using eMarket.Application.Identity.Users.SetCustomerIdentityNumber;
@@ -19,8 +21,7 @@ public static class UserEndpoints
 
         group.MapGet("/", GetUsers)
             .RequireRoles(Roles.Admin, Roles.SuperAdmin);
-        group.MapGet("/{userId:guid}", GetUser)
-            .RequireRoles(Roles.Admin, Roles.SuperAdmin);
+        group.MapGet("/{userId:guid}", GetUser);
 
         group.MapPut("/me/identity-number", SetIdentityNumber)
             .RequireRoles(Roles.Customer);
@@ -35,7 +36,7 @@ public static class UserEndpoints
         var result = await sender.Send(new GetUsersQuery(), cancellationToken);
 
         return result.IsFailure
-            ? Results.BadRequest(result.Error)
+            ? ApiResults.Failure(result.Error)
             : Results.Ok(result.Value);
     }
 
@@ -47,7 +48,7 @@ public static class UserEndpoints
         var result = await sender.Send(command, cancellationToken);
 
         return result.IsFailure
-            ? Results.BadRequest(result.Error)
+            ? ApiResults.Failure(result.Error)
             : Results.NoContent();
     }
 
@@ -59,7 +60,7 @@ public static class UserEndpoints
         var result = await sender.Send(new GetUserQuery(userId), cancellationToken);
 
         return result.IsFailure
-            ? Results.NotFound(result.Error)
+            ? ApiResults.Failure(result.Error)
             : Results.Ok(result.Value);
     }
 }
