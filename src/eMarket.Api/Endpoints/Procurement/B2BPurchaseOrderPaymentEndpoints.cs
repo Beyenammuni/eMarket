@@ -11,6 +11,7 @@ using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Procurement;
 using eMarket.Domain.Revenue;
+using eMarket.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Api.Endpoints.Procurement;
@@ -290,6 +291,18 @@ public static class B2BPurchaseOrderPaymentEndpoints
                     }, ct);
                 }
                 catch (DbUpdateConcurrencyException)
+                {
+                    var persistedPayment = await db.Payments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id.Value == paymentId, ct);
+
+                    if (persistedPayment?.Status != PaymentStatus.Failed)
+                    {
+                        return Results.Problem(
+                            statusCode: StatusCodes.Status503ServiceUnavailable,
+                            title: "B2B payment failure confirmation is being processed. Retry the callback or check payment status.");
+                    }
+                }
+                catch (ConcurrencyException)
                 {
                     var persistedPayment = await db.Payments.AsNoTracking()
                         .FirstOrDefaultAsync(x => x.Id.Value == paymentId, ct);
