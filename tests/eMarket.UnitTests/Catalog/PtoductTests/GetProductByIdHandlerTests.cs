@@ -58,6 +58,13 @@ public sealed class GetProductByIdHandlerTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
 
+        _productRepository
+            .Setup(x => x.GetStockAvailabilityAsync(
+                It.IsAny<IReadOnlyCollection<ProductId>>(),
+                It.IsAny<Guid?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<ProductStockAvailability>());
+
         SetupNoPromotions(product);
     }
 

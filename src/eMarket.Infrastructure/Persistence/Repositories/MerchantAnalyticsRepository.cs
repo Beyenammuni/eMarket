@@ -240,31 +240,35 @@ public sealed class MerchantAnalyticsRepository(
             .Select(x => new
             {
                 x.Id,
-                x.Name,
-                x.StockQuantity
+                x.Name
             })
             .ToListAsync(cancellationToken);
 
-        var inventoryByProduct = new Dictionary<Guid, int>();
+        var inventoryQuery = context.BranchInventories
+            .AsNoTracking()
+            .Where(inventory =>
+                context.Branches.Any(branch =>
+                    branch.Id == inventory.BranchId &&
+                    branch.BusinessId == typedBusinessId &&
+                    branch.IsActive));
 
         if (typedBranchId is not null)
-        {
-            var rows = await context.BranchInventories
-                .AsNoTracking()
-                .Where(x => x.BranchId == typedBranchId)
-                .Select(x => new
-                {
-                    x.ProductId,
-                    AvailableQuantity = x.Quantity - x.ReservedQuantity
-                })
-                .ToListAsync(cancellationToken);
+            inventoryQuery = inventoryQuery.Where(
+                inventory => inventory.BranchId == typedBranchId);
 
-            inventoryByProduct = rows
-                .GroupBy(x => x.ProductId.Value)
-                .ToDictionary(
-                    group => group.Key,
-                    group => group.Sum(x => x.AvailableQuantity));
-        }
+        var inventoryRows = await inventoryQuery
+            .Select(inventory => new
+            {
+                inventory.ProductId,
+                AvailableQuantity = inventory.Quantity - inventory.ReservedQuantity
+            })
+            .ToListAsync(cancellationToken);
+
+        var inventoryByProduct = inventoryRows
+            .GroupBy(item => item.ProductId.Value)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Sum(item => item.AvailableQuantity));
 
         var start = asOfUtc.AddDays(-60);
 
@@ -297,9 +301,7 @@ public sealed class MerchantAnalyticsRepository(
                     x.CreatedAt < thirtyDaysAgo)
                 .Sum(x => x.Quantity);
 
-            var stock = typedBranchId is not null
-                ? inventoryByProduct.GetValueOrDefault(product.Id.Value)
-                : product.StockQuantity;
+            var stock = inventoryByProduct.GetValueOrDefault(product.Id.Value);
 
             return new MerchantProductSignal(
                 product.Id.Value,

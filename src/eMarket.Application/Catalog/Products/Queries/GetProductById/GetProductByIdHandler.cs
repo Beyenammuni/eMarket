@@ -38,6 +38,13 @@ internal sealed class GetProductByIdHandler
                 .Failure(ProductErrors.NotFound);
         }
 
+        var stockAvailability = await _repository.GetStockAvailabilityAsync(
+            [product.Id],
+            cancellationToken: cancellationToken);
+        var stockByKey = stockAvailability.ToDictionary(
+            item => item.VariantId ?? Guid.Empty,
+            item => item.AvailableQuantity);
+
         var promotions = await _promotionRepository.GetActiveForProductAsync(
             product.BusinessId,
             product.Id,
@@ -85,7 +92,7 @@ internal sealed class GetProductByIdHandler
                     variant.Name,
                     variant.Sku,
                     variant.Price,
-                    variant.StockQuantity,
+                    stockByKey.GetValueOrDefault(variant.Id),
                     variant.IsActive,
                     variantPromotion);
             })
@@ -149,7 +156,7 @@ internal sealed class GetProductByIdHandler
                 product.Price.Amount,
                 product.Sku.Value,
                 product.ImageUrl,
-                product.StockQuantity,
+                stockByKey.GetValueOrDefault(Guid.Empty),
                 product.Status.ToString(),
                 product.CreatedAt,
                 variants,

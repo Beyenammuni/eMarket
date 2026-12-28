@@ -133,5 +133,24 @@ public sealed class InventoryLotTests
             null, 1, null, -1m, "TRY"));
     }
 
+    [Fact]
+    public void ManualStockRemoval_UpdatesLotAvailabilityWithoutTouchingReservedUnits()
+    {
+        var now = new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc);
+        var lot = InventoryLot.Receive(
+            BranchId.New(), ProductId.New(), null,
+            "LOT-ADJUSTMENT-001", now, nowDate().AddDays(10), 8, "Ambient");
+        lot.VerifyStorage("Stock count checked", now.AddMinutes(1));
+        lot.Reserve(3, now.AddMinutes(2));
+
+        lot.RemoveAvailableQuantity(5, now.AddMinutes(3));
+
+        Assert.Equal(3, lot.QuantityRemaining);
+        Assert.Equal(3, lot.ReservedQuantity);
+        Assert.Equal(0, lot.AvailableQuantity);
+        Assert.Throws<InvalidOperationException>(() =>
+            lot.RemoveAvailableQuantity(1, now.AddMinutes(4)));
+    }
+
     private static DateOnly nowDate() => new(2026, 12, 18);
 }

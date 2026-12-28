@@ -64,7 +64,12 @@ internal sealed class UpdateCartItemCommandHandler
         if (request.Quantity <= 0)
             return Result.Failure(CartErrors.InvalidQuantity);
 
-        var availableStock = variant?.StockQuantity ?? product.StockQuantity;
+        var stockAvailability = await _productRepository.GetStockAvailabilityAsync(
+            [product.Id], cancellationToken: cancellationToken);
+        var availableStock = stockAvailability
+            .Where(item => item.VariantId == cartItem.VariantId)
+            .Select(item => item.AvailableQuantity)
+            .FirstOrDefault();
         var quantityInOtherLines = cart.Items
             .Where(x => x.Id != cartItem.Id &&
                 x.ProductId == cartItem.ProductId &&

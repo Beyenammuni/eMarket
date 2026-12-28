@@ -18,6 +18,13 @@ public sealed class ShoppingProductSearchService(
                 criteria,
                 cancellationToken);
 
+        var stockAvailability = await productRepository.GetStockAvailabilityAsync(
+            products.Select(product => product.Id).ToArray(),
+            cancellationToken: cancellationToken);
+        var stockByProduct = stockAvailability
+            .Where(item => item.VariantId is null)
+            .ToDictionary(item => item.ProductId, item => item.AvailableQuantity);
+
         var items = products
             .Select(product => new ShoppingProductItem(
                 ProductId: product.Id.Value,
@@ -27,7 +34,7 @@ public sealed class ShoppingProductSearchService(
                 Price: product.Price.Amount,
                 Currency: product.Price.Currency,
                 ImageUrl: product.ImageUrl,
-                StockQuantity: product.StockQuantity,
+                StockQuantity: stockByProduct.GetValueOrDefault(product.Id.Value),
                 BusinessId: product.BusinessId.Value,
                 CategoryId: product.CategoryId.Value,
                 Nutrition: product.NutritionProfile is null ? null : new ShoppingProductNutrition(

@@ -62,37 +62,49 @@ public sealed class GetAdvancedInventoryQueryHandler
         var totalProducts = await products.CountAsync(
             cancellationToken);
 
-        var outOfStockCount = await products
-            .CountAsync(
-                product => product.StockQuantity == 0,
+        var availableInventory = _dbContext.BranchInventories
+            .AsNoTracking()
+            .Where(inventory =>
+                inventory.VariantId == null &&
+                _dbContext.Branches.Any(branch =>
+                    branch.Id == inventory.BranchId &&
+                    branch.BusinessId == businessId &&
+                    branch.IsActive));
+
+        var productsWithStock = products.Select(product => new
+        {
+            Product = product,
+            StockQuantity = availableInventory
+                .Where(inventory => inventory.ProductId == product.Id)
+                .Sum(inventory => (int?)(inventory.Quantity - inventory.ReservedQuantity)) ?? 0
+        });
+
+        var outOfStockCount = await productsWithStock
+            .CountAsync(item => item.StockQuantity == 0, cancellationToken);
+
+        var lowStockCount = await productsWithStock
+            .CountAsync(item =>
+                item.StockQuantity > 0 &&
+                item.StockQuantity <= LowStockThreshold,
                 cancellationToken);
 
-        var lowStockCount = await products
-            .CountAsync(
-                product =>
-                    product.StockQuantity > 0 &&
-                    product.StockQuantity <= LowStockThreshold,
-                cancellationToken);
-
-        var totalInventoryValue = await products
-            .SumAsync(
-                product =>
-                    product.Price.Amount * product.StockQuantity,
+        var totalInventoryValue = await productsWithStock
+            .SumAsync(item => item.Product.Price.Amount * item.StockQuantity,
                 cancellationToken);
 
         var totalCount = totalProducts;
 
-        var items = await products
-            .OrderBy(product => product.StockQuantity)
-            .ThenBy(product => product.Name)
+        var items = await productsWithStock
+            .OrderBy(item => item.StockQuantity)
+            .ThenBy(item => item.Product.Name)
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
-            .Select(product => new InventoryProductItem(
-                (string)(object)product.Name,
-                (string)(object)product.Sku,
-                product.StockQuantity,
-                product.Price.Amount,
-                product.Price.Amount * product.StockQuantity))
+            .Select(item => new InventoryProductItem(
+                (string)(object)item.Product.Name,
+                (string)(object)item.Product.Sku,
+                item.StockQuantity,
+                item.Product.Price.Amount,
+                item.Product.Price.Amount * item.StockQuantity))
             .ToListAsync(cancellationToken);
 
         var response = new AdvancedInventoryResponse(

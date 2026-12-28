@@ -44,7 +44,8 @@ internal sealed class GetProductsHandler
                 request.SortDescending,
                 cancellationToken,
                 request.ActiveOnly,
-                request.InStockOnly);
+                request.InStockOnly,
+                request.BranchId);
 
         var promotionByProductId =
             new Dictionary<Guid, (Promotion Promotion, PromotionItem Item)>();
@@ -88,6 +89,14 @@ internal sealed class GetProductsHandler
             }
         }
 
+        var stockAvailability = await _repository.GetStockAvailabilityAsync(
+            products.Select(product => product.Id).ToArray(),
+            request.BranchId,
+            cancellationToken);
+        var stockByKey = stockAvailability.ToDictionary(
+            item => (item.ProductId, item.VariantId),
+            item => item.AvailableQuantity);
+
         var items = products
             .Select(product =>
             {
@@ -130,7 +139,7 @@ internal sealed class GetProductsHandler
                             variant.Id,
                             variant.Name,
                             variant.Price,
-                            variant.StockQuantity,
+                            stockByKey.GetValueOrDefault((product.Id.Value, (Guid?)variant.Id)),
                             variant.IsActive,
                             variantPromotion);
                     })
@@ -145,7 +154,7 @@ internal sealed class GetProductsHandler
       product.Price.Amount,
       product.Price.Currency,
       product.ImageUrl,
-      product.StockQuantity,
+      stockByKey.GetValueOrDefault((product.Id.Value, (Guid?)null)),
       product.Status.ToString(),
       variants,
       productPromotion);
