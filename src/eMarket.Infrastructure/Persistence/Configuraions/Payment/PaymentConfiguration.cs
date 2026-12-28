@@ -32,6 +32,11 @@ public sealed class PaymentConfiguration
 
         builder.Property(x => x.PurchaseOrderId).IsRequired(false);
         builder.HasIndex(x => x.PurchaseOrderId);
+        builder.HasIndex(
+                x => x.PurchaseOrderId,
+                "IX_Payments_PurchaseOrderId_Active")
+            .IsUnique()
+            .HasFilter("[PurchaseOrderId] IS NOT NULL AND [Status] IN (1, 2)");
 
         builder.HasOne<SupplierPurchaseOrder>().WithMany()
             .HasForeignKey(x => x.PurchaseOrderId)
