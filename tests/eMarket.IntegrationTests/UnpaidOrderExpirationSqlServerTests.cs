@@ -1,0 +1,229 @@
+using eMarket.Application.Sales.Orders.Services;
+using eMarket.Domain.Businesses;
+using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Common;
+using eMarket.Domain.Identity;
+using eMarket.Domain.Inventory.Entities;
+using eMarket.Domain.Payments;
+using eMarket.Domain.Sales.Orders;
+using eMarket.Domain.Sales.Orders.ValueObjects;
+using eMarket.Infrastructure.Persistence;
+using eMarket.Infrastructure.Persistence.Repositories;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace eMarket.IntegrationTests;
+
+public sealed class UnpaidOrderExpirationSqlServerTests
+{
+    [Fact]
+    public async Task SqlServer_ListsEveryExpiredUnpaidOrderIncludingOrdersWithoutPaymentRows_AndRestoresStockOnce()
+    {
+        var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
+        Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
+            "EMARKET_TEST_SQLSERVER must point to a disposable SQL Server test instance.");
+
+        var masterBuilder = new SqlConnectionStringBuilder(configuredConnection)
+        {
+            InitialCatalog = "master",
+            ConnectTimeout = 30
+        };
+        var databaseName = $"PazoraExpiration_{Guid.NewGuid():N}";
+        var quotedDatabaseName = $"[{databaseName}]";
+
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await OpenWithRetryAsync(master);
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE {quotedDatabaseName};";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var databaseBuilder = new SqlConnectionStringBuilder(masterBuilder.ConnectionString)
+            {
+                InitialCatalog = databaseName
+            };
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlServer(databaseBuilder.ConnectionString)
+                .Options;
+
+            await using var db = new AppDbContext(options);
+            await db.Database.MigrateAsync();
+
+            await db.Database.ExecuteSqlRawAsync(
+                "ALTER TABLE [dbo].[Orders] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[BranchInventories] NOCHECK CONSTRAINT ALL; " +
+                "ALTER TABLE [dbo].[Payments] NOCHECK CONSTRAINT ALL;");
+
+            var branchId = BranchId.New();
+            var productId = ProductId.New();
+            var businessId = BusinessId.New();
+            var money = Money.Create(10m, Currency.TRY);
+            var oldOrders = new List<Order>();
+
+            // 60 regular unpaid orders plus one subscription-generated order.
+            // None has a Payment row or checkout session.
+            for (var index = 0; index < 61; index++)
+            {
+                var address = CreateAddress();
+                var orderResult = Order.Create(
+                    UserId.New(),
+                    businessId,
+                    branchId,
+                    address,
+                    0m);
+
+                Assert.True(orderResult.IsSuccess);
+                var order = orderResult.Value!;
+                Assert.True(order.AddItem(
+                    productId,
+                    $"Expiration product {index}",
+                    money,
+                    Money.Zero(Currency.TRY),
+                    money,
+                    1).IsSuccess);
+                oldOrders.Add(order);
+            }
+
+            // This order is still within the 15-minute unpaid window.
+            var recentResult = Order.Create(
+                UserId.New(), businessId, branchId, CreateAddress(), 0m);
+            Assert.True(recentResult.IsSuccess);
+            var recentOrder = recentResult.Value!;
+            Assert.True(recentOrder.AddItem(
+                productId, "Recent order", money, Money.Zero(Currency.TRY), money, 1).IsSuccess);
+
+            // A paid order must never be returned as an unpaid expiration candidate.
+            var paidResult = Order.Create(
+                UserId.New(), businessId, branchId, CreateAddress(), 0m);
+            Assert.True(paidResult.IsSuccess);
+            var paidOrder = paidResult.Value!;
+            Assert.True(paidOrder.AddItem(
+                productId, "Paid order", money, Money.Zero(Currency.TRY), money, 1).IsSuccess);
+            Assert.True(paidOrder.MarkAsPaid().IsSuccess);
+
+            var branchInventory = BranchInventory.Create(branchId, productId, null, 0);
+            db.Orders.AddRange(oldOrders);
+            db.Orders.AddRange(recentOrder, paidOrder);
+            db.BranchInventories.Add(branchInventory);
+
+            // An unrelated B2B payment has no OrderId. It must not occupy an
+            // order-expiration batch slot or prevent B2C/subscription cleanup.
+            var b2bPayment = Payment.CreateForPurchaseOrder(
+                Guid.NewGuid(),
+                money,
+                PaymentMethod.Card,
+                10m);
+            Assert.True(b2bPayment.IsSuccess);
+            db.Payments.Add(b2bPayment.Value!);
+            await db.SaveChangesAsync();
+
+            var oldIds = oldOrders.Select(x => x.Id.Value).ToArray();
+            var oldIdSql = string.Join(",", oldIds.Select(id => $"'{id:D}'"));
+            await db.Database.ExecuteSqlRawAsync(
+                $"UPDATE [dbo].[Orders] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] IN ({oldIdSql});");
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [dbo].[Payments] SET [CreatedAt] = DATEADD(MINUTE, -30, SYSUTCDATETIME()) WHERE [Id] = {b2bPayment.Value!.Id.Value}");
+
+            db.ChangeTracker.Clear();
+
+            var repository = new OrderRepository(db);
+            var candidates = await repository.GetExpiredPendingOrderIdsAsync(
+                DateTime.UtcNow.AddMinutes(-15));
+
+            Assert.Equal(61, candidates.Count);
+            Assert.Equal(61, candidates.Distinct().Count());
+            Assert.All(oldIds, id => Assert.Contains(id, candidates));
+            Assert.DoesNotContain(recentOrder.Id.Value, candidates);
+            Assert.DoesNotContain(paidOrder.Id.Value, candidates);
+
+            var expiredOrders = await db.Orders
+                .Include(x => x.Items)
+                .Where(x => candidates.Contains(x.Id.Value))
+                .ToListAsync();
+
+            var releaseService = new OrderStockReleaseService(
+                db,
+                new UnitOfWork(db));
+
+            var releaseResult = await releaseService.ReleaseManyAsync(expiredOrders);
+            Assert.True(releaseResult.IsSuccess);
+
+            db.ChangeTracker.Clear();
+
+            var restoredInventory = await db.BranchInventories.SingleAsync(
+                x => x.BranchId == branchId && x.ProductId == productId);
+            Assert.Equal(61, restoredInventory.Quantity);
+            Assert.Equal(0, restoredInventory.ReservedQuantity);
+
+            var restoredOrders = await db.Orders
+                .Where(x => candidates.Contains(x.Id.Value))
+                .ToListAsync();
+            Assert.All(restoredOrders, order =>
+            {
+                Assert.Equal(OrderStatus.Cancelled, order.Status);
+                Assert.True(order.StockReleased);
+            });
+
+            var secondPassCandidates = await repository.GetExpiredPendingOrderIdsAsync(
+                DateTime.UtcNow.AddMinutes(-15));
+            Assert.Empty(secondPassCandidates);
+        }
+        finally
+        {
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await OpenWithRetryAsync(master);
+            await using var drop = master.CreateCommand();
+            drop.CommandText =
+                $"IF DB_ID(N'{databaseName}') IS NOT NULL " +
+                $"BEGIN ALTER DATABASE {quotedDatabaseName} SET SINGLE_USER WITH ROLLBACK IMMEDIATE; " +
+                $"DROP DATABASE {quotedDatabaseName}; END;";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static DeliveryAddress CreateAddress()
+    {
+        var result = DeliveryAddress.Create(
+            "Integration Test Customer",
+            "+905000000000",
+            "Test address",
+            "Batman",
+            "Merkez",
+            "72000",
+            "Test",
+            "Test Street",
+            "1",
+            "1",
+            null,
+            null);
+
+        Assert.True(result.IsSuccess);
+        return result.Value!;
+    }
+
+    private static async Task OpenWithRetryAsync(SqlConnection connection)
+    {
+        Exception? lastError = null;
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            try
+            {
+                await connection.OpenAsync();
+                return;
+            }
+            catch (SqlException exception)
+            {
+                lastError = exception;
+                await Task.Delay(TimeSpan.FromSeconds(2));
+            }
+        }
+
+        throw new InvalidOperationException(
+            "SQL Server did not become ready within 60 seconds.",
+            lastError);
+    }
+}
