@@ -7,6 +7,7 @@ using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
    using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Inventory.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Infrastructure.Persistence.Repositories;
