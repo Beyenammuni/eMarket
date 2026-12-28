@@ -19,9 +19,7 @@ public sealed class OrderRepository : IOrderRepository
         Order order,
         CancellationToken cancellationToken = default)
     {
-        await _context.Orders.AddAsync(
-            order,
-            cancellationToken);
+        await _context.Orders.AddAsync(order, cancellationToken);
     }
 
     public async Task<Order?> GetByIdAsync(
@@ -29,9 +27,7 @@ public sealed class OrderRepository : IOrderRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.Orders
-            .FirstOrDefaultAsync(
-                x => x.Id == id,
-                cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
     }
 
     public async Task<Order?> GetByIdWithItemsAsync(
@@ -40,9 +36,7 @@ public sealed class OrderRepository : IOrderRepository
     {
         return await _context.Orders
             .Include(x => x.Items)
-            .FirstOrDefaultAsync(
-                x => x.Id == id,
-                cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
     }
 
     public async Task<List<Order>> GetByCheckoutIdWithItemsAsync(
@@ -53,6 +47,27 @@ public sealed class OrderRepository : IOrderRepository
             .Include(x => x.Items)
             .Where(x => x.CheckoutId == checkoutId)
             .OrderBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<Guid>> GetExpiredPendingOrderIdsAsync(
+        DateTime createdBeforeUtc,
+        CancellationToken cancellationToken = default)
+    {
+        // Query Orders rather than Payments: this includes orders that never
+        // received a Payment row/session (including subscription-generated
+        // orders) and cannot be blocked by unrelated B2B payment records.
+        // Return every candidate ID; the worker processes the full result so
+        // unresolved old checkouts cannot starve newer expired orders.
+        return await _context.Orders
+            .AsNoTracking()
+            .Where(x =>
+                x.Status == OrderStatus.PendingPayment &&
+                !x.StockReleased &&
+                x.CreatedAt <= createdBeforeUtc)
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .Select(x => x.Id.Value)
             .ToListAsync(cancellationToken);
     }
 
@@ -67,9 +82,10 @@ public sealed class OrderRepository : IOrderRepository
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
     }
+
     public async Task<List<Order>> GetByBusinessIdAsync(
-    Guid businessId,
-    CancellationToken cancellationToken = default)
+        Guid businessId,
+        CancellationToken cancellationToken = default)
     {
         return await _context.Orders
             .AsNoTracking()
@@ -78,9 +94,10 @@ public sealed class OrderRepository : IOrderRepository
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
     }
+
     public async Task<bool> HasActiveOrdersAsync(
-    Guid branchId,
-    CancellationToken cancellationToken = default)
+        Guid branchId,
+        CancellationToken cancellationToken = default)
     {
         var id = BranchId.Create(branchId);
 
