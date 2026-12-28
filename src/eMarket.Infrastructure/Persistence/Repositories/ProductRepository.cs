@@ -260,7 +260,7 @@ public sealed class ProductRepository : IProductRepository
             .Select(group => new ProductStockAvailability(
                 group.Key.ProductId.Value,
                 group.Key.VariantId,
-                group.Sum(item => item.AvailableQuantity)))
+                group.Max(item => item.AvailableQuantity)))
             .ToArray();
     }
 
