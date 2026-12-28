@@ -1,3 +1,4 @@
+using eMarket.Application.Catalog.Categories.Commands.UpdateCategory;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Sales.Orders;
@@ -11,13 +12,16 @@ internal sealed class ShipCommandHandler
 {
     private readonly IOrderRepository _orderRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IBusinessContext _businessContext;
 
     public ShipCommandHandler(
         IOrderRepository orderRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IBusinessContext businessContext)
     {
         _orderRepository = orderRepository;
         _unitOfWork = unitOfWork;
+        _businessContext = businessContext;
     }
 
     public async Task<Result> Handle(
@@ -28,7 +32,9 @@ internal sealed class ShipCommandHandler
             OrderId.Create(request.Id),
             cancellationToken);
 
-        if (order is null)
+        if (order is null ||
+            _businessContext.BusinessId is null ||
+            order.BusinessId.Value != _businessContext.BusinessId.Value.Value)
         {
             return Result.Failure(OrderErrors.NotFound);
         }
@@ -36,13 +42,9 @@ internal sealed class ShipCommandHandler
         var result = order.Ship();
 
         if (result.IsFailure)
-        {
             return result;
-        }
 
-        await _unitOfWork.SaveChangesAsync(
-            cancellationToken);
-
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
 }
