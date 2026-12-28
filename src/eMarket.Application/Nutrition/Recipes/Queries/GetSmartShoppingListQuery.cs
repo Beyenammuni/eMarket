@@ -140,17 +140,13 @@ internal sealed class GetSmartShoppingListHandler(
             if (q.BranchId.HasValue && candidates.Count > 0)
             {
                 var ids = candidates.Select(x => x.Id).ToArray();
-                branchStock = (await businessContext.BranchInventories.AsNoTracking()
-                    .Where(x => x.BranchId == new BranchId(q.BranchId.Value) &&
-                                ids.Contains(x.ProductId) &&
-                                x.VariantId == null)
-                    .Select(x => new
-                    {
-                        x.ProductId,
-                        AvailableQuantity = x.Quantity - x.ReservedQuantity
-                    })
-                    .ToListAsync(ct))
-                    .ToDictionary(x => x.ProductId.Value, x => x.AvailableQuantity);
+                var availability = await products.GetStockAvailabilityAsync(
+                    ids,
+                    q.BranchId,
+                    ct);
+                branchStock = availability
+                    .Where(item => item.VariantId is null)
+                    .ToDictionary(item => item.ProductId, item => item.AvailableQuantity);
             }
 
             var alternatives = new List<ShoppingAlternative>();
