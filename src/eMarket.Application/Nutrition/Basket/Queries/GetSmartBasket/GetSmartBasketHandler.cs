@@ -56,7 +56,7 @@ internal sealed class GetSmartBasketHandler(
 
         var nutritionLines = new List<NutritionBasketLine>();
         var safetyLines = new List<SmartBasketSafetyItem>();
-        var availabilityCandidates = new List<(Guid ProductId, string ProductName, Guid? VariantId)>();
+        var availabilityCandidates = new List<(Guid BusinessId, Guid ProductId, string ProductName, Guid? VariantId, int Quantity)>();
         var personalAnalysisRequiresConsent = healthProfile is null;
         var foodBusinessCache = new Dictionary<Guid, string?>();
 
@@ -92,9 +92,11 @@ internal sealed class GetSmartBasketHandler(
 
             nutritionLines.Add(new(product, item.Quantity.Value));
             availabilityCandidates.Add((
+                product.BusinessId.Value,
                 product.Id.Value,
                 product.Name.Value,
-                item.VariantId));
+                item.VariantId,
+                item.Quantity.Value));
 
             if (healthProfile is not null)
             {
@@ -111,33 +113,70 @@ internal sealed class GetSmartBasketHandler(
             }
         }
 
-        // The cart does not persist a selected fulfillment branch. This query
-        // therefore reports availability in any active branch, never a promise
-        // that the item is available in a branch selected by the customer.
-        var stock = nutritionLines.Count == 0
-            ? Array.Empty<ProductStockAvailability>()
-            : (await products.GetStockAvailabilityAsync(
-                nutritionLines.Select(line => line.Product.Id).Distinct().ToArray(),
-                cancellationToken: cancellationToken)).ToArray();
+        // Item-level availability is retained for display, but fulfillment is
+        // evaluated per business against each active branch as a complete group.
+        // A cart may contain several businesses; no single cart-wide branch is assumed.
+        var availability = new List<SmartBasketAvailabilityItem>();
+        var businessFulfillment = new List<SmartBasketBusinessFulfillment>();
 
-        var availability = availabilityCandidates
-            .Distinct()
-            .Select(candidate => new SmartBasketAvailabilityItem(
-                candidate.ProductId,
-                candidate.ProductName,
-                candidate.VariantId,
-                SmartBasketAvailabilityEvaluator.Evaluate(
+        foreach (var businessGroup in availabilityCandidates.GroupBy(item => item.BusinessId))
+        {
+            var candidates = businessGroup
+                .GroupBy(item => (item.ProductId, item.VariantId))
+                .Select(group => group.First())
+                .ToArray();
+            var business = await businesses.GetWithBranchesAsync(
+                new eMarket.Domain.Businesses.BusinessId(businessGroup.Key),
+                cancellationToken);
+            var activeBranches = business?.Branches.Where(branch => branch.IsActive).ToArray()
+                ?? [];
+
+            var branchInventories = new List<SmartBasketBranchInventory>();
+            foreach (var branch in activeBranches)
+            {
+                var branchStock = await products.GetStockAvailabilityAsync(
+                    candidates.Select(item => new eMarket.Domain.Catalog.Products.ProductId(item.ProductId)).ToArray(),
+                    branch.Id.Value,
+                    cancellationToken);
+                branchInventories.Add(new(
+                    branch.Id.Value,
+                    branchStock));
+            }
+
+            foreach (var candidate in candidates)
+            {
+                var itemStock = branchInventories
+                    .SelectMany(branch => branch.Stock)
+                    .ToArray();
+                availability.Add(new(
                     candidate.ProductId,
+                    candidate.ProductName,
                     candidate.VariantId,
-                    stock)))
-            .ToArray();
+                    SmartBasketAvailabilityEvaluator.Evaluate(
+                        candidate.ProductId,
+                        candidate.VariantId,
+                        itemStock)));
+            }
+
+            var fulfillment = SmartBasketAvailabilityEvaluator.EvaluateBusiness(
+                businessGroup.Select(item => new SmartBasketFulfillmentRequirement(
+                    item.ProductId,
+                    item.VariantId,
+                    item.Quantity)),
+                branchInventories);
+            businessFulfillment.Add(new(
+                businessGroup.Key,
+                fulfillment.Status,
+                fulfillment.EligibleBranchCount));
+        }
 
         return Result<SmartBasketResponse>.Success(
             new(
                 calculator.Calculate(nutritionLines),
                 safetyLines,
                 availability,
-                "AnyActiveBranch (the cart does not yet store a selected fulfillment branch).",
+                businessFulfillment,
+                "PerBusinessCommonActiveBranch (fulfillment compatibility is evaluated within each business; final branch selection remains at checkout).",
                 nutritionLines.Count > 0,
                 personalAnalysisRequiresConsent));
     }
