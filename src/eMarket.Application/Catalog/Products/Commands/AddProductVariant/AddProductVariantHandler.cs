@@ -74,6 +74,16 @@ internal sealed class AddProductVariantHandler
             return Result<Guid>.Failure(ProductErrors.InvalidStock);
         }
 
+        if (request.StockQuantity > 0)
+        {
+            var canManageStock = await _authorization.HasPermissionAsync(
+                businessId,
+                Permissions.Products.ManageStock,
+                cancellationToken);
+            if (!canManageStock)
+                return Result<Guid>.Failure(ProductErrors.Forbidden);
+        }
+
         var mainBranch = await _businessDbContext.Branches
             .FirstOrDefaultAsync(
                 branch => branch.BusinessId == businessId &&
