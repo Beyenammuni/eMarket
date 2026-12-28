@@ -134,8 +134,9 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             db.ChangeTracker.Clear();
 
             var repository = new OrderRepository(db);
+            var expirationCutoff = DateTime.UtcNow.AddMinutes(-15);
             var candidates = await repository.GetExpiredPendingOrderIdsAsync(
-                DateTime.UtcNow.AddMinutes(-15));
+                expirationCutoff);
 
             Assert.Equal(61, candidates.Count);
             Assert.Equal(61, candidates.Distinct().Count());
@@ -145,7 +146,10 @@ public sealed class UnpaidOrderExpirationSqlServerTests
 
             var expiredOrders = await db.Orders
                 .Include(x => x.Items)
-                .Where(x => candidates.Contains(x.Id.Value))
+                .Where(x =>
+                    x.Status == OrderStatus.PendingPayment &&
+                    !x.StockReleased &&
+                    x.CreatedAt <= expirationCutoff)
                 .ToListAsync();
 
             var persistedSessionlessPayment = await db.Payments.SingleAsync(
@@ -169,8 +173,9 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             Assert.Equal(0, restoredInventory.ReservedQuantity);
 
             var restoredOrders = await db.Orders
-                .Where(x => candidates.Contains(x.Id.Value))
+                .Where(x => x.CreatedAt <= expirationCutoff)
                 .ToListAsync();
+            Assert.Equal(61, restoredOrders.Count);
             Assert.All(restoredOrders, order =>
             {
                 Assert.Equal(OrderStatus.Cancelled, order.Status);
@@ -182,7 +187,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             Assert.Equal(PaymentStatus.Failed, persistedFailedPayment.Status);
 
             var secondPassCandidates = await repository.GetExpiredPendingOrderIdsAsync(
-                DateTime.UtcNow.AddMinutes(-15));
+                expirationCutoff);
             Assert.Empty(secondPassCandidates);
         }
         finally
