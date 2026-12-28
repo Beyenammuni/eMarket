@@ -140,15 +140,16 @@ public sealed class InventoryLotTests
         var lot = InventoryLot.Receive(
             BranchId.New(), ProductId.New(), null,
             "LOT-ADJUSTMENT-001", now, nowDate().AddDays(10), 8, "Ambient");
-        lot.Reserve(3, now.AddMinutes(1));
+        lot.VerifyStorage("Stock count checked", now.AddMinutes(1));
+        lot.Reserve(3, now.AddMinutes(2));
 
-        lot.RemoveAvailableQuantity(5, now.AddMinutes(2));
+        lot.RemoveAvailableQuantity(5, now.AddMinutes(3));
 
         Assert.Equal(3, lot.QuantityRemaining);
         Assert.Equal(3, lot.ReservedQuantity);
         Assert.Equal(0, lot.AvailableQuantity);
         Assert.Throws<InvalidOperationException>(() =>
-            lot.RemoveAvailableQuantity(1, now.AddMinutes(3)));
+            lot.RemoveAvailableQuantity(1, now.AddMinutes(4)));
     }
 
     private static DateOnly nowDate() => new(2026, 12, 18);
