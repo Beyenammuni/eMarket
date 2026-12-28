@@ -37,7 +37,7 @@ internal sealed class RemoveStockCommandHandler
         CancellationToken cancellationToken)
     {
         var businessId = _currentUser.BusinessId;
-        if (businessId is null || request.BusinessId != businessId.Value.Value)
+        if (businessId is null || request.BusinessId != businessId.Value)
             return Result.Failure(ProductErrors.BusinessRequired);
 
         var authorized = await _authorization.HasPermissionAsync(
