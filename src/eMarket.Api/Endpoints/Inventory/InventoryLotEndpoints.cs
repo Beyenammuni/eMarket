@@ -183,6 +183,27 @@ public static class InventoryLotEndpoints
             {
                 await db.ExecuteInSerializableTransactionAsync(async token =>
                 {
+                    var normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+                    var existingWriteOff = await db.InventoryWriteOffs.FirstOrDefaultAsync(x =>
+                        x.BusinessId == businessId.Value &&
+                        x.RequestId == request.RequestId, token);
+
+                    if (existingWriteOff is not null)
+                    {
+                        var matchesOriginalRequest =
+                            existingWriteOff.InventoryLotId == lotId &&
+                            existingWriteOff.Quantity == request.Quantity &&
+                            existingWriteOff.Reason == (int)request.Reason &&
+                            string.Equals(existingWriteOff.Note, normalizedNote, StringComparison.Ordinal);
+
+                        if (!matchesOriginalRequest)
+                            throw new InvalidOperationException(
+                                "This request ID was already used for a different inventory write-off.");
+
+                        duplicateRequest = true;
+                        return;
+                    }
+
                     var lot = await db.InventoryLots.FirstOrDefaultAsync(x => x.Id == lotId, token);
                     if (lot is null)
                         throw new KeyNotFoundException("Inventory lot was not found.");
@@ -197,29 +218,7 @@ public static class InventoryLotEndpoints
                     if (!productExists)
                         throw new UnauthorizedAccessException("The lot product does not belong to this business.");
 
-                    var normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
-                    var existingWriteOff = await db.InventoryWriteOffs.FirstOrDefaultAsync(x =>
-                        x.BusinessId == businessId.Value &&
-                        x.RequestId == request.RequestId, token);
 
-                    if (existingWriteOff is not null)
-                    {
-                        var matchesOriginalRequest =
-                            existingWriteOff.BranchId == lot.BranchId.Value &&
-                            existingWriteOff.InventoryLotId == lot.Id &&
-                            existingWriteOff.ProductId == lot.ProductId.Value &&
-                            existingWriteOff.VariantId == lot.VariantId &&
-                            existingWriteOff.Quantity == request.Quantity &&
-                            existingWriteOff.Reason == (int)request.Reason &&
-                            string.Equals(existingWriteOff.Note, normalizedNote, StringComparison.Ordinal);
-
-                        if (!matchesOriginalRequest)
-                            throw new InvalidOperationException(
-                                "This request ID was already used for a different inventory write-off.");
-
-                        duplicateRequest = true;
-                        return;
-                    }
 
                     var inventory = await db.BranchInventories.FirstOrDefaultAsync(x =>
                         x.BranchId == lot.BranchId &&
