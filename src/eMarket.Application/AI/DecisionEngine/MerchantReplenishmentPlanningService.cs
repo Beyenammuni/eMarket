@@ -683,7 +683,8 @@ public static class MerchantForecastCalibrationGate
             ? Math.Min(naiveDailyWapePercent!.Value, seasonalNaiveDailyWapePercent!.Value)
             : (decimal?)null;
         bool? competitive = movingAverageDailyWapePercent.HasValue && bestBaseline.HasValue
-            ? movingAverageDailyWapePercent.Value <= bestBaseline.Value * (1m - MinimumRelativeWapeImprovement)
+            ? bestBaseline.Value > 0m &&
+              movingAverageDailyWapePercent.Value <= bestBaseline.Value * (1m - MinimumRelativeWapeImprovement)
             : null;
         var canCreatePurchaseOrder = hasCompleteDailyObservations &&
             evaluationWindows >= MinimumEvaluationWindows && competitive == true;
