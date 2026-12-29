@@ -178,6 +178,7 @@ public static class InventoryLotEndpoints
             if (!await authorization.HasPermissionAsync(businessId, Permissions.Products.ManageStock, ct))
                 return Results.Forbid();
 
+            var duplicateRequest = false;
             try
             {
                 await db.ExecuteInSerializableTransactionAsync(async token =>
@@ -196,13 +197,23 @@ public static class InventoryLotEndpoints
                     if (!productExists)
                         throw new UnauthorizedAccessException("The lot product does not belong to this business.");
 
+                    var description = $"requestId={request.RequestId:D}; lotId={lot.Id:D}; branchId={lot.BranchId.Value:D}; productId={lot.ProductId.Value:D}; variantId={lot.VariantId?.ToString("D") ?? "none"}; quantity={request.Quantity}; reason={request.Reason}; note={request.Note?.Trim() ?? string.Empty}";
                     var requestMarker = $"requestId={request.RequestId:D}";
-                    var alreadyProcessed = await db.BusinessActivityLogs.AnyAsync(x =>
-                        x.BusinessId == businessId &&
-                        x.Action == "InventoryLotWrittenOff" &&
-                        x.Description.Contains(requestMarker), token);
-                    if (alreadyProcessed)
+                    var existingDescription = await db.BusinessActivityLogs
+                        .Where(x => x.BusinessId == businessId &&
+                                    x.Action == "InventoryLotWrittenOff" &&
+                                    x.Description.Contains(requestMarker))
+                        .Select(x => x.Description)
+                        .FirstOrDefaultAsync(token);
+
+                    if (existingDescription is not null)
+                    {
+                        if (!string.Equals(existingDescription, description, StringComparison.Ordinal))
+                            throw new InvalidOperationException(
+                                "This request ID was already used for a different inventory write-off.");
+                        duplicateRequest = true;
                         return;
+                    }
 
                     var inventory = await db.BranchInventories.FirstOrDefaultAsync(x =>
                         x.BranchId == lot.BranchId &&
@@ -219,7 +230,6 @@ public static class InventoryLotEndpoints
                     lot.RemoveAvailableQuantity(request.Quantity, now);
                     inventory.DecreaseStock(request.Quantity);
 
-                    var description = $"requestId={request.RequestId:D}; lotId={lot.Id:D}; branchId={lot.BranchId.Value:D}; productId={lot.ProductId.Value:D}; variantId={lot.VariantId?.ToString("D") ?? "none"}; quantity={request.Quantity}; reason={request.Reason}; note={request.Note?.Trim() ?? string.Empty}";
                     db.BusinessActivityLogs.Add(BusinessActivityLog.Create(
                         businessId, currentUser.UserId, null,
                         "InventoryLotWrittenOff", description));
@@ -248,7 +258,10 @@ public static class InventoryLotEndpoints
                 request.Quantity,
                 request.Reason,
                 request.RequestId,
-                Message = "Write-off recorded; lot and branch stock were reduced atomically."
+                AlreadyProcessed = duplicateRequest,
+                Message = duplicateRequest
+                    ? "This identical write-off request was already processed; no additional stock was changed."
+                    : "Write-off recorded; lot and branch stock were reduced atomically."
             });
         })
         .RequireAuthorization()
