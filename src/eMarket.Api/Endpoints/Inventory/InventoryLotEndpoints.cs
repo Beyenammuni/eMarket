@@ -2,6 +2,8 @@ using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Inventory.Entities;
+using eMarket.Domain.Identity;
+using eMarket.Domain.Businesses.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Api.Endpoints.Inventory;
@@ -157,6 +159,102 @@ public static class InventoryLotEndpoints
         .WithName("BlockInventoryLot")
         .WithTags("Seller Inventory");
 
+
+        app.MapPost("/api/seller/inventory/lots/{lotId:guid}/write-off", async (
+            Guid lotId, WriteOffInventoryLotRequest request,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (lotId == Guid.Empty || request.BusinessId == Guid.Empty ||
+                request.RequestId == Guid.Empty || request.Quantity <= 0 ||
+                !Enum.IsDefined(request.Reason))
+                return Results.BadRequest(new { Error = "Valid business, request, reason and positive quantity are required." });
+            if (request.Note is { Length: > 500 })
+                return Results.BadRequest(new { Error = "The note cannot exceed 500 characters." });
+
+            var businessId = BusinessId.Create(request.BusinessId);
+            if (!await authorization.HasPermissionAsync(businessId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            try
+            {
+                await db.ExecuteInSerializableTransactionAsync(async token =>
+                {
+                    var lot = await db.InventoryLots.FirstOrDefaultAsync(x => x.Id == lotId, token);
+                    if (lot is null)
+                        throw new KeyNotFoundException("Inventory lot was not found.");
+
+                    var branch = await db.Branches.FirstOrDefaultAsync(x =>
+                        x.Id == lot.BranchId && x.BusinessId == businessId && x.IsActive, token);
+                    if (branch is null)
+                        throw new UnauthorizedAccessException("The lot does not belong to an active branch of this business.");
+
+                    var productExists = await db.Products.AnyAsync(x =>
+                        x.Id == lot.ProductId && x.BusinessId == businessId && !x.IsDeleted, token);
+                    if (!productExists)
+                        throw new UnauthorizedAccessException("The lot product does not belong to this business.");
+
+                    var requestMarker = $"requestId={request.RequestId:D}";
+                    var alreadyProcessed = await db.BusinessActivityLogs.AnyAsync(x =>
+                        x.BusinessId == businessId &&
+                        x.Action == "InventoryLotWrittenOff" &&
+                        x.Description.Contains(requestMarker), token);
+                    if (alreadyProcessed)
+                        return;
+
+                    var inventory = await db.BranchInventories.FirstOrDefaultAsync(x =>
+                        x.BranchId == lot.BranchId &&
+                        x.ProductId == lot.ProductId &&
+                        x.VariantId == lot.VariantId, token);
+                    if (inventory is null)
+                        throw new InvalidOperationException("Matching branch inventory was not found; no stock was changed.");
+
+                    if (request.Quantity > lot.AvailableQuantity ||
+                        request.Quantity > inventory.AvailableQuantity)
+                        throw new InvalidOperationException("Write-off quantity exceeds available, unreserved stock.");
+
+                    var now = DateTime.UtcNow;
+                    lot.RemoveAvailableQuantity(request.Quantity, now);
+                    inventory.DecreaseStock(request.Quantity);
+
+                    var description = $"requestId={request.RequestId:D}; lotId={lot.Id:D}; branchId={lot.BranchId.Value:D}; productId={lot.ProductId.Value:D}; variantId={lot.VariantId?.ToString("D") ?? "none"}; quantity={request.Quantity}; reason={request.Reason}; note={request.Note?.Trim() ?? string.Empty}";
+                    db.BusinessActivityLogs.Add(BusinessActivityLog.Create(
+                        businessId, currentUser.UserId, null,
+                        "InventoryLotWrittenOff", description));
+                    await db.SaveChangesAsync(token);
+                }, ct);
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Results.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.Conflict(new { Error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { Error = ex.Message });
+            }
+
+            return Results.Ok(new {
+                LotId = lotId,
+                request.Quantity,
+                request.Reason,
+                request.RequestId,
+                Message = "Write-off recorded; lot and branch stock were reduced atomically."
+            });
+        })
+        .RequireAuthorization()
+        .WithName("WriteOffInventoryLot")
+        .WithTags("Seller Inventory");
+
         app.MapGet("/api/seller/inventory/lots", async (
             Guid businessId, Guid? branchId, ICurrentUser currentUser,
             IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
@@ -212,3 +310,14 @@ public sealed record ReceiveInventoryLotRequest(
 
 public sealed record VerifyInventoryLotStorageRequest(string? VerificationNote);
 public sealed record BlockInventoryLotRequest(string Reason);
+public enum InventoryWriteOffReason
+{
+    Damaged = 1,
+    Expired = 2,
+    Lost = 3,
+    QualityRejected = 4,
+    Other = 5
+}
+public sealed record WriteOffInventoryLotRequest(
+    Guid BusinessId, Guid RequestId, int Quantity,
+    InventoryWriteOffReason Reason, string? Note);
