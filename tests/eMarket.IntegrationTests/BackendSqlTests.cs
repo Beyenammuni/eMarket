@@ -113,6 +113,17 @@ public sealed partial class BackendSqlTests(BackendDatabase database) : IClassFi
         var logout = new LogoutCommandHandler(fresh,tokens);
         Assert.True((await logout.Handle(new(second.RefreshToken),default)).IsSuccess);
         Assert.False(await Authenticate(rotated.AccessToken));
+
+        var admin = new UserRoleAssignment(user.Id, UserRole.Admin);
+        db.UserRoleAssignments.Add(admin);
+        await db.SaveChangesAsync();
+        var elevated = (await login.Handle(command,default)).Value!;
+        Assert.True(await Authenticate(elevated.AccessToken));
+        db.UserRoleAssignments.Remove(admin);
+        await db.SaveChangesAsync();
+        Assert.False(await Authenticate(elevated.AccessToken));
+        var downgraded = (await refresh.Handle(new(elevated.RefreshToken),default)).Value!;
+        Assert.True(await Authenticate(downgraded.AccessToken));
         Assert.True((await refresh.Handle(new(rotated.RefreshToken),default)).IsFailure);
     }
 

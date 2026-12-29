@@ -422,9 +422,16 @@ public static class DependencyInjection
                         }
                         var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
                         var userId = eMarket.Domain.Identity.UserId.Create(id);
-                        if (!await db.RefreshTokens.AsNoTracking().AnyAsync(x =>
+                        // Reject a previously issued token immediately after a global role is withdrawn.
+                        var claimed = principal.FindAll(System.Security.Claims.ClaimTypes.Role)
+                            .Select(c => c.Value).Distinct(StringComparer.Ordinal).ToArray();
+                        var roleIds = eMarket.SharedKernel.Common.Enumeration.GetAll<eMarket.Domain.Identity.UserRole>()
+                            .Where(role => claimed.Contains(role.Name)).Select(role => role.Id).ToArray();
+                        if (claimed.Length != roleIds.Length || !await db.RefreshTokens.AsNoTracking().AnyAsync(x =>
                             x.Id == session && x.SessionId == session && x.UserId == userId &&
-                            x.SessionRevokedAt == null && db.Users.Any(u => u.Id == userId &&
+                            x.SessionRevokedAt == null &&
+                            db.UserRoleAssignments.Count(r => r.UserId == userId && roleIds.Contains(r.RoleId)) == roleIds.Length &&
+                            db.Users.Any(u => u.Id == userId &&
                                 u.Status == eMarket.Domain.Identity.UserStatus.Active), context.HttpContext.RequestAborted))
                             context.Fail("Inactive session");
                     },
