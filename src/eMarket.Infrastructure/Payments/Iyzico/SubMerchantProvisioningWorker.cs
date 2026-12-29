@@ -65,7 +65,7 @@ internal sealed class SubMerchantProvisioningWorker(
                 var result = reconcile ? await gateway.RetrieveAsync(id, ct) : await gateway.CreateAsync(id, ct);
                 if (!result.IsSuccess || string.IsNullOrWhiteSpace(result.SubMerchantKey) ||
                     !string.Equals(result.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase) ||
-                    business.SetIyzicoSubMerchant(result.SubMerchantKey, result.Status).IsFailure)
+                    business.SetIyzicoSubMerchant(result.SubMerchantKey, "SUCCESS").IsFailure)
                     throw new InvalidOperationException("Merchant reconciliation required");
             }
             if (business.IsApproved && business.Status == BusinessStatus.Pending && business.Activate().IsFailure)

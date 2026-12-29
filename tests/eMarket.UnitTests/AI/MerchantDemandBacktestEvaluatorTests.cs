@@ -121,10 +121,8 @@ public sealed class MerchantDemandBacktestEvaluatorTests
     {
         var fromUtc = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         var productId = Guid.NewGuid();
-        var facts = new[]
-        {
-            new MerchantProductDailySales(productId, "Tea", fromUtc.AddDays(2), 5)
-        };
+        var facts = Enumerable.Range(0,14).Select(day =>
+            new MerchantProductDailySales(productId, "Tea", fromUtc.AddDays(day), day == 2 ? 5 : 0)).ToArray();
 
         var result = MerchantDemandBacktestEvaluator.Evaluate(
             facts, fromUtc, fromUtc.AddDays(14));
@@ -223,6 +221,26 @@ public sealed class MerchantDemandBacktestEvaluatorTests
         result.PredictionIntervalMethod.Should().Contain("prior out-of-sample");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8)]
+    [InlineData(13)]
+    public void MissingDayExcludesOnlyAffectedProduct(int missing)
+    {
+        var from = DateTime.UtcNow.Date.AddDays(-14);
+        var complete = Guid.NewGuid();
+        var sparse = Guid.NewGuid();
+        var facts = new List<MerchantProductDailySales>();
+        for (var i = 0; i < 14; i++)
+        {
+            facts.Add(new(complete,"Complete",from.AddDays(i),0));
+            if (i != missing) facts.Add(new(sparse,"Sparse",from.AddDays(i),5));
+        }
+        var report = MerchantDemandBacktestEvaluator.Evaluate(facts,from,from.AddDays(14));
+        Assert.Equal(complete,Assert.Single(report.Products).ProductId);
+        Assert.Null(report.WapePercent);
+    }
+
     private static void AddDaily(
         ICollection<MerchantProductDailySales> facts,
         Guid productId,
@@ -232,9 +250,6 @@ public sealed class MerchantDemandBacktestEvaluatorTests
     {
         for (var day = 0; day < units.Count; day++)
         {
-            if (units[day] == 0)
-                continue;
-
             facts.Add(new MerchantProductDailySales(
                 productId,
                 productName,

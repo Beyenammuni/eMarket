@@ -18,6 +18,10 @@ public sealed class MerchantDemandForecasterTests
             new MerchantDailySales(toUtc.AddDays(-1), 1, 1, 5m)
         };
 
+        var sparse = MerchantDemandForecaster.Build(dailySales,toUtc.AddDays(-30),toUtc);
+        Assert.Null(sparse.EstimatedUnits);
+        dailySales = dailySales.Concat(new[] { -6,-4,-3,-2 }.Select(offset =>
+            new MerchantDailySales(toUtc.AddDays(offset),0,0,0m))).ToArray();
         var forecast = MerchantDemandForecaster.Build(
             dailySales,
             toUtc.AddDays(-30),

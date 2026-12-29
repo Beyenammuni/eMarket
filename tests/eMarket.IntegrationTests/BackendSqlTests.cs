@@ -209,6 +209,15 @@ public sealed partial class BackendSqlTests(BackendDatabase database) : IClassFi
         var loaded = await eMarket.Application.Sales.Orders.Commands.CreateOrder.CreateOrderCommandHandler
             .LoadCheckoutProductsAsync(db, [product.Id, ProductId.New()], default);
         Assert.Equal(product.Id, Assert.Single(loaded).Key);
+        var today = DateTime.UtcNow.Date;
+        db.MerchantInventoryAvailabilityObservations.Add(
+            eMarket.Domain.AI.Retail.MerchantInventoryAvailabilityObservation.Create(
+                shop.Id.Value,branch.Id.Value,product.Id.Value,null,today.AddDays(-1),1,1,0,0,"PosImport","demo-observation"));
+        await db.SaveChangesAsync();
+        var reports = new eMarket.Infrastructure.Persistence.Repositories.MerchantAnalyticsRepository(db);
+        Assert.Equal(product.Id.Value, Assert.Single(await reports.GetCensoredProductsAsync(
+            shop.Id.Value,branch.Id.Value,today.AddDays(-2),today,default)));
+        Assert.Empty(await reports.GetCensoredProductsAsync(Guid.NewGuid(),null,today.AddDays(-2),today,default));
         await db.Entry(stock).ReloadAsync();
         Assert.Equal(0,stock.AvailableQuantity);
         Assert.Equal(1,stock.ReservedQuantity);

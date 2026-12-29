@@ -79,6 +79,7 @@ public static class MerchantDemandBacktestEvaluator
 
         var productResults = productDailySales
             .GroupBy(item => item.ProductId)
+            .Where(product => product.Select(row => row.Date.Date).Distinct().Count() == totalDays)
             .Select(product =>
             {
                 var dailyUnits = product
@@ -106,13 +107,12 @@ public static class MerchantDemandBacktestEvaluator
                 foreach (var window in windows)
                 {
                     var trainingTotal = Enumerable.Range(0, trainingDays)
-                        .Sum(offset => dailyUnits.GetValueOrDefault(
-                            window.TrainingStartUtc.AddDays(offset)));
+                        .Sum(offset => dailyUnits[window.TrainingStartUtc.AddDays(offset)]);
                     var averageDailyDemand = (decimal)trainingTotal / trainingDays;
                     var forecast = Math.Round(averageDailyDemand * horizonDays, 2);
 
                     var lastTrainingDay = window.ForecastStartUtc.AddDays(-1);
-                    var lastDayUnits = dailyUnits.GetValueOrDefault(lastTrainingDay);
+                    var lastDayUnits = dailyUnits[lastTrainingDay];
                     var naiveForecast = (decimal)lastDayUnits * horizonDays;
 
                     var actual = 0m;
@@ -130,7 +130,7 @@ public static class MerchantDemandBacktestEvaluator
                     for (var offset = 0; offset < horizonDays; offset++)
                     {
                         var evaluationDay = window.ForecastStartUtc.AddDays(offset);
-                        var actualDailyUnits = dailyUnits.GetValueOrDefault(evaluationDay);
+                        var actualDailyUnits = dailyUnits[evaluationDay];
                         actual += actualDailyUnits;
 
                         var dailyError = Math.Abs(averageDailyDemand - actualDailyUnits);
@@ -156,7 +156,7 @@ public static class MerchantDemandBacktestEvaluator
                             // Repeat the last complete training week for horizons longer than seven days.
                             // Never read actual values from an earlier day in the evaluation window.
                             var seasonalTrainingDay = window.ForecastStartUtc.AddDays((offset % 7) - 7);
-                            var priorWeekUnits = dailyUnits.GetValueOrDefault(seasonalTrainingDay);
+                            var priorWeekUnits = dailyUnits[seasonalTrainingDay];
                             seasonalForecast += priorWeekUnits;
                             var seasonalDailyError = Math.Abs(priorWeekUnits - actualDailyUnits);
                             seasonalDailyErrors.Add(seasonalDailyError);
@@ -255,7 +255,7 @@ public static class MerchantDemandBacktestEvaluator
             baselineUnits,
             CalculateWape(aggregateBaselineAbsoluteError, actualUnits),
             productResults,
-            "This evaluator currently interprets absent product-day rows as zero for descriptive backtest metrics because its input has no observation-completeness marker. Those metrics are not eligible to unlock purchase orders until complete daily observations are independently established. Historical stockout-censored demand is unavailable and is not corrected.",
+            "Observed sales only. Incomplete product calendars are excluded. Explicit zero observations are retained. These metrics cannot identify latent demand.",
             false,
             dailyEvaluationCount == 0 ? 0m : Math.Round(aggregateDailyAbsoluteError / dailyEvaluationCount, 2),
             CalculateWape(aggregateDailyAbsoluteError, actualUnits),

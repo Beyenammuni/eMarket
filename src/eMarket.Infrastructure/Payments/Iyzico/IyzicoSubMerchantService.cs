@@ -114,6 +114,8 @@ internal sealed class IyzicoSubMerchantService
 
         if (merchant.MerchantType == MerchantType.Personal)
         {
+            if (string.IsNullOrWhiteSpace(merchant.IdentityNumber))
+                return new(false, null, null, "Merchant identity is required.");
             request.IdentityNumber =
                 _sensitiveDataProtector.Unprotect(
                     merchant.IdentityNumber);

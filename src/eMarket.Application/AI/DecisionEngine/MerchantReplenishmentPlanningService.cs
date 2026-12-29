@@ -445,7 +445,7 @@ public sealed class MerchantReplenishmentPlanningService(
                     "OutsideBacktestScope" => "This product is outside the top 100 products by recorded sales volume included in the current backtest; purchase-order creation remains locked.",
                     "IncompleteObservationCoverage" => "Historical order rows do not prove complete daily sales coverage; purchase-order creation remains locked until explicit zero-sales observations are available.",
                     "StockoutCensoredDemandNotValidated" => "Stockout-related unfulfilled demand was recorded, but a separate stockout-recovery backtest has not passed; purchase-order creation remains locked.",
-                    "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 4 are required before converting this recommendation into a purchase order.",
+                    "InsufficientEvaluationWindows" => $"Only {forecastValidation.EvaluationWindows} chronological backtest window(s) are available; at least 4 are required. Select at least 35 complete days (for example 56) before converting a recommendation into a purchase order.",
                     "BaselineOutperformedMovingAverage" => "The moving-average forecast underperformed at least one naive baseline on historical out-of-sample daily WAPE; purchase-order creation is blocked for this product.",
                     _ => "Historical forecast metrics are insufficient to approve purchase-order creation."
                 });

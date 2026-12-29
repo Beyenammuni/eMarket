@@ -77,8 +77,10 @@ public static class GetMerchantDemandBacktestEndpoint
                         end,
                         cancellationToken);
 
+                    var censored = (await analyticsRepository.GetCensoredProductsAsync(
+                        businessId, branchId, start, end, cancellationToken)).ToHashSet();
                     var report = MerchantDemandBacktestEvaluator.Evaluate(
-                        dailySales,
+                        dailySales.Where(row => !censored.Contains(row.ProductId)).ToArray(),
                         start,
                         end,
                         trainingDays: 7,
@@ -87,6 +89,9 @@ public static class GetMerchantDemandBacktestEndpoint
 
                     return Results.Ok(new
                     {
+                        Target = "ObservedSales",
+                        ExcludedProducts = dailySales.Select(x => x.ProductId).Distinct().Count() - report.ProductsEvaluated,
+                        ExclusionReason = "Incomplete calendar or recorded stockout",
                         AccuracyMeasured = report.ProductsEvaluated > 0,
                         Scope = branchId.HasValue ? "Branch" : "Business",
                         Report = report
