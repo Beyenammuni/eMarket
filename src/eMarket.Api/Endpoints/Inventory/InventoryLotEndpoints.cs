@@ -197,20 +197,26 @@ public static class InventoryLotEndpoints
                     if (!productExists)
                         throw new UnauthorizedAccessException("The lot product does not belong to this business.");
 
-                    var description = $"requestId={request.RequestId:D}; lotId={lot.Id:D}; branchId={lot.BranchId.Value:D}; productId={lot.ProductId.Value:D}; variantId={lot.VariantId?.ToString("D") ?? "none"}; quantity={request.Quantity}; reason={request.Reason}; note={request.Note?.Trim() ?? string.Empty}";
-                    var requestMarker = $"requestId={request.RequestId:D}";
-                    var existingDescription = await db.BusinessActivityLogs
-                        .Where(x => x.BusinessId == businessId &&
-                                    x.Action == "InventoryLotWrittenOff" &&
-                                    x.Description.StartsWith(requestMarker + ";"))
-                        .Select(x => x.Description)
-                        .FirstOrDefaultAsync(token);
+                    var normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+                    var existingWriteOff = await db.InventoryWriteOffs.FirstOrDefaultAsync(x =>
+                        x.BusinessId == businessId.Value &&
+                        x.RequestId == request.RequestId, token);
 
-                    if (existingDescription is not null)
+                    if (existingWriteOff is not null)
                     {
-                        if (!string.Equals(existingDescription, description, StringComparison.Ordinal))
+                        var matchesOriginalRequest =
+                            existingWriteOff.BranchId == lot.BranchId.Value &&
+                            existingWriteOff.InventoryLotId == lot.Id &&
+                            existingWriteOff.ProductId == lot.ProductId.Value &&
+                            existingWriteOff.VariantId == lot.VariantId &&
+                            existingWriteOff.Quantity == request.Quantity &&
+                            existingWriteOff.Reason == (int)request.Reason &&
+                            string.Equals(existingWriteOff.Note, normalizedNote, StringComparison.Ordinal);
+
+                        if (!matchesOriginalRequest)
                             throw new InvalidOperationException(
                                 "This request ID was already used for a different inventory write-off.");
+
                         duplicateRequest = true;
                         return;
                     }
@@ -230,6 +236,20 @@ public static class InventoryLotEndpoints
                     lot.RemoveAvailableQuantity(request.Quantity, now);
                     inventory.DecreaseStock(request.Quantity);
 
+                    db.InventoryWriteOffs.Add(InventoryWriteOff.Create(
+                        businessId.Value,
+                        request.RequestId,
+                        lot.BranchId.Value,
+                        lot.Id,
+                        lot.ProductId.Value,
+                        lot.VariantId,
+                        currentUser.UserId.Value,
+                        request.Quantity,
+                        (int)request.Reason,
+                        normalizedNote,
+                        now));
+
+                    var description = $"requestId={request.RequestId:D}; lotId={lot.Id:D}; branchId={lot.BranchId.Value:D}; productId={lot.ProductId.Value:D}; variantId={lot.VariantId?.ToString("D") ?? "none"}; quantity={request.Quantity}; reason={request.Reason}; note={normalizedNote ?? string.Empty}";
                     db.BusinessActivityLogs.Add(BusinessActivityLog.Create(
                         businessId, currentUser.UserId, null,
                         "InventoryLotWrittenOff", description));
@@ -249,6 +269,13 @@ public static class InventoryLotEndpoints
                 return Results.Conflict(new
                 {
                     Error = "Inventory changed during the write-off. Refresh the lot and retry with a new request ID."
+                });
+            }
+            catch (DbUpdateException)
+            {
+                return Results.Conflict(new
+                {
+                    Error = "The write-off request could not be committed because its request ID may already exist. Refresh the write-off history before retrying."
                 });
             }
             catch (InvalidOperationException ex)
@@ -301,26 +328,31 @@ public static class InventoryLotEndpoints
                     return Results.BadRequest(new { Error = "The selected branch is not active or does not belong to this business." });
             }
 
-            var query = db.BusinessActivityLogs.AsNoTracking().Where(x =>
-                x.BusinessId == scopedBusinessId && x.Action == "InventoryLotWrittenOff");
+            var query = db.InventoryWriteOffs.AsNoTracking()
+                .Where(x => x.BusinessId == scopedBusinessId.Value);
             if (branchId.HasValue)
-                query = query.Where(x => EF.Functions.Like(
-                    x.Description,
-                    $"requestId=%; lotId=%; branchId={branchId.Value:D};%"));
+                query = query.Where(x => x.BranchId == branchId.Value);
             if (fromUtc.HasValue)
-                query = query.Where(x => x.CreatedAt >= fromUtc.Value);
+                query = query.Where(x => x.CreatedAtUtc >= fromUtc.Value);
             if (toUtc.HasValue)
-                query = query.Where(x => x.CreatedAt <= toUtc.Value);
+                query = query.Where(x => x.CreatedAtUtc <= toUtc.Value);
 
             var entries = await query
-                .OrderByDescending(x => x.CreatedAt)
+                .OrderByDescending(x => x.CreatedAtUtc)
                 .Take(200)
                 .Select(x => new
                 {
                     x.Id,
+                    x.RequestId,
+                    x.BranchId,
+                    x.InventoryLotId,
+                    x.ProductId,
+                    x.VariantId,
                     x.ActorUserId,
-                    x.CreatedAt,
-                    x.Description
+                    x.Quantity,
+                    x.Reason,
+                    x.Note,
+                    x.CreatedAtUtc
                 })
                 .ToListAsync(ct);
 
