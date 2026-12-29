@@ -1,0 +1,98 @@
+src/eMarket.Domain/Businesses/ValueObjects/BusinessRole.cs(2,7): warning CS0105: The using directive for 'eMarket.SharedKernel.Common' appeared previously in this namespace
+src/eMarket.Domain/Sales/Carts/Cart.cs(27,19): warning CS0114: 'Cart.Id' hides inherited member 'Entity<CartId>.Id'. To make the current member override that implementation, add the override keyword. Otherwise add the new keyword.
+src/eMarket.Domain/Payments/PaymentRefund.cs(16,13): warning CS8618: Non-nullable property 'PaymentId' must contain a non-null value when exiting constructor. Consider adding the 'required' modifier or declaring the property as nullable.
+src/eMarket.Domain/Businesses/Entities/Business.cs(424,27): warning CS8601: Possible null reference assignment.
+src/eMarket.Domain/Businesses/Entities/Business.cs(447,27): warning CS8601: Possible null reference assignment.
+src/eMarket.Application/Subscriptions/Commands/CreateSubscriptionPayment/CreateSubscriptionPaymentCommandHandler.cs(314,9): warning CS8604: Possible null reference argument for parameter 'SubMerchantKey' in 'PaymentGatewayMerchant.PaymentGatewayMerchant(string SubMerchantKey, decimal PlatformCommissionRate)'.
+src/eMarket.Application/AI/Services/NutritionAiAssistant.cs(67,24): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Application/Catalog/Products/Commands/UpdateProduct/UpdateProductCommandHandler.cs(117,17): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Application/Sales/Orders/Queries/GetMyOrders/GetMyOrdersHandler.cs(27,13): warning CS8604: Possible null reference argument for parameter 'userId' in 'Task<List<Order>> IOrderRepository.GetByUserIdAsync(UserId userId, CancellationToken cancellationToken = default(CancellationToken))'.
+src/eMarket.Application/Catalog/Products/Commands/CreateProduct/CreateProductHandler.cs(129,28): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Application/Catalog/Products/Commands/CreateProduct/CreateProductHandler.cs(167,17): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Application/Sales/Carts/Commands/ClearCart/RemoveFromCartCommandHandler.cs(31,13): warning CS8604: Possible null reference argument for parameter 'userId' in 'Task<Cart?> ICartRepository.GetActiveByUserAsync(UserId userId, CancellationToken cancellationToken = default(CancellationToken))'.
+src/eMarket.Application/Businesses/Commands/CreateBranch/CreateBranchCommandHandler.cs(100,44): warning CS8604: Possible null reference argument for parameter 'branch' in 'Result Business.AddBranch(Branch branch)'.
+src/eMarket.Infrastructure/Persistence/Configuraions/Inventory/OrderLotAllocationConfiguration.cs(6,7): warning CS0105: The using directive for 'eMarket.Domain.Sales.Orders' appeared previously in this namespace
+src/eMarket.Infrastructure/Persistence/Repositories/CategoryRepository.cs(21,23): warning CS0108: 'CategoryRepository.AddAsync(Category, CancellationToken)' hides inherited member 'Repository<Category, CategoryId>.AddAsync(Category, CancellationToken)'. Use the new keyword if hiding was intended.
+src/eMarket.Infrastructure/Persistence/Repositories/CategoryRepository.cs(49,34): warning CS0108: 'CategoryRepository.GetByIdAsync(CategoryId, CancellationToken)' hides inherited member 'Repository<Category, CategoryId>.GetByIdAsync(CategoryId, CancellationToken)'. Use the new keyword if hiding was intended.
+src/eMarket.Infrastructure/Persistence/Repositories/PromotionRepository.cs(36,23): warning CS0108: 'PromotionRepository.AddAsync(Promotion, CancellationToken)' hides inherited member 'Repository<Promotion, PromotionId>.AddAsync(Promotion, CancellationToken)'. Use the new keyword if hiding was intended.
+src/eMarket.Infrastructure/Identity/AdminSeeder.cs(106,28): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Infrastructure/Persistence/Configuraions/Identity/CustomerHealthProfileConfiguration.cs(91,38): warning CS8604: Possible null reference argument for parameter 'first' in 'bool Enumerable.SequenceEqual<DietaryPreference>(IEnumerable<DietaryPreference> first, IEnumerable<DietaryPreference> second)'.
+src/eMarket.Infrastructure/Persistence/Configuraions/Identity/CustomerHealthProfileConfiguration.cs(91,57): warning CS8604: Possible null reference argument for parameter 'second' in 'bool Enumerable.SequenceEqual<DietaryPreference>(IEnumerable<DietaryPreference> first, IEnumerable<DietaryPreference> second)'.
+src/eMarket.Infrastructure/Persistence/Configuraions/Identity/CustomerHealthProfileConfiguration.cs(107,38): warning CS8604: Possible null reference argument for parameter 'first' in 'bool Enumerable.SequenceEqual<NutritionGoal>(IEnumerable<NutritionGoal> first, IEnumerable<NutritionGoal> second)'.
+src/eMarket.Infrastructure/Persistence/Configuraions/Identity/CustomerHealthProfileConfiguration.cs(107,57): warning CS8604: Possible null reference argument for parameter 'second' in 'bool Enumerable.SequenceEqual<NutritionGoal>(IEnumerable<NutritionGoal> first, IEnumerable<NutritionGoal> second)'.
+tests/eMarket.UnitTests/Identity/UserDirectoryAuthorizationTests.cs(41,22): warning CS8604: Possible null reference argument for parameter 'collection' in 'void Assert.Empty(IEnumerable collection)'.
+tests/eMarket.UnitTests/Identity/UserTest.cs(29,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(51,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(66,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(24,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(84,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(41,13): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(45,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(106,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(124,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(60,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/ValueObjects/EmailTest.cs(69,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(75,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/ValueObjects/EmailTest.cs(86,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(141,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(89,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(102,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(157,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(118,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(177,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/ValueObjects/EmailTest.cs(107,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/ValueObjects/EmailTest.cs(127,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(135,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(193,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(152,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(214,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(172,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(185,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(228,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(247,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/CategoriesTests/CategoryTests.cs(200,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(264,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(42,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Identity/UserTest.cs(282,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(63,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(75,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/GetProductByIdHandlerTests.cs(43,16): warning CS8603: Possible null reference return.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(87,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(99,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(109,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(120,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(160,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(169,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(181,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(195,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(207,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(219,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(231,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(245,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(258,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(268,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Nutrition/NutritionModelsTests.cs(217,54): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/GetProductByIdHandlerTests.cs(145,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(282,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Payments/PaymentProviderTransactionTests.cs(24,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Payments/PaymentProviderTransactionTests.cs(39,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Payments/PaymentProviderTransactionTests.cs(57,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/GetProductByIdHandlerTests.cs(172,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(296,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Payments/PaymentProviderTransactionTests.cs(77,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Payments/PaymentProviderTransactionTests.cs(91,21): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(310,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Payments/PaymentProviderTransactionTests.cs(107,22): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(325,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/ProductTest.cs(339,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Payments/PaymentPurchaseOrderReferenceTests.cs(21,39): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/GetProductByIdHandlerTests.cs(217,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Sales/Carrts/CartTests.cs(26,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/GetProductByIdHandlerTests.cs(256,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Catalog/PtoductTests/GetProductByIdHandlerTests.cs(287,9): warning CS8602: Dereference of a possibly null reference.
+tests/eMarket.UnitTests/Sales/Carrts/CartTests.cs(346,16): warning CS8603: Possible null reference return.
+src/eMarket.Api/Endpoints/Catalog/Products/ProductEndpoints.cs(416,30): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Api/Endpoints/Businesses/Commands/CreateBusinessEndpoint.cs(31,40): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Api/Endpoints/Notifications/NotificationsEndpoint.cs(49,30): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Api/Endpoints/Promotions/CreatePromotionEndpoint.cs(30,40): warning CS8602: Dereference of a possibly null reference.
+src/eMarket.Api/Endpoints/Sales/Orders/OrderEndpoints.cs(164,28): warning CS8602: Dereference of a possibly null reference.

@@ -1,0 +1,21 @@
+# Retail engine completion
+
+**Decision — keep assisted analysis under review. Autonomous purchasing and measured commercial benefit remain unproven.**
+
+This update extends the existing merchant path. No new forecasting stack or Nutrition dependency was introduced. The [baseline study](../Research/PAZORA_INNOVATION_ASSESSMENT.md) contains the capability map, dataset provenance and prior simulation. The following supersedes its historical dashboard gap for missing values.
+
+|Stage|Evidence and change|Remaining condition|
+|---|---|---|
+|Branch and product facts|Application/AI/DecisionEngine/MerchantReplenishmentPlanningService.cs 62–176 uses branch, dated closeouts, imported facts, orders, unmet demand and availability samples. Write-offs stay outside sales.|Confirm source precedence, late corrections, gross versus net returns, timezone and product mapping with a merchant.|
+|Missing dates and zeros|AI/Merchant/MerchantDemandBacktestEvaluator.cs and MerchantAiAssistant.cs 140–147, 237–263 require represented dates on affected paths. Explicit zeros remain observable. Aggregate EstimatedUnits can now be null. Clients must distinguish unavailable from zero.|An order grouping cannot certify a complete daily feed. Sparse legitimate series can be excluded. A populated business day cannot certify all products.|
+|Censored sales|Infrastructure/Persistence/Repositories/MerchantAnalyticsRepository.cs GetCensoredProductsAsync and API GetMerchantDemandBacktestEndpoint exclude products with recorded signals. MerchantVariantDemandForecastService.cs 136–156 withholds affected estimates. Existing interval reconstruction and planner locks remain.|Snapshots miss intraday gaps. An unmet unit is evidence, not a calibrated estimate of total lost demand. Measure false abstentions and recovery error.|
+|Forecast and selection|Historical comparison against naive and weekly seasonal naive, moving-average candidate and corrected seasonal comparison. Planner 667–705 requires four windows and measurable improvement even against a perfect baseline. Seven-day windows require at least 35 days. 28 days remains insufficient.|Freeze cohort before each origin, preserve as-of order status, evaluate intermittent series, seasonal events and price effects. This comparison does not establish adaptive optimality.|
+|Uncertainty|Existing interval regression tests now retain explicit zero observations. No production coverage estimate follows.|Measure coverage and width by horizon and subgroup, including missed recommendations.|
+|Supply and inventory|Planner provides quantities, current inventory and supplier-related constraints and explanations. SQL tests exercise branch planning, availability, FEFO and cancellation.|Verify pack sizes, lead time drift, minimums, shelf life, capacity and cash jointly before releasing procurement.|
+|Perishables and outcomes|Lot allocation, expiry evidence and write-off history support measurement. No rewrite of FEFO or generation of sales from disposal.|No validated markdown response curve, policy comparison or linked decision-to-realized-margin feedback. No waste reduction claimed.|
+
+## Validation protocol
+
+Keep simulations, public catalog listings, FreshRetailNet analysis and merchant sales separate. No merchant trial or new external dataset run took place here. Unit and SQL case names appear in [TEST_CASES.csv](TEST_CASES.csv). Preserve abstentions in the denominator. Use blocked rolling origins and a sealed final period, eligibility fixed at each cutoff, stratified by branch, variant, intermittency and observed stockouts. Compare naive, seasonal naive, moving average and Croston/SBA on identical eligible histories. Measure MAE, RMSE, WAPE, MASE, signed bias and interval coverage with undefined denominators flagged. Remove one correction or constraint per ablation.
+
+Record decision ID, input version, reason, proposed quantity, acceptance, receipt, expiry, return and realized outcome. Compare fill rate, stockout duration, service level, waste quantity and cost, and gross margin on matched or randomized stores with uncertainty clustered by store. A reasonable BİGG hypothesis is whether evidence-based abstention and supply constraints improve decisions under censored demand. Novelty, effect size and superiority remain unestablished.

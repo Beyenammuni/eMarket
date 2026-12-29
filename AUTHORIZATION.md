@@ -54,17 +54,8 @@ This package uses two authorization levels:
 
 ## Business-scoped endpoints
 
-Business-scoped endpoints use `RequireBusinessPermission(...)`.
+For endpoints using `RequireBusinessPermission`, a valid route businessId takes precedence over X-Business-Id and then the selected business claim. After context resolution Admin and SuperAdmin bypass this filter’s membership check. Other endpoints can check the current user, role or persisted resource inside a handler.
 
-The filter resolves the business from:
+## Order ownership
 
-1. route value `businessId`, when present;
-2. otherwise the `businessId` claim in the selected-business JWT.
-
-`Admin` and `SuperAdmin` bypass business membership checks.
-
-## Important order authorization limitation
-
-The current `Order` aggregate does not contain a `BusinessId`, and `OrderItem` also does not snapshot the owning business. Therefore seller order-status endpoints can enforce the global seller/store role but cannot yet perform a strict seller-to-order business ownership check.
-
-For production multi-vendor order isolation, the order model should be changed to split an order by business (recommended) or otherwise persist business ownership before seller order-management authorization is finalized.
+Orders persist BusinessId. Checkout groups items by business. GetBusinessOrderByIdHandler compares the loaded order’s business to the authorized route and returns NotFound on mismatch. This is distinct from checking access to that route. See [executed cases](docs/Completion/TENANT_ISOLATION_VERIFICATION.md) and the [route matrix](docs/Completion/BACKEND_PERMISSION_MATRIX.md) for coverage limits.

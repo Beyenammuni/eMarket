@@ -1,0 +1,28 @@
+# Production blockers
+
+**No-go for real funds or general merchant onboarding.** No production database, merchant account or external payment transaction was used. The gates below are unresolved verification or product needs, not a count of proven defects.
+
+|Priority|Gate|Evidence required before release|
+|---|---|---|
+|P0|Iyzico Marketplace|Approved sandbox configuration was unavailable. Validate provider retrieval, fraud states, 3DS and callback replay, currency and rounding, fee differences, timeout before and after authorization, capture or automatic sale, cancellation, per-line partial and full refunds, and submerchant key matching. Match provider reference, order total, tax, commissions, seller payable and bank receipt without duplicates across retries. Test subscription, seller plan and B2B independently.|
+|P0|Seller provisioning R2|Rehearse the recovery procedure below with sandbox credentials, two processes and a forced restart. Require zero duplicate remote registrations and one role assignment. Resolve legacy untracked pending sellers before switchover.|
+|P0|Tenant and credential controls|Complete [negative and positive scope coverage](TENANT_ISOLATION_VERIFICATION.md). Test password resets during rotation, selected-business membership changes and established SignalR connections after logout. Redact query access tokens in every proxy and trace sink. Verify secret injection and rotation, production signing key strength, HTTPS, allowed hosts and exact trusted origins.|
+|P0|Stock and payment races|Run simultaneous full checkout across multiple products, lots, branches and variants with real SQL locking. Race cancellation, expiry, delayed success and concurrent partial refunds with distinct keys. Require conserved stock, zero negative availability, one ledger outcome and bounded total refund. Last-unit concurrency and one stale payment transition alone are insufficient.|
+|P1|Deployment and performance|Rehearse migration and restore on a disposable copy with representative data. Validate proxy IP partitions, multi-instance rate limiting and job lag alerts. Capture SQL plans, reads, p95 and p99 for 1/10/100-item carts and authenticated traffic. Benchmark role/session lookup and lease contention. R6 remains partial. Release publish alone does not exercise a container or rolling deployment.|
+|P1|Product boundaries|Confirm scope for customer return authorization, reverse logistics and inspection, support escalation, driver assignment, proof, failed delivery and retry. Order delivery and refund operations do not establish these workflows. Verify seller onboarding, moderation, reports, images and notifications end-to-end.|
+|P1|Decision support|Keep automation gated until merchant data completeness, outcome tracking and out-of-time evaluation pass the [retail protocol](RETAIL_ENGINE_COMPLETION_REPORT.md).|
+|P2|Maintenance|Triage all [98 pre-existing diagnostics](BUILD_WARNINGS.txt), starting with nullability on payment and order paths. Consolidate historical case-colliding research docs after preserving references. Publish versioned request and error examples for delegated handlers.|
+
+## Deployment sequence
+
+1. Back up and rehearse restore. Drain old app workers and account for outstanding in-memory jobs. Review SQL from 20261229180000_AddTokenSessions and 20261229190000_AddSubMerchantJobs in Infrastructure/Migrations. Both are additive. Do not drop the job or session data for rollback.
+2. Configure exact Cors allowed origins, trusted host and proxy chain. TrustAllProxies defaults to false. Use secure cookie transport. Reject wildcard origins. Verify effective settings in staging without logging secrets. Coordinate cutover to session-aware instances together. Legacy tokens have no trusted session family and require sign-in again. Avoid simultaneous old validators and new issuers.
+3. Check readiness, authorization denials, auth SQL latency, 429 rate, payment mismatches, orphaned reservations and terminal jobs. Pause new financial work on discrepancies. Preserve records and reconcile before resuming. A rollback to a validator that ignores session revocation would undo this control.
+
+## Submerchant recovery procedure
+
+The scoped queue stages one SubMerchantJobs row per business with creation or approval. Worker code in Infrastructure/Payments/Iyzico/SubMerchantProvisioningWorker.cs 35–95 persists a versioned three-minute lease and dispatch flag before the external operation. Failures record exception type and back off 30, 60, 120, 240 and 480 seconds. A sixth handled failure parks the row. A process exit leaves the lease to expire. Completed rows have no next attempt and no failure. Repeated process crashes need separate age monitoring.
+
+* Alert on LastFailure with no NextAttemptUtc and on excessive pending age. Record business ID, version, attempt and provider reference in restricted operations logs. Never copy payment identity fields.
+* Compare internal state with provider records using the business GUID external ID. Reawaken only through a reviewed scoped QueueAsync and SaveChanges transaction against the current version. It preserves Dispatched, so retries retrieve the record even when an earlier create succeeded but the response was lost. Verify key, owner, role, status and cleared job state. Stop on a conflicting version and inspect again.
+* A crash before actual transmission can also leave Dispatched set. No automatic second create is safe without authoritative absence and provider idempotency guarantees. Escalate unmatched cases to authorized payment operations. There is no public reset endpoint or automatic backfill. Do not indiscriminately enqueue legacy accounts.
