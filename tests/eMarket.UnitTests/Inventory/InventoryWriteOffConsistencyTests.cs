@@ -13,7 +13,7 @@ public sealed class InventoryWriteOffConsistencyTests
         var branchId = BranchId.New();
         var productId = ProductId.New();
         var lot = InventoryLot.Receive(branchId, productId, null,
-            "WRITE-OFF-001", now, now.AddDays(10) is var expiry ? DateOnly.FromDateTime(expiry) : null,
+            "WRITE-OFF-001", now, DateOnly.FromDateTime(now.AddDays(10)),
             10, "Ambient");
         var inventory = BranchInventory.Create(branchId, productId, null, 10);
 
