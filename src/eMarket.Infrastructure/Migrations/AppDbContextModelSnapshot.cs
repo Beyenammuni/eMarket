@@ -1282,7 +1282,11 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasIndex("BusinessId", "RequestId")
                         .IsUnique();
 
-                    b.ToTable("InventoryWriteOffs", (string)null);
+                    b.ToTable("InventoryWriteOffs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryWriteOffs_Quantity", "[Quantity] > 0");
+                            t.HasCheckConstraint("CK_InventoryWriteOffs_Reason", "[Reason] BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
