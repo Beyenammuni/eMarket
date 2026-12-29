@@ -1,4 +1,7 @@
 using System.Net;
+using eMarket.Domain.Businesses.Entities;
+using eMarket.Domain.Sales.Orders;
+using eMarket.Domain.Sales.Orders.ValueObjects;
 using System.Net.Http.Json;
 using System.Text.Json;
 using eMarket.Api.Common;
@@ -29,6 +32,18 @@ public sealed partial class BackendSqlTests
         const string password = "Fixture!Pass92";
         db.AddRange(alice,bob,a,b,new UserCredential(alice.Id,new PasswordHasher().Hash(password)),
             new UserRoleAssignment(alice.Id,UserRole.Seller));
+        Order SeedOrder(Business shop, User owner)
+        {
+            var branch = Branch.Create(shop.Id,"Main Branch","Demo Address","Batman","Merkez",
+                owner.PhoneNumber.Value,null,null,true).Value!;
+            var address = DeliveryAddress.Create("Demo Customer",owner.PhoneNumber.Value,"Test address","Batman",
+                "Merkez","72000","Test","Test Street","1","1",null,null).Value!;
+            var order = Order.Create(owner.Id,shop.Id,branch.Id,address,0m).Value!;
+            db.AddRange(branch,order);
+            return order;
+        }
+        var first = SeedOrder(a,alice);
+        var second = SeedOrder(b,bob);
         await db.SaveChangesAsync();
 
         var builder = WebApplication.CreateBuilder();
@@ -62,6 +77,8 @@ public sealed partial class BackendSqlTests
         client.DefaultRequestHeaders.Authorization = new("Bearer",body.GetProperty("accessToken").GetString());
         client.DefaultRequestHeaders.Add("Cookie",cookie.Split(';')[0]);
         Assert.Equal(HttpStatusCode.OK,(await client.GetAsync(own)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK,(await client.GetAsync(own+"/"+first.Id.Value)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync(own+"/"+second.Id.Value)).StatusCode);
         client.DefaultRequestHeaders.Add("X-Business-Id",a.Id.Value.ToString());
         Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(foreign)).StatusCode);
         client.DefaultRequestHeaders.Add("Origin","https://other.test");
