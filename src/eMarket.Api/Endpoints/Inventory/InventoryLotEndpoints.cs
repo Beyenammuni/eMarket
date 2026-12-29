@@ -304,7 +304,9 @@ public static class InventoryLotEndpoints
             var query = db.BusinessActivityLogs.AsNoTracking().Where(x =>
                 x.BusinessId == scopedBusinessId && x.Action == "InventoryLotWrittenOff");
             if (branchId.HasValue)
-                query = query.Where(x => x.Description.Contains($"branchId={branchId.Value:D}"));
+                query = query.Where(x => EF.Functions.Like(
+                    x.Description,
+                    $"requestId=%; lotId=%; branchId={branchId.Value:D};%"));
             if (fromUtc.HasValue)
                 query = query.Where(x => x.CreatedAt >= fromUtc.Value);
             if (toUtc.HasValue)
