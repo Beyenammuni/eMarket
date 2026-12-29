@@ -20,6 +20,8 @@ public sealed class CurrentUser : ICurrentUser
     private ClaimsPrincipal? User =>
         _httpContextAccessor.HttpContext?.User;
 
+    public Guid? SessionId => Guid.TryParse(User?.FindFirstValue("pazora_session"), out var id) ? id : null;
+
     public bool IsAuthenticated =>
         User?.Identity?.IsAuthenticated == true;
     public IReadOnlyCollection<string> Roles =>

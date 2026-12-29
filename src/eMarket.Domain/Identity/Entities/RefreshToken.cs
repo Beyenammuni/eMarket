@@ -12,13 +12,24 @@ public sealed class RefreshToken
         UserId userId,
         string tokenHash,
         DateTime createdAt,
-        DateTime expiresAt)
+        DateTime expiresAt, Guid? sessionId = null)
     {
         Id = id;
+        SessionId = sessionId ?? id;
         UserId = userId;
         TokenHash = tokenHash;
         CreatedAt = createdAt;
         ExpiresAt = expiresAt;
+    }
+
+    // The first token anchors revocation for all descendants, including racing rotations.
+    public Guid? SessionId { get; private set; }
+    public DateTime? SessionRevokedAt { get; private set; }
+
+    public void EndSession(DateTime now)
+    {
+        if (Id != SessionId) throw new InvalidOperationException("Only a session root can be closed.");
+        SessionRevokedAt ??= now;
     }
 
     public Guid Id { get; private set; }

@@ -90,7 +90,7 @@ internal sealed class SelectBusinessCommandHandler
             _currentUser.Email ?? string.Empty,
             _currentUser.Roles,
             businessId,
-            member.Role);
+            member.Role, _currentUser.SessionId);
 
         return Result<SelectBusinessResponse>.Success(
             new SelectBusinessResponse(

@@ -47,30 +47,21 @@ internal sealed class RefreshTokenCommandHandler
 
         var now = DateTime.UtcNow;
 
-        Console.WriteLine($"Refresh token found: {storedToken is not null}");
+        if (storedToken?.SessionId is not Guid sessionId)
+            return Result<RefreshTokenResponse>.Failure(UserErrors.InvalidRefreshToken);
 
-        if (storedToken is not null)
-        {
-            Console.WriteLine($"Valid before processing: {storedToken.IsValid(now)}");
-            Console.WriteLine($"Revoked before processing: {storedToken.RevokedAt is not null}");
-            Console.WriteLine($"Expires at: {storedToken.ExpiresAt:O}");
-        }
+        var root = await _context.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(
+            x => x.Id == sessionId && x.UserId == storedToken.UserId && x.SessionId == x.Id,
+            cancellationToken);
+        if (root is null || root.SessionRevokedAt != null)
+            return Result<RefreshTokenResponse>.Failure(UserErrors.InvalidRefreshToken);
 
-        if (storedToken is null || !storedToken.IsValid(now))
+        if (!storedToken.IsValid(now))
         {
-            return Result<RefreshTokenResponse>.Failure(
-                UserErrors.InvalidRefreshToken);
+            if (storedToken.ReplacedByTokenHash != null)
+                await SessionRevocation.EndAsync(_context, sessionId, cancellationToken);
+            return Result<RefreshTokenResponse>.Failure(UserErrors.InvalidRefreshToken);
         }
-        if (storedToken is null || !storedToken.IsValid(now))
-        {
-            return Result<RefreshTokenResponse>.Failure(
-                UserErrors.InvalidRefreshToken);
-        }
-        Console.WriteLine(
-    $"Incoming token length: {request.RefreshToken.Length}");
-
-        Console.WriteLine(
-            $"Contains percent encoding: {request.RefreshToken.Contains('%')}");
 
         var user = await _context.Users
             .FirstOrDefaultAsync(
@@ -99,7 +90,7 @@ internal sealed class RefreshTokenCommandHandler
         var accessToken = _jwtService.GenerateToken(
             user.Id,
             user.Email.Value,
-            roles);
+            roles, sessionId: sessionId);
 
         var newRefreshToken = _refreshTokenService.GenerateToken();
         var newRefreshTokenHash = _refreshTokenService.HashToken(
@@ -114,9 +105,18 @@ internal sealed class RefreshTokenCommandHandler
                 user.Id,
                 newRefreshTokenHash,
                 now,
-                now.AddDays(7)));
+                now.AddDays(7), sessionId));
 
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (eMarket.SharedKernel.Exceptions.ConcurrencyException)
+        {
+            // An already consumed credential cannot be distinguished from replay.
+            await SessionRevocation.EndAsync(_context, sessionId, cancellationToken);
+            return Result<RefreshTokenResponse>.Failure(UserErrors.InvalidRefreshToken);
+        }
 
         return Result<RefreshTokenResponse>.Success(
             new RefreshTokenResponse(

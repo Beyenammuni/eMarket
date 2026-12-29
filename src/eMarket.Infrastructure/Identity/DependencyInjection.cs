@@ -411,6 +411,23 @@ public static class DependencyInjection
 
                         return Task.CompletedTask;
                     },
+                    OnTokenValidated = async context =>
+                    {
+                        var principal = context.Principal!;
+                        if (!Guid.TryParse(principal.FindFirst("pazora_session")?.Value, out var session) ||
+                            !Guid.TryParse(principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id))
+                        {
+                            context.Fail("Invalid session");
+                            return;
+                        }
+                        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                        var userId = eMarket.Domain.Identity.UserId.Create(id);
+                        if (!await db.RefreshTokens.AsNoTracking().AnyAsync(x =>
+                            x.Id == session && x.SessionId == session && x.UserId == userId &&
+                            x.SessionRevokedAt == null && db.Users.Any(u => u.Id == userId &&
+                                u.Status == eMarket.Domain.Identity.UserStatus.Active), context.HttpContext.RequestAborted))
+                            context.Fail("Inactive session");
+                    },
                     OnChallenge = async context =>
                     {
                         context.HandleResponse();
@@ -479,6 +496,7 @@ public static class DependencyInjection
                 options.TokenValidationParameters =
                     new TokenValidationParameters
                     {
+                        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                         ValidateIssuer = true,
                         ValidIssuer = jwtOptions.Issuer,
 

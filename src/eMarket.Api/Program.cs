@@ -156,9 +156,9 @@ var forwardedHeaders = new ForwardedHeadersOptions
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 };
 
-if (app.Configuration.GetValue("ForwardedHeaders:TrustAllProxies", true))
+if (app.Configuration.GetValue("ForwardedHeaders:TrustAllProxies", false))
 {
-    forwardedHeaders.KnownNetworks.Clear();
+    forwardedHeaders.KnownIPNetworks.Clear();
     forwardedHeaders.KnownProxies.Clear();
 }
 

@@ -45,10 +45,12 @@ public sealed class BranchInventoryConfiguration
         builder.Property(x => x.VariantId);
 
         builder.Property(x => x.Quantity)
+            .IsConcurrencyToken()
             .HasDefaultValue(0)
             .IsRequired();
 
         builder.Property(x => x.ReservedQuantity)
+            .IsConcurrencyToken()
             .HasDefaultValue(0)
             .IsRequired();
 

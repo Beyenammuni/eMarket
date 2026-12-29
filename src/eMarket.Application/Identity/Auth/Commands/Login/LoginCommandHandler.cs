@@ -104,15 +104,16 @@ internal sealed class LoginCommandHandler
             .ToList();
 
 
+        var sessionId = Guid.NewGuid();
         var accessToken = _jwtService.GenerateToken(
             user.Id,
             user.Email.Value,
-            roles);
+            roles, sessionId: sessionId);
 
         var refreshToken = _refreshTokenService.GenerateToken();
 
         var refreshTokenEntity = new eMarket.Domain.Identity.Entities.RefreshToken(
-            Guid.NewGuid(),
+            sessionId,
             user.Id,
             _refreshTokenService.HashToken(refreshToken),
             DateTime.UtcNow,

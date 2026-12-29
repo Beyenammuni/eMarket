@@ -959,6 +959,13 @@ namespace eMarket.Infrastructure.Migrations
                         .HasColumnType("nvarchar(64)");
 
                     b.Property<DateTime?>("RevokedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("SessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("SessionRevokedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("TokenHash")
@@ -1334,11 +1341,13 @@ namespace eMarket.Infrastructure.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Quantity")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
                     b.Property<int>("ReservedQuantity")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);

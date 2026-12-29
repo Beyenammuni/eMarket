@@ -30,6 +30,10 @@ internal sealed class ResetPasswordCommandHandler : IRequestHandler<ResetPasswor
         token.MarkUsed();
         var otherTokens = await _context.PasswordResetTokens.Where(x => x.UserId == token.UserId && x.Id != token.Id && x.UsedAt == null).ToListAsync(cancellationToken);
         foreach (var other in otherTokens) other.MarkUsed();
+        var sessions = await _context.RefreshTokens
+            .Where(x => x.UserId == credential.UserId && x.Id == x.SessionId && x.SessionRevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var session in sessions) session.EndSession(DateTime.UtcNow);
         await _context.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

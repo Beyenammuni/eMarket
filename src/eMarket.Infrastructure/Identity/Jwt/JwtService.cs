@@ -24,7 +24,7 @@ public sealed class JwtService : IJwtService
         string email,
         IEnumerable<string> roles,
         BusinessId? businessId = null,
-        BusinessRole? businessRole = null)
+        BusinessRole? businessRole = null, Guid? sessionId = null)
     {
         var claims = new List<Claim>
         {
@@ -36,6 +36,10 @@ public sealed class JwtService : IJwtService
                 ClaimTypes.Email,
                 email)
         };
+
+        if (sessionId is not Guid session || session == Guid.Empty)
+            throw new InvalidOperationException("A valid session is required.");
+        claims.Add(new Claim("pazora_session", session.ToString()));
 
         foreach (var role in roles)
         {

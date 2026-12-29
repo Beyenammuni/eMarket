@@ -36,12 +36,8 @@ internal sealed class LogoutCommandHandler
                 x => x.TokenHash == tokenHash,
                 cancellationToken);
 
-        if (storedToken is not null && storedToken.IsValid(DateTime.UtcNow))
-        {
-            storedToken.Revoke(DateTime.UtcNow);
-
-            await _context.SaveChangesAsync(cancellationToken);
-        }
+        if (storedToken?.SessionId is Guid sessionId)
+            await SessionRevocation.EndAsync(_context, sessionId, cancellationToken);
 
         // Logout is idempotent: an unknown or already-revoked
         // token does not prevent the client from clearing its cookie.
