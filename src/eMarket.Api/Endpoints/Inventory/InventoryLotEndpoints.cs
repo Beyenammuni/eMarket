@@ -255,6 +255,67 @@ public static class InventoryLotEndpoints
         .WithName("WriteOffInventoryLot")
         .WithTags("Seller Inventory");
 
+        app.MapGet("/api/seller/inventory/write-offs", async (
+            Guid businessId, Guid? branchId, DateTime? fromUtc, DateTime? toUtc,
+            ICurrentUser currentUser, IBusinessAuthorization authorization,
+            IBusinessDbContext db, CancellationToken ct) =>
+        {
+            if (!currentUser.IsAuthenticated || currentUser.UserId is null)
+                return Results.Unauthorized();
+            if (businessId == Guid.Empty ||
+                (branchId.HasValue && branchId.Value == Guid.Empty) ||
+                (fromUtc.HasValue && fromUtc.Value.Kind != DateTimeKind.Utc) ||
+                (toUtc.HasValue && toUtc.Value.Kind != DateTimeKind.Utc) ||
+                (fromUtc.HasValue && toUtc.HasValue && fromUtc.Value > toUtc.Value))
+                return Results.BadRequest(new { Error = "Valid business, branch and UTC date range are required." });
+
+            var scopedBusinessId = BusinessId.Create(businessId);
+            if (!await authorization.HasPermissionAsync(scopedBusinessId, Permissions.Products.ManageStock, ct))
+                return Results.Forbid();
+
+            if (branchId.HasValue)
+            {
+                var branchExists = await db.Branches.AsNoTracking().AnyAsync(x =>
+                    x.Id.Value == branchId.Value && x.BusinessId == scopedBusinessId && x.IsActive, ct);
+                if (!branchExists)
+                    return Results.BadRequest(new { Error = "The selected branch is not active or does not belong to this business." });
+            }
+
+            var query = db.BusinessActivityLogs.AsNoTracking().Where(x =>
+                x.BusinessId == scopedBusinessId && x.Action == "InventoryLotWrittenOff");
+            if (branchId.HasValue)
+                query = query.Where(x => x.Description.Contains($"branchId={branchId.Value:D}"));
+            if (fromUtc.HasValue)
+                query = query.Where(x => x.CreatedAt >= fromUtc.Value);
+            if (toUtc.HasValue)
+                query = query.Where(x => x.CreatedAt <= toUtc.Value);
+
+            var entries = await query
+                .OrderByDescending(x => x.CreatedAt)
+                .Take(200)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.ActorUserId,
+                    x.CreatedAt,
+                    x.Description
+                })
+                .ToListAsync(ct);
+
+            return Results.Ok(new
+            {
+                BusinessId = businessId,
+                BranchId = branchId,
+                FromUtc = fromUtc,
+                ToUtc = toUtc,
+                MaximumRecords = 200,
+                Records = entries
+            });
+        })
+        .RequireAuthorization()
+        .WithName("GetInventoryWriteOffHistory")
+        .WithTags("Seller Inventory");
+
         app.MapGet("/api/seller/inventory/lots", async (
             Guid businessId, Guid? branchId, ICurrentUser currentUser,
             IBusinessAuthorization authorization, IBusinessDbContext db, CancellationToken ct) =>
