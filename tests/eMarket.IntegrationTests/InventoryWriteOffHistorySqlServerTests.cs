@@ -1,4 +1,4 @@
-using eMarket.Domain.Businesses;
+using eMarket.Domain.Inventory.Entities;
 using eMarket.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +8,77 @@ namespace eMarket.IntegrationTests;
 public sealed class InventoryWriteOffHistorySqlServerTests
 {
     [Fact]
-    public async Task Branch_filter_matches_structured_branch_field_not_branch_id_in_note()
+    public async Task Branch_filter_uses_structured_branch_id_and_ignores_note_content()
+    {
+        await WithDatabaseAsync(async db =>
+        {
+            var businessId = Guid.NewGuid();
+            var selectedBranchId = Guid.NewGuid();
+            var otherBranchId = Guid.NewGuid();
+            var selectedRequestId = Guid.NewGuid();
+
+            db.InventoryWriteOffs.AddRange(
+                CreateWriteOff(businessId, selectedRequestId, selectedBranchId,
+                    note: "normal note"),
+                CreateWriteOff(businessId, Guid.NewGuid(), otherBranchId,
+                    note: $"mentions branchId={selectedBranchId:D}"));
+            await db.SaveChangesAsync();
+
+            var records = await db.InventoryWriteOffs.AsNoTracking()
+                .Where(x => x.BusinessId == businessId && x.BranchId == selectedBranchId)
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .Take(200)
+                .ToListAsync();
+
+            var record = Assert.Single(records);
+            Assert.Equal(selectedRequestId, record.RequestId);
+            Assert.Equal(selectedBranchId, record.BranchId);
+            Assert.DoesNotContain(records, x => x.BranchId == otherBranchId);
+        });
+    }
+
+    [Fact]
+    public async Task Request_id_is_unique_per_business_but_can_be_reused_by_another_business()
+    {
+        await WithDatabaseAsync(async db =>
+        {
+            var requestId = Guid.NewGuid();
+            var businessId = Guid.NewGuid();
+
+            db.InventoryWriteOffs.Add(CreateWriteOff(
+                businessId, requestId, Guid.NewGuid(), note: null));
+            await db.SaveChangesAsync();
+
+            db.InventoryWriteOffs.Add(CreateWriteOff(
+                businessId, requestId, Guid.NewGuid(), note: "duplicate"));
+            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+            db.ChangeTracker.Clear();
+            db.InventoryWriteOffs.Add(CreateWriteOff(
+                Guid.NewGuid(), requestId, Guid.NewGuid(), note: "different business"));
+            await db.SaveChangesAsync();
+        });
+    }
+
+    private static InventoryWriteOff CreateWriteOff(
+        Guid businessId,
+        Guid requestId,
+        Guid branchId,
+        string? note)
+        => InventoryWriteOff.Create(
+            businessId,
+            requestId,
+            branchId,
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            null,
+            Guid.NewGuid(),
+            quantity: 1,
+            reason: 2,
+            note,
+            DateTime.UtcNow);
+
+    private static async Task WithDatabaseAsync(Func<AppDbContext, Task> test)
     {
         var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
@@ -19,7 +89,7 @@ public sealed class InventoryWriteOffHistorySqlServerTests
             InitialCatalog = "master",
             ConnectTimeout = 30
         };
-        var databaseName = $"WriteOffHistory_{Guid.NewGuid():N}";
+        var databaseName = $"WriteOffLedger_{Guid.NewGuid():N}";
 
         await using (var master = new SqlConnection(masterBuilder.ConnectionString))
         {
@@ -41,39 +111,7 @@ public sealed class InventoryWriteOffHistorySqlServerTests
 
             await using var db = new AppDbContext(options);
             await db.Database.MigrateAsync();
-            await db.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE [dbo].[BusinessActivityLogs] NOCHECK CONSTRAINT ALL;");
-
-            var businessId = Guid.NewGuid();
-            var selectedBranchId = Guid.NewGuid();
-            var otherBranchId = Guid.NewGuid();
-            var actorId = Guid.NewGuid();
-            var selectedDescription =
-                $"requestId={Guid.NewGuid():D}; lotId={Guid.NewGuid():D}; branchId={selectedBranchId:D}; productId={Guid.NewGuid():D}; variantId=none; quantity=1; reason=Expired; note=normal";
-            var otherDescription =
-                $"requestId={Guid.NewGuid():D}; lotId={Guid.NewGuid():D}; branchId={otherBranchId:D}; productId={Guid.NewGuid():D}; variantId=none; quantity=1; reason=Expired; note=mentions branchId={selectedBranchId:D}";
-
-            await db.Database.ExecuteSqlInterpolatedAsync($@"
-INSERT INTO [dbo].[BusinessActivityLogs]
-    ([Id], [BusinessId], [ActorUserId], [TargetUserId], [Action], [Description], [CreatedAt])
-VALUES
-    ({Guid.NewGuid()}, {businessId}, {actorId}, NULL, N'InventoryLotWrittenOff',
-     {selectedDescription}, {DateTime.UtcNow}),
-    ({Guid.NewGuid()}, {businessId}, {actorId}, NULL, N'InventoryLotWrittenOff',
-     {otherDescription}, {DateTime.UtcNow});");
-
-            var records = await db.BusinessActivityLogs.AsNoTracking()
-                .Where(x => x.BusinessId == BusinessId.Create(businessId) &&
-                            x.Action == "InventoryLotWrittenOff" &&
-                            EF.Functions.Like(
-                                x.Description,
-                                $"requestId=%; lotId=%; branchId={selectedBranchId:D};%"))
-                .ToListAsync();
-
-            var record = Assert.Single(records);
-            Assert.Equal(selectedDescription, record.Description);
-            Assert.DoesNotContain(records, entry =>
-                string.Equals(entry.Description, otherDescription, StringComparison.Ordinal));
+            await test(db);
         }
         finally
         {
