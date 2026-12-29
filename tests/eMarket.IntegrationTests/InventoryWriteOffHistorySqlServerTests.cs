@@ -71,8 +71,9 @@ VALUES
                 .ToListAsync();
 
             var record = Assert.Single(records);
-            Assert.Contains($"branchId={selectedBranchId:D};", record.Description);
-            Assert.Contains($"branchId={otherBranchId:D};", otherDescription);
+            Assert.Equal(selectedDescription, record.Description);
+            Assert.DoesNotContain(records, entry =>
+                string.Equals(entry.Description, otherDescription, StringComparison.Ordinal));
         }
         finally
         {
