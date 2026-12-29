@@ -1,14 +1,10 @@
 using System;
-using eMarket.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace eMarket.Infrastructure.Migrations;
 
-[DbContext(typeof(AppDbContext))]
-[Migration("20261229170000_AddInventoryWriteOffLedger")]
 public partial class AddInventoryWriteOffLedger : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
