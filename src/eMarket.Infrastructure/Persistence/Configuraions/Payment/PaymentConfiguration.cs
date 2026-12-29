@@ -39,6 +39,7 @@ public sealed class PaymentConfiguration
         builder.HasIndex(x => x.SubscriptionId);
 
         builder.Property(x => x.Status)
+            .IsConcurrencyToken()
             .HasConversion<int>()
             .IsRequired();
 

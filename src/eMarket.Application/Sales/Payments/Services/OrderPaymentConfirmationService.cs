@@ -121,6 +121,10 @@ public sealed class OrderPaymentConfirmationService
                 cancellationToken);
         }
 
+        if (checkout.PaymentId is null)
+            return Result.Failure(new Error("Payment.NotVerified", "Provider payment ID is required."));
+        if (orders.Sum(order => order.TotalAmount) != payment.Amount.Amount)
+            return Result.Failure(new Error("Payment.AmountMismatch", "Order total differs from payment."));
         var validation = ValidateSettlement(checkout, payment.Amount.Amount, payment.Amount.Currency.ToString());
         if (validation.IsFailure)
             return validation;
