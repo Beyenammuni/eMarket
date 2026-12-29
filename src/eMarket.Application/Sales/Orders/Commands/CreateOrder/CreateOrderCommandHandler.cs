@@ -21,32 +21,35 @@ internal sealed class CreateOrderCommandHandler
     : IRequestHandler<CreateOrderCommand, Result<CreateOrderResponse>>
 {
     private readonly ICartRepository _cartRepository;
-    private readonly IProductRepository _productRepository;
     private readonly IOrderRepository _orderRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
-    private readonly IBusinessRepository _businessRepository;
     private readonly IBusinessDbContext _businessDbContext;
     private readonly IPromotionPricingService _promotionPricingService;
 
     public CreateOrderCommandHandler(
         ICartRepository cartRepository,
-        IProductRepository productRepository,
         IOrderRepository orderRepository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        IBusinessRepository businessRepository,
         IBusinessDbContext businessDbContext,
         IPromotionPricingService promotionPricingService)
     {
         _cartRepository = cartRepository;
-        _productRepository = productRepository;
         _orderRepository = orderRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
-        _businessRepository = businessRepository;
         _businessDbContext = businessDbContext;
         _promotionPricingService = promotionPricingService;
+    }
+
+    internal static async Task<Dictionary<ProductId, Product>> LoadCheckoutProductsAsync(
+        IBusinessDbContext db, ProductId[] ids, CancellationToken ct)
+    {
+        // Split collection reads while sharing the unit of work's identity map.
+        var products = db.Products.Where(p => ids.Contains(p.Id));
+        await products.Include(p => p.OptionGroups).ThenInclude(g => g.Options).LoadAsync(ct);
+        return await products.Include(p => p.Variants).ToDictionaryAsync(p => p.Id, ct);
     }
 
     public async Task<Result<CreateOrderResponse>> Handle(
@@ -54,6 +57,9 @@ internal sealed class CreateOrderCommandHandler
         CancellationToken cancellationToken)
     {
         var userId = _currentUser.UserId;
+
+        if (userId is null)
+            return Result<CreateOrderResponse>.Failure(new Error("Order.AuthenticationRequired", "Sign in to place an order."));
 
         var cart = await _cartRepository.GetActiveByUserAsync(
             userId,
@@ -83,15 +89,11 @@ internal sealed class CreateOrderCommandHandler
             return Result<CreateOrderResponse>.Failure(addressResult.Error);
 
         var deliveryAddress = addressResult.Value!;
-        var productsById = new Dictionary<ProductId, Product>();
-
+        var productIds = cart.Items.Select(x => x.ProductId).Distinct().ToArray();
+        var productsById = await LoadCheckoutProductsAsync(_businessDbContext, productIds, cancellationToken);
         foreach (var cartItem in cart.Items)
         {
-            var product = await _productRepository.GetByIdAsync(
-                cartItem.ProductId,
-                cancellationToken);
-
-            if (product is null)
+            if (!productsById.TryGetValue(cartItem.ProductId, out var product))
                 return Result<CreateOrderResponse>.Failure(OrderErrors.ProductNotFound);
 
             if (product.Status != ProductStatus.Active || product.IsDeleted)
@@ -104,7 +106,6 @@ internal sealed class CreateOrderCommandHandler
                 return Result<CreateOrderResponse>.Failure(OrderErrors.ProductNotAvailable);
             }
 
-            productsById[product.Id] = product;
         }
 
         var cartGroups = cart.Items
@@ -114,7 +115,9 @@ internal sealed class CreateOrderCommandHandler
         if (cartGroups.Count == 0)
             return Result<CreateOrderResponse>.Failure(OrderErrors.EmptyOrder);
 
-        var businessesById = new Dictionary<BusinessId, Business>();
+        var businessIds = cartGroups.Select(g => g.Key).ToArray();
+        var businessesById = await _businessDbContext.Businesses
+            .Where(b => businessIds.Contains(b.Id)).ToDictionaryAsync(b => b.Id, cancellationToken);
 
         foreach (var group in cartGroups)
         {
@@ -125,11 +128,7 @@ internal sealed class CreateOrderCommandHandler
                     new Error("Order.BusinessNotFound", "A product has no valid business."));
             }
 
-            var business = await _businessRepository.GetByIdAsync(
-                businessId,
-                cancellationToken);
-
-            if (business is null)
+            if (!businessesById.TryGetValue(businessId, out var business))
             {
                 return Result<CreateOrderResponse>.Failure(
                     new Error("Order.BusinessNotFound", "A business in the cart could not be found."));
@@ -149,7 +148,6 @@ internal sealed class CreateOrderCommandHandler
                         "A business in the cart is not approved and ready to accept orders."));
             }
 
-            businessesById.Add(businessId, business);
         }
 
         var currencies = cart.Items

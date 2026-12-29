@@ -15,7 +15,6 @@ namespace eMarket.Application.Sales.Payments.Services;
 public sealed class OrderPaymentConfirmationService
 {
     private readonly IOrderRepository _orderRepository;
-    private readonly IBusinessRepository _businessRepository;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IUnitOfWork _unitOfWork;
     private readonly OrderStockReleaseService _stockReleaseService;
@@ -24,7 +23,6 @@ public sealed class OrderPaymentConfirmationService
 
     public OrderPaymentConfirmationService(
         IOrderRepository orderRepository,
-        IBusinessRepository businessRepository,
         IPaymentGateway paymentGateway,
         IUnitOfWork unitOfWork,
         OrderStockReleaseService stockReleaseService,
@@ -32,7 +30,6 @@ public sealed class OrderPaymentConfirmationService
         IBusinessDbContext businessDb)
     {
         _orderRepository = orderRepository;
-        _businessRepository = businessRepository;
         _paymentGateway = paymentGateway;
         _unitOfWork = unitOfWork;
         _stockReleaseService = stockReleaseService;
@@ -124,38 +121,9 @@ public sealed class OrderPaymentConfirmationService
                 cancellationToken);
         }
 
-        if (checkout.VerificationStatus != PaymentVerificationStatus.Succeeded ||
-            string.IsNullOrWhiteSpace(checkout.PaymentId))
-        {
-            return Result.Failure(
-                new Error(
-                    "Payment.NotVerified",
-                    "The payment has not been verified as successful."));
-        }
-
-        if (!decimal.TryParse(checkout.Price, NumberStyles.Number, CultureInfo.InvariantCulture, out var price) ||
-            !decimal.TryParse(checkout.PaidPrice, NumberStyles.Number, CultureInfo.InvariantCulture, out var paidPrice))
-        {
-            return Result.Failure(
-                new Error("Payment.InvalidAmount", "The payment amount returned by iyzico is invalid."));
-        }
-
-        var expectedAmount = payment.Amount.Amount;
-        if (decimal.Round(price, 2) != decimal.Round(expectedAmount, 2) ||
-            decimal.Round(paidPrice, 2) != decimal.Round(expectedAmount, 2))
-        {
-            return Result.Failure(
-                new Error("Payment.AmountMismatch", "The payment amount does not match."));
-        }
-
-        if (!string.Equals(
-            checkout.Currency,
-            payment.Amount.Currency.ToString(),
-            StringComparison.OrdinalIgnoreCase))
-        {
-            return Result.Failure(
-                new Error("Payment.CurrencyMismatch", "The payment currency does not match."));
-        }
+        var validation = ValidateSettlement(checkout, payment.Amount.Amount, payment.Amount.Currency.ToString());
+        if (validation.IsFailure)
+            return validation;
 
         if (!string.IsNullOrWhiteSpace(payment.ProviderPaymentId) &&
             !string.Equals(payment.ProviderPaymentId, checkout.PaymentId, StringComparison.Ordinal))
@@ -188,13 +156,12 @@ public sealed class OrderPaymentConfirmationService
         // adjustment is applied to the final allocation so the ledger total
         // exactly matches the payment aggregate's commission amount.
         var commissionAllocations = new List<(Order Order, decimal Commission)>();
+        var businessIds = orders.Select(o => o.BusinessId).Distinct().ToArray();
+        var merchants = await _businessDb.Businesses.Where(b => businessIds.Contains(b.Id))
+            .ToDictionaryAsync(b => b.Id, cancellationToken);
         foreach (var order in orders)
         {
-            var business = await _businessRepository.GetByIdAsync(
-                order.BusinessId,
-                cancellationToken);
-
-            if (business is null)
+            if (!merchants.TryGetValue(order.BusinessId, out var business))
                 return Result.Failure(
                     new Error("Payment.BusinessNotFound", "A checkout business could not be found."));
 
@@ -259,6 +226,24 @@ public sealed class OrderPaymentConfirmationService
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
+    internal static Result ValidateSettlement(PaymentCheckoutResult checkout, decimal expectedAmount, string currency)
+    {
+        if (!checkout.IsSuccess || checkout.VerificationStatus != PaymentVerificationStatus.Succeeded ||
+            checkout.FraudStatus != 1 || string.IsNullOrWhiteSpace(checkout.PaymentId))
+            return Result.Failure(new Error("Payment.NotVerified", "The payment has not been verified as successful."));
+
+        const NumberStyles format = NumberStyles.AllowDecimalPoint;
+        if (!decimal.TryParse(checkout.Price, format, CultureInfo.InvariantCulture, out var price) ||
+            !decimal.TryParse(checkout.PaidPrice, format, CultureInfo.InvariantCulture, out var paid))
+            return Result.Failure(new Error("Payment.InvalidAmount", "The payment amount returned by iyzico is invalid."));
+
+        if (expectedAmount <= 0 || price != expectedAmount || paid != expectedAmount)
+            return Result.Failure(new Error("Payment.AmountMismatch", "The payment amount does not match."));
+        if (!string.Equals(checkout.Currency, currency, StringComparison.OrdinalIgnoreCase))
+            return Result.Failure(new Error("Payment.CurrencyMismatch", "The payment currency does not match."));
         return Result.Success();
     }
 }

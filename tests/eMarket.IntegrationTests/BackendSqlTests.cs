@@ -206,6 +206,9 @@ public sealed partial class BackendSqlTests(BackendDatabase database) : IClassFi
         }
         var commits = await Task.WhenAll(Commit(left),Commit(right));
         Assert.Equal(1, commits.Count(x=>x));
+        var loaded = await eMarket.Application.Sales.Orders.Commands.CreateOrder.CreateOrderCommandHandler
+            .LoadCheckoutProductsAsync(db, [product.Id, ProductId.New()], default);
+        Assert.Equal(product.Id, Assert.Single(loaded).Key);
         await db.Entry(stock).ReloadAsync();
         Assert.Equal(0,stock.AvailableQuantity);
         Assert.Equal(1,stock.ReservedQuantity);
