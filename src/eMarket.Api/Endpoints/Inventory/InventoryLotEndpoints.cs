@@ -244,6 +244,13 @@ public static class InventoryLotEndpoints
             {
                 return Results.NotFound();
             }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Results.Conflict(new
+                {
+                    Error = "Inventory changed during the write-off. Refresh the lot and retry with a new request ID."
+                });
+            }
             catch (InvalidOperationException ex)
             {
                 return Results.Conflict(new { Error = ex.Message });
