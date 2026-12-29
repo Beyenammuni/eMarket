@@ -34,10 +34,11 @@ public sealed class InventoryWriteOffConsistencyTests
         var lot = InventoryLot.Receive(branchId, productId, null,
             "WRITE-OFF-002", now, null, 10, null);
         var inventory = BranchInventory.Create(branchId, productId, null, 10);
-        lot.Reserve(3, now.AddMinutes(1));
+        lot.VerifyStorage(null, now.AddMinutes(1));
+        lot.Reserve(3, now.AddMinutes(2));
         inventory.ReserveStock(3);
 
-        lot.RemoveAvailableQuantity(7, now.AddMinutes(2));
+        lot.RemoveAvailableQuantity(7, now.AddMinutes(3));
         inventory.DecreaseStock(7);
 
         Assert.Equal(3, lot.QuantityRemaining);
@@ -55,11 +56,12 @@ public sealed class InventoryWriteOffConsistencyTests
         var lot = InventoryLot.Receive(branchId, productId, null,
             "WRITE-OFF-003", now, null, 10, null);
         var inventory = BranchInventory.Create(branchId, productId, null, 10);
-        lot.Reserve(4, now.AddMinutes(1));
+        lot.VerifyStorage(null, now.AddMinutes(1));
+        lot.Reserve(4, now.AddMinutes(2));
         inventory.ReserveStock(4);
 
         Assert.Throws<InvalidOperationException>(() =>
-            lot.RemoveAvailableQuantity(7, now.AddMinutes(2)));
+            lot.RemoveAvailableQuantity(7, now.AddMinutes(3)));
         Assert.Throws<InvalidOperationException>(() => inventory.DecreaseStock(7));
         Assert.Equal(10, lot.QuantityRemaining);
         Assert.Equal(10, inventory.Quantity);
