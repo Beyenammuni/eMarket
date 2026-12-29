@@ -73,6 +73,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<BranchInventory> BranchInventories
     => Set<BranchInventory>();
     public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
+    public DbSet<InventoryWriteOff> InventoryWriteOffs => Set<InventoryWriteOff>();
     public DbSet<OrderLotAllocation> OrderLotAllocations => Set<OrderLotAllocation>();
     public DbSet<ProductNutritionProfile> ProductNutritionProfiles
     => Set<ProductNutritionProfile>();

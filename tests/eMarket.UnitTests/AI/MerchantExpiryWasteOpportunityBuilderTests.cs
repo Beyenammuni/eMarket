@@ -1,4 +1,7 @@
 using eMarket.Application.AI.Merchant;
+using eMarket.Domain.Businesses;
+using eMarket.Domain.Catalog.Products;
+using eMarket.Domain.Inventory.Entities;
 
 namespace eMarket.UnitTests.AI;
 
@@ -223,6 +226,43 @@ public sealed class MerchantExpiryWasteOpportunityBuilderTests
         Assert.False(opportunity.MarkdownEligible);
         Assert.Null(opportunity.MinimumSellingPrice);
         Assert.Contains("currency does not match", opportunity.MarkdownReason);
+    }
+
+    [Fact]
+    public void Build_uses_remaining_lot_quantity_after_write_off()
+    {
+        var now = new DateTime(2026, 12, 24, 8, 0, 0, DateTimeKind.Utc);
+        var asOfDate = DateOnly.FromDateTime(now);
+        var branchId = BranchId.New();
+        var productId = ProductId.New();
+        var lot = InventoryLot.Receive(
+            branchId, productId, null, "LOT-AFTER-WRITEOFF",
+            now, asOfDate.AddDays(2), 10, "Ambient", 20m, "TRY");
+        lot.VerifyStorage("Verified before write-off", now.AddMinutes(1));
+        lot.RemoveAvailableQuantity(4, now.AddMinutes(2));
+
+        var candidate = new MerchantExpiryLotCandidate(
+            lot.Id,
+            productId.Value,
+            "Milk 1L",
+            lot.LotCode,
+            lot.ReceivedAtUtc,
+            lot.ExpiryDate,
+            lot.AvailableQuantity,
+            lot.IsBlocked,
+            lot.StorageVerifiedAtUtc.HasValue,
+            lot.UnitCost,
+            lot.CostCurrency,
+            35m,
+            "TRY",
+            UnitsLast30Days: 30);
+
+        var opportunity = Assert.Single(MerchantExpiryWasteOpportunityBuilder.Build(
+            [candidate], asOfDate));
+
+        Assert.Equal(6, opportunity.AvailableUnits);
+        Assert.Equal(3, opportunity.AtRiskUnits);
+        Assert.Equal(60m, opportunity.AtRiskCostExposure);
     }
 
     private static MerchantExpiryLotCandidate Candidate(
