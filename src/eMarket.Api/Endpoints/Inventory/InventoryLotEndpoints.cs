@@ -202,7 +202,7 @@ public static class InventoryLotEndpoints
                     var existingDescription = await db.BusinessActivityLogs
                         .Where(x => x.BusinessId == businessId &&
                                     x.Action == "InventoryLotWrittenOff" &&
-                                    x.Description.Contains(requestMarker))
+                                    x.Description.StartsWith(requestMarker + ";"))
                         .Select(x => x.Description)
                         .FirstOrDefaultAsync(token);
 
