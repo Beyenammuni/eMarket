@@ -36,7 +36,6 @@ using eMarket.Infrastructure.Persistence.Seeders;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
-using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -72,42 +71,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            GetClientKey(httpContext),
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 120),
-                Window = TimeSpan.FromSeconds(builder.Configuration.GetValue("RateLimiting:WindowSeconds", 60)),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
-
-    options.AddPolicy("auth", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            GetClientKey(httpContext),
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitLimit", 10),
-                Window = TimeSpan.FromSeconds(builder.Configuration.GetValue("RateLimiting:AuthWindowSeconds", 60)),
-                QueueLimit = 0,
-                AutoReplenishment = true
-            }));
-
-    options.OnRejected = async (context, cancellationToken) =>
-    {
-        await ApiResults.WriteProblemAsync(
-            context.HttpContext.Response,
-            StatusCodes.Status429TooManyRequests,
-            "Too Many Requests",
-            "Please retry later.",
-            "RateLimit.Exceeded",
-            cancellationToken);
-    };
-});
+builder.Services.AddRequestLimits(builder.Configuration);
 
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen(options =>
@@ -317,8 +281,5 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
-
-static string GetClientKey(HttpContext context)
-    => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
 public partial class Program;

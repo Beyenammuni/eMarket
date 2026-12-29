@@ -30,14 +30,14 @@ public sealed partial class BackendSqlTests
         var branch = Branch.Create(shop.Id,"Main Branch","Demo Address","Batman","Merkez",
             user.PhoneNumber.Value,null,null,true).Value!;
         var category = Category.Create(shop.Id.Value,CategoryName.Create("Demo Category")).Value!;
-        var price = Money.Create(100m,Currency.TRY);
+        static Money Price() => Money.Create(100m,Currency.TRY);
         var product = Product.Create(shop.Id,category.Id,ProductName.Create("Sample Product"),
-            ProductDescription.Create("Checkout test product"),price,Sku.Create("CHK-DEMO")).Value!;
+            ProductDescription.Create("Checkout test product"),Price(),Sku.Create("CHK-DEMO")).Value!;
         var address = DeliveryAddress.Create("Demo Customer",user.PhoneNumber.Value,"Test address","Batman",
             "Merkez","72000","Test","Test Street","1","1",null,null).Value!;
         var order = Order.Create(user.Id,shop.Id,branch.Id,address,0m).Value!;
-        Assert.True(order.AddItem(product.Id,product.Name.Value,price,Money.Zero(Currency.TRY),price,1).IsSuccess);
-        var payment = Payment.Create(order.Id.Value,price,PaymentMethod.Card,10m).Value!;
+        Assert.True(order.AddItem(product.Id,product.Name.Value,Price(),Money.Zero(Currency.TRY),Price(),1).IsSuccess);
+        var payment = Payment.Create(order.Id.Value,Price(),PaymentMethod.Card,10m).Value!;
         Assert.True(payment.SetCheckoutSession("fixture-token",DateTime.UtcNow.AddMinutes(5)).IsSuccess);
         db.AddRange(user,shop,branch,category,product,order,payment);
         await db.SaveChangesAsync();
