@@ -7,7 +7,4 @@ public interface ISubMerchantProvisioningQueue
     ValueTask QueueAsync(
         Guid businessId,
         CancellationToken cancellationToken = default);
-
-    IAsyncEnumerable<Guid> ReadAllAsync(
-        CancellationToken cancellationToken = default);
 }

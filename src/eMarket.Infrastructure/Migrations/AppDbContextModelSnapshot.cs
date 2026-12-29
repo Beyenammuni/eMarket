@@ -22,6 +22,19 @@ namespace eMarket.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("eMarket.Infrastructure.Payments.Iyzico.ProvisioningJob", b =>
+                {
+                    b.Property<Guid>("BusinessId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Attempts").HasColumnType("int");
+                    b.Property<bool>("Dispatched").HasColumnType("bit");
+                    b.Property<string>("LastFailure").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<DateTime?>("NextAttemptUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("Version").IsConcurrencyToken().HasColumnType("uniqueidentifier");
+                    b.HasKey("BusinessId");
+                    b.HasIndex("NextAttemptUtc");
+                    b.ToTable("SubMerchantJobs", (string)null);
+                });
+
             modelBuilder.Entity("eMarket.Domain.Businesses.Entities.Branch", b =>
                 {
                     b.Property<Guid>("Id")

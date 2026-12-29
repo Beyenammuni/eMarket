@@ -97,7 +97,7 @@ public static class DependencyInjection
         services.AddScoped<IBusinessRepository, BusinessRepository>();
         services.AddScoped<ISellerDashboardRepository, SellerDashboardRepository>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
-        services.AddSingleton<ISubMerchantProvisioningQueue,
+        services.AddScoped<ISubMerchantProvisioningQueue,
     SubMerchantProvisioningQueue>();
 
         services.AddScoped<IIyzicoSubMerchantService,

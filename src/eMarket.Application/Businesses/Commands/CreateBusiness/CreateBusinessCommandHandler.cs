@@ -118,11 +118,11 @@ public sealed class CreateBusinessCommandHandler
             business,
             cancellationToken);
 
-        await _unitOfWork.SaveChangesAsync(
-            cancellationToken);
-
         await _subMerchantProvisioningQueue.QueueAsync(
             business.Id.Value,
+            cancellationToken);
+
+        await _unitOfWork.SaveChangesAsync(
             cancellationToken);
 
         return Result<CreateBusinessResponse>.Success(
