@@ -87,6 +87,18 @@ public sealed class IyzicoSettlementBatch
                 : "Matched";
     }
 
+    // Old "Matched" lines do not count as verified financial evidence.
+    public bool IsFinanciallyReconciled(int verifiedLines) =>
+        RowCount > 0 && MatchedCount == RowCount && verifiedLines == RowCount &&
+        ProviderReconciliationStatus == "Matched";
+
+    public bool IsFinalSettlementCompleted(int verifiedLines) =>
+        IsFinanciallyReconciled(verifiedLines) && BankReconciliationStatus == "Matched" &&
+        BankStatementDateUtc.HasValue && !string.IsNullOrWhiteSpace(BankReferenceCode) &&
+        string.Equals(BankReferenceCode, BankStatementReference, StringComparison.OrdinalIgnoreCase) &&
+        BankStatementCurrency == Currency && BankStatementAmount.HasValue &&
+        BankStatementAmount == (TotalMerchantPayoutAmount ?? NetAmount);
+
     public void RecordBankStatementMatch(
         string bankReference,
         decimal amount,

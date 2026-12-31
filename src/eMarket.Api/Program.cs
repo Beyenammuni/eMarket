@@ -36,6 +36,7 @@ using eMarket.Infrastructure.Persistence.Seeders;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
+using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -119,6 +120,13 @@ var forwardedHeaders = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 };
+
+foreach (var proxy in app.Configuration.GetSection("ForwardedHeaders:KnownProxies").Get<string[]>() ?? [])
+{
+    if (!IPAddress.TryParse(proxy, out var address))
+        throw new InvalidOperationException($"ForwardedHeaders:KnownProxies contains an invalid IP address: {proxy}");
+    forwardedHeaders.KnownProxies.Add(address);
+}
 
 if (app.Configuration.GetValue("ForwardedHeaders:TrustAllProxies", false))
 {

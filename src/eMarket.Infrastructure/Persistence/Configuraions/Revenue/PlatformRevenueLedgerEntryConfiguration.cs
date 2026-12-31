@@ -11,10 +11,15 @@ public sealed class PlatformRevenueLedgerEntryConfiguration
     {
         builder.ToTable("PlatformRevenueLedgerEntries", table =>
         {
+            table.HasCheckConstraint("CK_PlatformRevenueLedger_Refund",
+                "[PaymentRefundId] IS NULL OR ([Kind] = 2 AND [OriginalEntryId] IS NOT NULL)");
             table.HasCheckConstraint("CK_PlatformRevenueLedger_Gross", "[GrossTransactionAmount] > 0");
             table.HasCheckConstraint("CK_PlatformRevenueLedger_Revenue", "[PlatformRevenueAmount] > 0 AND [PlatformRevenueAmount] <= [GrossTransactionAmount]");
         });
 
+        builder.HasOne<eMarket.Domain.Payments.PaymentRefund>().WithMany()
+            .HasForeignKey(x => x.PaymentRefundId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.PaymentRefundId).IsUnique().HasFilter("[PaymentRefundId] IS NOT NULL");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Category).HasConversion<int>().IsRequired();

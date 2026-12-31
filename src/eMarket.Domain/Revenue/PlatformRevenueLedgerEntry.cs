@@ -37,6 +37,7 @@ public sealed class PlatformRevenueLedgerEntry
     public string IdempotencyKey { get; private set; } = string.Empty;
     public string? Provider { get; private set; }
     public string? ProviderReference { get; private set; }
+    public Guid? PaymentRefundId { get; private set; }
     public Guid? OriginalEntryId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
 
@@ -81,7 +82,7 @@ public sealed class PlatformRevenueLedgerEntry
         decimal platformRevenueReversedAmount,
         string idempotencyKey,
         string? providerReference,
-        DateTime createdAtUtc)
+        DateTime createdAtUtc, Guid? paymentRefundId = null)
     {
         ArgumentNullException.ThrowIfNull(original);
         if (original.Kind != PlatformRevenueEntryKind.Recognition)
@@ -107,6 +108,7 @@ public sealed class PlatformRevenueLedgerEntry
             Provider = original.Provider,
             ProviderReference = NormalizeOptional(providerReference),
             OriginalEntryId = original.Id,
+            PaymentRefundId = paymentRefundId,
             CreatedAtUtc = createdAtUtc
         };
     }

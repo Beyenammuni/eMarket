@@ -55,6 +55,7 @@ public sealed class AppDbContext : DbContext
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
     public DbSet<PaymentRefund> PaymentRefunds => Set<PaymentRefund>();
     public DbSet<MarketplaceItemApproval> MarketplaceItemApprovals => Set<MarketplaceItemApproval>();
 

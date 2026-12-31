@@ -147,29 +147,18 @@ internal sealed class CreatePaymentCommandHandler
         // SubMerchantPrice is rounded for every product line and shipping line,
         // so the aggregate platform commission must be the sum of those same
         // line-level differences (not a rounded percentage of each whole order).
-        var totalCommission = 0m;
+        var snapshot = new List<CommissionSnapshotLine>();
         foreach (var order in orders)
         {
-            var commissionRate = businesses[order.BusinessId.Value].PlatformCommissionRate;
+            var rate = businesses[order.BusinessId.Value].PlatformCommissionRate;
             foreach (var item in order.Items)
-            {
-                var itemGross = item.UnitPrice.Amount * item.Quantity;
-                var sellerPrice = decimal.Round(
-                    itemGross * (1m - commissionRate / 100m),
-                    2,
-                    MidpointRounding.AwayFromZero);
-                totalCommission += itemGross - sellerPrice;
-            }
-
+                snapshot.Add(CommissionSnapshotLine.Create(order.Id.Value, order.BusinessId.Value,
+                    item.Id, item.ProductId.Value, item.UnitPrice.Amount * item.Quantity, rate, currency));
             if (order.ShippingFee > 0m)
-            {
-                var sellerShipping = decimal.Round(
-                    order.ShippingFee * (1m - commissionRate / 100m),
-                    2,
-                    MidpointRounding.AwayFromZero);
-                totalCommission += order.ShippingFee - sellerShipping;
-            }
+                snapshot.Add(CommissionSnapshotLine.Create(order.Id.Value, order.BusinessId.Value,
+                    null, order.Id.Value, order.ShippingFee, rate, currency));
         }
+        var totalCommission = snapshot.Sum(x => x.CommissionAmount);
 
         // Keep the aggregate Payment commission compatible with the existing
         // Payment model while preserving the exact cents iyzico allocates.
@@ -185,6 +174,9 @@ internal sealed class CreatePaymentCommandHandler
             return Result<CreatePaymentResponse>.Failure(paymentResult.Error);
 
         var payment = paymentResult.Value!;
+        var snapshotResult = payment.SetCommissionSnapshot(snapshot);
+        if (snapshotResult.IsFailure)
+            return Result<CreatePaymentResponse>.Failure(snapshotResult.Error);
         var callbackUrl =
             $"{_configuration["Payments:OrderCallbackUrl"]}?paymentId={payment.Id.Value}";
 
@@ -228,11 +220,6 @@ internal sealed class CreatePaymentCommandHandler
             primaryOrder.DeliveryAddress.PhoneNumber,
             identityNumber);
 
-        var firstBusiness = businesses[primaryOrder.BusinessId.Value];
-        var defaultMerchant = new PaymentGatewayMerchant(
-            firstBusiness.IyzicoSubMerchantKey!,
-            firstBusiness.PlatformCommissionRate);
-
         var deliveryAddress = new PaymentGatewayAddress(
             primaryOrder.DeliveryAddress.FullName,
             primaryOrder.DeliveryAddress.PhoneNumber,
@@ -247,40 +234,27 @@ internal sealed class CreatePaymentCommandHandler
             primaryOrder.DeliveryAddress.Latitude,
             primaryOrder.DeliveryAddress.Longitude);
 
-        var items = new List<PaymentGatewayItem>();
+        var basketLines = new List<SnapshotBasketLine>();
         foreach (var order in orders)
         {
             var business = businesses[order.BusinessId.Value];
-            var merchant = new PaymentGatewayMerchant(
-                business.IyzicoSubMerchantKey!,
-                business.PlatformCommissionRate);
-
-            items.AddRange(order.Items.Select(item =>
-                new PaymentGatewayItem(
-                    item.ProductId.Value,
-                    item.ProductName,
-                    item.UnitPrice.Amount,
-                    item.Quantity,
-                    merchant)));
-
-            // Keep each store's delivery fee in the provider basket and under
-            // that store's sub-merchant allocation, so basket total equals the
-            // amount charged to the customer.
-            if (order.ShippingFee > 0)
-            {
-                items.Add(new PaymentGatewayItem(
-                    order.Id.Value,
-                    $"Delivery - {business.Name.Value}",
-                    order.ShippingFee,
-                    1,
-                    merchant));
-            }
+            foreach (var item in order.Items)
+                basketLines.Add(new(order.Id.Value, order.BusinessId.Value, item.Id,
+                    item.ProductId.Value, item.ProductName, item.UnitPrice.Amount,
+                    item.Quantity, item.UnitPrice.Currency, business.IyzicoSubMerchantKey!));
+            if (order.ShippingFee > 0m)
+                basketLines.Add(new(order.Id.Value, order.BusinessId.Value, null,
+                    order.Id.Value, $"Delivery - {business.Name.Value}", order.ShippingFee,
+                    1, currency, business.IyzicoSubMerchantKey!));
         }
 
-        await _paymentRepository.AddAsync(payment, cancellationToken);
+        var allocation = SnapshotBasketAllocation.Create(payment, basketLines);
+        if (allocation.IsFailure)
+            return Result<CreatePaymentResponse>.Failure(allocation.Error);
+        var items = allocation.Value!;
+        var defaultMerchant = items[0].Merchant!;
 
-        var gatewayResult = await _paymentGateway.CreatePaymentAsync(
-            new PaymentGatewayRequest(
+        var gatewayRequest = new PaymentGatewayRequest(
                 payment.Id.Value,
                 primaryOrder.Id.Value,
                 null,
@@ -292,8 +266,22 @@ internal sealed class CreatePaymentCommandHandler
                 defaultMerchant,
                 deliveryAddress,
                 items,
-                CheckoutId: primaryOrder.CheckoutId),
-            cancellationToken);
+                CheckoutId: primaryOrder.CheckoutId);
+        var basketValidation = OrderBasketValidation.Validate(gatewayRequest);
+        if (basketValidation.IsFailure)
+            return Result<CreatePaymentResponse>.Failure(basketValidation.Error);
+
+        await _paymentRepository.AddAsync(payment, cancellationToken);
+        // Commit the payment and its immutable allocation before external dispatch.
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        var gatewayResult = await _paymentGateway.CreatePaymentAsync(gatewayRequest, cancellationToken);
+
+        // A local rejection is not evidence of a provider rejection. Do not
+        // transition the persisted payment or release stock on this result.
+        if (gatewayResult.CreationStatus == PaymentCreationStatus.LocalValidationFailed)
+            return Result<CreatePaymentResponse>.Failure(new Error(
+                "Payment.InvalidOrderBasket", "Local order basket validation failed; provider not dispatched."));
 
         if (gatewayResult.CreationStatus == PaymentCreationStatus.Failed)
         {

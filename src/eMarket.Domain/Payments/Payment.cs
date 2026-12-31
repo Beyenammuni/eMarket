@@ -1,5 +1,7 @@
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Payments.Events;
+using eMarket.Domain.Procurement;
+using eMarket.Domain.Common;
 using eMarket.Domain.Subscriptions;
 using eMarket.SharedKernel.Common;
 using eMarket.SharedKernel.Results;
@@ -9,6 +11,9 @@ namespace eMarket.Domain.Payments;
 
 public sealed class Payment : AggregateRoot<PaymentId>
 {
+    private readonly List<PaymentAllocation> _allocations = new();
+    public IReadOnlyCollection<PaymentAllocation> Allocations => _allocations.AsReadOnly();
+
     private const decimal DefaultPlatformCommissionRate = 10m;
 
     private Payment()
@@ -22,7 +27,8 @@ public sealed class Payment : AggregateRoot<PaymentId>
         PaymentMethod method,
         decimal platformCommissionRate,
         Guid? subscriptionId = null,
-        Guid? purchaseOrderId = null)
+        Guid? purchaseOrderId = null,
+        SupplierPurchaseOrder? allocation = null)
     {
         Id = id;
         OrderId = orderId;
@@ -34,11 +40,13 @@ public sealed class Payment : AggregateRoot<PaymentId>
         PlatformCommissionRate = platformCommissionRate;
 
         PlatformCommissionAmount = Money.Create(
-            decimal.Round(amount.Amount * platformCommissionRate / 100m, 2, MidpointRounding.AwayFromZero),
+            allocation?.PlatformCommissionAmount ??
+                decimal.Round(amount.Amount * platformCommissionRate / 100m, 2, MidpointRounding.AwayFromZero),
             amount.Currency);
 
         SellerAmount = Money.Create(
-            decimal.Round(amount.Amount - PlatformCommissionAmount.Amount, 2, MidpointRounding.AwayFromZero),
+            allocation?.SupplierPayableAmount ??
+                decimal.Round(amount.Amount - PlatformCommissionAmount.Amount, 2, MidpointRounding.AwayFromZero),
             amount.Currency);
 
         Status = PaymentStatus.Pending;
@@ -68,6 +76,120 @@ public sealed class Payment : AggregateRoot<PaymentId>
     public string? ProviderPaymentId { get; private set; }
 
     public string? ProviderTransactionsJson { get; private set; }
+
+    // Null identifies legacy payments; never reconstruct from current merchant rates.
+    public string? CommissionSnapshotJson { get; private set; }
+    public DateTime? CommissionSnapshotCreatedAtUtc { get; private set; }
+
+    // The current persisted contract is an unversioned array. Versioning is deferred.
+    public Result<IReadOnlyList<CommissionSnapshotLine>> GetCommissionSnapshot()
+    {
+        if (CommissionSnapshotJson is null && CommissionSnapshotCreatedAtUtc is null)
+            return Result<IReadOnlyList<CommissionSnapshotLine>>.Failure(new Error(
+                "Payment.MissingCommissionSnapshot", "Original commission snapshot is missing; reconciliation required."));
+
+        if (CommissionSnapshotJson is null || !ValidateCommissionSnapshotTimestamp(CommissionSnapshotCreatedAtUtc))
+            return Result<IReadOnlyList<CommissionSnapshotLine>>.Failure(InvalidCommissionSnapshot);
+
+        try
+        {
+            using var document = JsonDocument.Parse(CommissionSnapshotJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Array ||
+                document.RootElement.EnumerateArray().Any(line => !HasRequiredSnapshotFields(line)))
+                return Result<IReadOnlyList<CommissionSnapshotLine>>.Failure(InvalidCommissionSnapshot);
+
+            var lines = JsonSerializer.Deserialize<CommissionSnapshotLine[]>(CommissionSnapshotJson);
+            return ValidateCommissionSnapshot(lines) &&
+                (_allocations.Count == 0 || (_allocations.Count == lines!.Length &&
+                    lines.All(line => _allocations.Any(a => a.Matches(Id, line)))))
+                ? Result<IReadOnlyList<CommissionSnapshotLine>>.Success(Array.AsReadOnly(lines!))
+                : Result<IReadOnlyList<CommissionSnapshotLine>>.Failure(InvalidCommissionSnapshot);
+        }
+        catch (JsonException)
+        {
+            return Result<IReadOnlyList<CommissionSnapshotLine>>.Failure(InvalidCommissionSnapshot);
+        }
+    }
+
+    private static readonly Error InvalidCommissionSnapshot = new(
+        "Payment.InvalidCommissionSnapshot", "Commission snapshot is invalid or does not reconcile; reconciliation required.");
+
+    // Require even zero-valued fields and the explicit nullable delivery identity.
+    // Otherwise System.Text.Json can silently substitute default constructor values.
+    private static bool HasRequiredSnapshotFields(JsonElement line)
+    {
+        if (line.ValueKind != JsonValueKind.Object)
+            return false;
+
+        var names = line.EnumerateObject().Select(property => property.Name).ToArray();
+        return names.Distinct(StringComparer.Ordinal).Count() == names.Length &&
+            new[] { nameof(CommissionSnapshotLine.OrderId), nameof(CommissionSnapshotLine.BusinessId),
+                nameof(CommissionSnapshotLine.OrderItemId), nameof(CommissionSnapshotLine.ProviderBasketItemId),
+                nameof(CommissionSnapshotLine.GrossAmount), nameof(CommissionSnapshotLine.OriginalCommissionRate),
+                nameof(CommissionSnapshotLine.CommissionAmount), nameof(CommissionSnapshotLine.SellerAmount),
+                nameof(CommissionSnapshotLine.Currency) }.All(name => names.Contains(name, StringComparer.Ordinal));
+    }
+
+    public Result SetCommissionSnapshot(IReadOnlyCollection<CommissionSnapshotLine> lines)
+    {
+        if (CommissionSnapshotJson is not null || CommissionSnapshotCreatedAtUtc is not null ||
+            Status != PaymentStatus.Pending || lines is null)
+            return Result.Failure(InvalidCommissionSnapshot);
+
+        var copy = lines.ToArray();
+        if (!ValidateCommissionSnapshot(copy))
+            return Result.Failure(InvalidCommissionSnapshot);
+
+        var timestamp = DateTime.UtcNow;
+        if (!ValidateCommissionSnapshotTimestamp(timestamp))
+            return Result.Failure(InvalidCommissionSnapshot);
+
+        _allocations.AddRange(copy.Select(line => PaymentAllocation.FromSnapshot(Id, line)));
+        CommissionSnapshotJson = JsonSerializer.Serialize(copy);
+        CommissionSnapshotCreatedAtUtc = timestamp;
+        return Result.Success();
+    }
+
+    // SQL Server datetime2 does not preserve DateTime.Kind. Unspecified values
+    // materialized from UTC columns retain their UTC wall-clock ticks.
+    private bool ValidateCommissionSnapshotTimestamp(DateTime? timestamp) =>
+        timestamp.HasValue && timestamp.Value.Kind != DateTimeKind.Local &&
+        CreatedAt.Kind != DateTimeKind.Local && timestamp.Value >= CreatedAt;
+
+    private bool ValidateCommissionSnapshot(IReadOnlyCollection<CommissionSnapshotLine>? lines)
+    {
+        if (!OrderId.HasValue || OrderId.Value == Guid.Empty || lines is null || lines.Count == 0 ||
+            lines.Any(x => x is null) || !Enum.IsDefined(Amount.Currency) ||
+            Amount.Amount <= 0 || PlatformCommissionAmount.Currency != Amount.Currency ||
+            SellerAmount.Currency != Amount.Currency)
+            return false;
+
+        try
+        {
+            return lines.Any(x => x.OrderId == OrderId.Value) &&
+                !lines.GroupBy(x => (x.OrderId, x.OrderItemId)).Any(g => g.Count() != 1) &&
+                !lines.Where(x => x.OrderItemId.HasValue).GroupBy(x => x.OrderItemId).Any(g => g.Count() != 1) &&
+                !lines.GroupBy(x => x.OrderId).Any(g => g.Select(x => x.BusinessId).Distinct().Count() != 1) &&
+                !lines.Any(x => x.OrderId == Guid.Empty || x.BusinessId == Guid.Empty ||
+                    x.OrderItemId == Guid.Empty || x.ProviderBasketItemId == Guid.Empty ||
+                    (!x.OrderItemId.HasValue && (x.ProviderBasketItemId != x.OrderId || x.GrossAmount <= 0)) ||
+                    decimal.Round(x.GrossAmount, 2, MidpointRounding.AwayFromZero) != x.GrossAmount ||
+                    decimal.Round(x.OriginalCommissionRate, 2, MidpointRounding.AwayFromZero) != x.OriginalCommissionRate ||
+                    !Enum.IsDefined(x.Currency) || x.Currency != Amount.Currency || x.GrossAmount < 0 ||
+                    x.CommissionAmount < 0 || x.SellerAmount < 0 ||
+                    x.GrossAmount != x.CommissionAmount + x.SellerAmount ||
+                    x.OriginalCommissionRate < 0 || x.OriginalCommissionRate > 100 ||
+                    x.SellerAmount != decimal.Round(x.GrossAmount * (1m - x.OriginalCommissionRate / 100m), 2, MidpointRounding.AwayFromZero)) &&
+                lines.Sum(x => x.GrossAmount) == Amount.Amount &&
+                lines.Sum(x => x.CommissionAmount) == PlatformCommissionAmount.Amount &&
+                lines.Sum(x => x.SellerAmount) == SellerAmount.Amount;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
 
     public IReadOnlyList<PaymentTransactionReference> GetProviderTransactions()
     {
@@ -197,6 +319,34 @@ public sealed class Payment : AggregateRoot<PaymentId>
             platformCommissionRate);
     }
 
+
+    public static Result<Payment> CreateForPurchaseOrder(SupplierPurchaseOrder order, PaymentMethod method)
+    {
+        if (order is null || order.Id == Guid.Empty)
+            return Result<Payment>.Failure(PaymentErrors.InvalidPaymentReference);
+        if (order.Status != SupplierPurchaseOrderStatus.Received || order.PaymentConfirmedAtUtc.HasValue)
+            return Result<Payment>.Failure(PaymentErrors.InvalidStatus);
+        if (!Enum.TryParse<Currency>(order.Currency, out var currency) ||
+            !Enum.IsDefined(currency) || currency.ToString() != order.Currency ||
+            !order.HasValidPaymentAllocation())
+            return Result<Payment>.Failure(new Error("Payment.InvalidPurchaseOrderAllocation",
+                "The purchase order currency or financial allocation is invalid."));
+
+        var payment = new Payment(PaymentId.New(), null, Money.Create(order.ReceivedAmount, currency),
+            method, order.CommissionRateSnapshot, purchaseOrderId: order.Id, allocation: order);
+        payment._allocations.Add(PaymentAllocation.FromPurchase(payment.Id, order));
+        payment.AddDomainEvent(new PaymentCreatedDomainEvent(payment.Id));
+        return Result<Payment>.Success(payment);
+    }
+
+    public bool MatchesPurchaseOrder(SupplierPurchaseOrder order) =>
+        PurchaseOrderId == order.Id && OrderId is null && SubscriptionId is null &&
+        order.HasValidPaymentAllocation() && Amount.Currency.ToString() == order.Currency &&
+        PlatformCommissionAmount.Currency == Amount.Currency && SellerAmount.Currency == Amount.Currency &&
+        Amount.Amount == order.ReceivedAmount && PlatformCommissionRate == order.CommissionRateSnapshot &&
+        PlatformCommissionAmount.Amount == order.PlatformCommissionAmount &&
+        SellerAmount.Amount == order.SupplierPayableAmount &&
+        (_allocations.Count == 0 || (_allocations.Count == 1 && _allocations[0].Matches(Id, order)));
 
     public static Result<Payment> CreateForPurchaseOrder(
         Guid purchaseOrderId,

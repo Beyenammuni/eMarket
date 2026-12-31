@@ -38,9 +38,19 @@ internal sealed class SubMerchantProvisioningWorker(
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var gateway = scope.ServiceProvider.GetRequiredService<IIyzicoSubMerchantService>();
         var jobs = db.Set<ProvisioningJob>();
-        var job = await jobs.Where(j => j.NextAttemptUtc <= DateTime.UtcNow)
+        await using var claimTransaction = await db.Database.BeginTransactionAsync(ct);
+        var now = DateTime.UtcNow;
+        var job = await jobs.FromSqlInterpolated($"""
+                SELECT [BusinessId], [Attempts], [Dispatched], [LastFailure], [NextAttemptUtc], [Version]
+                FROM [SubMerchantJobs] WITH (UPDLOCK, READPAST, ROWLOCK)
+                WHERE [NextAttemptUtc] <= {now}
+                """)
             .OrderBy(j => j.NextAttemptUtc).ThenBy(j => j.BusinessId).FirstOrDefaultAsync(ct);
-        if (job == null) return false;
+        if (job == null)
+        {
+            await claimTransaction.CommitAsync(ct);
+            return false;
+        }
 
         var id = job.BusinessId;
         var reconcile = job.Dispatched;
@@ -51,6 +61,7 @@ internal sealed class SubMerchantProvisioningWorker(
         job.NextAttemptUtc = DateTime.UtcNow.AddMinutes(3);
         try { await db.SaveChangesAsync(ct); }
         catch (ConcurrencyException) { return false; }
+        await claimTransaction.CommitAsync(ct);
 
         try
         {

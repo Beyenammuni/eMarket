@@ -50,10 +50,9 @@ public sealed class OrderPaymentConfirmationService
             return Result.Failure(PaymentErrors.InvalidStatus);
         }
 
-        if (payment.Status == PaymentStatus.Succeeded)
-            return Result.Success();
+        var paymentAlreadySucceeded = payment.Status == PaymentStatus.Succeeded;
 
-        if (payment.Status != PaymentStatus.Pending)
+        if (!paymentAlreadySucceeded && payment.Status != PaymentStatus.Pending)
             return Result.Failure(PaymentErrors.InvalidStatus);
 
         var primaryOrder = await _orderRepository.GetByIdWithItemsAsync(
@@ -138,71 +137,41 @@ public sealed class OrderPaymentConfirmationService
                     "The provider payment ID does not match."));
         }
 
-        if (checkout.PaymentTransactions.Count > 0)
+        // Use the immutable checkout-time commission snapshot.
+        // Validate it before changing payment or order state.
+        var allocationResult = CommissionSnapshotOrderAllocation.Create(payment, orders);
+        if (allocationResult.IsFailure)
+            return Result.Failure(allocationResult.Error);
+
+        var commissionAllocations = allocationResult.Value!;
+
+        // A retry for an already-succeeded payment repairs missing ledger entries
+        // without repeating payment/order state transitions or domain events.
+        if (!paymentAlreadySucceeded)
         {
-            var transactionResult = payment.SetProviderTransactions(checkout.PaymentTransactions);
-            if (transactionResult.IsFailure)
-                return transactionResult;
-        }
-
-        var paymentResult = payment.MarkAsSucceeded("iyzico", checkout.PaymentId);
-        if (paymentResult.IsFailure)
-            return paymentResult;
-
-        foreach (var order in orders)
-        {
-            var orderResult = order.MarkAsPaid();
-            if (orderResult.IsFailure)
-                return orderResult;
-        }
-
-        // Recognize each seller's commission separately. A one-cent rounding
-        // adjustment is applied to the final allocation so the ledger total
-        // exactly matches the payment aggregate's commission amount.
-        var commissionAllocations = new List<(Order Order, decimal Commission)>();
-        var businessIds = orders.Select(o => o.BusinessId).Distinct().ToArray();
-        var merchants = await _businessDb.Businesses.Where(b => businessIds.Contains(b.Id))
-            .ToDictionaryAsync(b => b.Id, cancellationToken);
-        foreach (var order in orders)
-        {
-            if (!merchants.TryGetValue(order.BusinessId, out var business))
-                return Result.Failure(
-                    new Error("Payment.BusinessNotFound", "A checkout business could not be found."));
-
-            var commission = 0m;
-            foreach (var item in order.Items)
+            if (checkout.PaymentTransactions.Count > 0)
             {
-                var itemGross = item.UnitPrice.Amount * item.Quantity;
-                var sellerPrice = decimal.Round(
-                    itemGross * (1m - business.PlatformCommissionRate / 100m),
-                    2,
-                    MidpointRounding.AwayFromZero);
-                commission += itemGross - sellerPrice;
+                var transactionResult = payment.SetProviderTransactions(checkout.PaymentTransactions);
+                if (transactionResult.IsFailure)
+                    return transactionResult;
             }
 
-            if (order.ShippingFee > 0m)
+            var paymentResult = payment.MarkAsSucceeded("iyzico", checkout.PaymentId);
+            if (paymentResult.IsFailure)
+                return paymentResult;
+
+            foreach (var order in orders)
             {
-                var sellerShipping = decimal.Round(
-                    order.ShippingFee * (1m - business.PlatformCommissionRate / 100m),
-                    2,
-                    MidpointRounding.AwayFromZero);
-                commission += order.ShippingFee - sellerShipping;
+                var orderResult = order.MarkAsPaid();
+                if (orderResult.IsFailure)
+                    return orderResult;
             }
-
-            commissionAllocations.Add((order, commission));
         }
 
-        if (commissionAllocations.Count > 0)
-        {
-            var allocatedTotal = commissionAllocations.Sum(x => x.Commission);
-            var adjustment = payment.PlatformCommissionAmount.Amount - allocatedTotal;
-            var last = commissionAllocations[^1];
-            commissionAllocations[^1] = (last.Order, last.Commission + adjustment);
-        }
-
+        // Recognize each seller's original checkout-time commission.
         foreach (var allocation in commissionAllocations)
         {
-            if (allocation.Commission <= 0)
+            if (allocation.Commission <= 0m)
                 continue;
 
             var idempotencyKey =

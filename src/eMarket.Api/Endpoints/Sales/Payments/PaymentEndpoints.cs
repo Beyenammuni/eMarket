@@ -218,6 +218,7 @@ public static class PaymentEndpoints
     [FromServices] ISender sender,
      [FromServices] IConfiguration configuration,
      [FromServices] IPaymentRepository paymentRepository,
+     [FromServices] IWebHostEnvironment environment,
     CancellationToken cancellationToken)
     {
         var token =
@@ -252,9 +253,17 @@ public static class PaymentEndpoints
                 result.Error);
         }
 
-        var returnUrl =
-    configuration["Payments:OrderReturnUrl"]
-    ?? "http://localhost:5173/customer/payment-result";
+        var returnUrl = configuration["Payments:OrderReturnUrl"];
+        if (string.IsNullOrWhiteSpace(returnUrl))
+        {
+            if (environment.IsProduction())
+            {
+                throw new InvalidOperationException(
+                    "Payments:OrderReturnUrl is not configured in production.");
+            }
+
+            returnUrl = "http://localhost:5173/customer/payment-result";
+        }
 
         var separator = returnUrl.Contains('?') ? "&" : "?";
 

@@ -138,6 +138,25 @@ public sealed class SupplierPurchaseOrder
         return EtaRevision;
     }
 
+    public bool HasValidPaymentAllocation()
+    {
+        static bool IsMoney(decimal value) =>
+            value is >= 0m and <= 9999999999999999.99m && decimal.Round(value, 2) == value;
+
+        return Id != Guid.Empty && SupplierBusinessId is not null && SupplierBusinessId.Value != Guid.Empty &&
+            SupplierBusinessId != BuyerBusinessId && ProductId is not null && ProductId.Value != Guid.Empty &&
+            ReceivedUnits > 0 && ReceivedUnits == OrderedUnits &&
+            IsMoney(UnitPriceSnapshot) && IsMoney(ReceivedAmount) && ReceivedAmount > 0m &&
+            ReceivedAmount == UnitPriceSnapshot * ReceivedUnits && ReceivedAmount == OrderedAmount &&
+            IsMoney(CommissionRateSnapshot) && CommissionRateSnapshot <= 100m &&
+            IsMoney(PlatformCommissionAmount) && IsMoney(SupplierPayableAmount) &&
+            ReceivedAmount == PlatformCommissionAmount + SupplierPayableAmount &&
+            PlatformCommissionAmount == CommissionOnReceipt(ReceivedAmount);
+    }
+
+    private decimal CommissionOnReceipt(decimal gross) =>
+        decimal.Round(gross * CommissionRateSnapshot / 100m, 2, MidpointRounding.AwayFromZero);
+
     public void RecordReceipt(int quantity, DateTime nowUtc)
     {
         EnsureUtc(nowUtc);
@@ -148,7 +167,7 @@ public sealed class SupplierPurchaseOrder
 
         ReceivedUnits = checked(ReceivedUnits + quantity);
         ReceivedAmount = decimal.Round(ReceivedUnits * UnitPriceSnapshot, 2, MidpointRounding.AwayFromZero);
-        PlatformCommissionAmount = decimal.Round(ReceivedAmount * CommissionRateSnapshot / 100m, 2, MidpointRounding.AwayFromZero);
+        PlatformCommissionAmount = CommissionOnReceipt(ReceivedAmount);
         SupplierPayableAmount = ReceivedAmount - PlatformCommissionAmount;
         Status = ReceivedUnits == OrderedUnits
             ? SupplierPurchaseOrderStatus.Received

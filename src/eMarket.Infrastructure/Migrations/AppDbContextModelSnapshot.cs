@@ -1597,6 +1597,12 @@ namespace eMarket.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CommissionSnapshotJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CommissionSnapshotCreatedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime?>("CheckoutExpiresAt")
                         .HasColumnType("datetime2");
 
@@ -3332,38 +3338,172 @@ namespace eMarket.Infrastructure.Migrations
                     b.HasKey("Id");
                     b.HasIndex("Category", "Currency", "CreatedAtUtc");
                     b.HasIndex("IdempotencyKey").IsUnique();
+                    b.Property<Guid?>("PaymentRefundId").HasColumnType("uniqueidentifier");
+                    b.HasIndex("PaymentRefundId").IsUnique().HasFilter("[PaymentRefundId] IS NOT NULL");
                     b.HasIndex("OriginalEntryId");
                     b.HasIndex("SourceType", "SourceId");
                     b.ToTable("PlatformRevenueLedgerEntries", null, t =>
                         {
+                            t.HasCheckConstraint("CK_PlatformRevenueLedger_Refund", "[PaymentRefundId] IS NULL OR ([Kind] = 2 AND [OriginalEntryId] IS NOT NULL)");
                             t.HasCheckConstraint("CK_PlatformRevenueLedger_Gross", "[GrossTransactionAmount] > 0");
                             t.HasCheckConstraint("CK_PlatformRevenueLedger_Revenue", "[PlatformRevenueAmount] > 0 AND [PlatformRevenueAmount] <= [GrossTransactionAmount]");
                         });
                 });
 
 
+            modelBuilder.Entity("eMarket.Domain.Payments.PaymentAllocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("CommissionAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<decimal>("GrossAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OrderItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("OriginalCommissionRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProviderBasketItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PurchaseOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("SellerAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentId", "OrderId")
+                        .IsUnique()
+                        .HasFilter("[OrderId] IS NOT NULL AND [OrderItemId] IS NULL");
+
+                    b.HasIndex("PaymentId", "PurchaseOrderId")
+                        .IsUnique()
+                        .HasFilter("[PurchaseOrderId] IS NOT NULL");
+
+                    b.HasIndex("PaymentId", "OrderId", "OrderItemId")
+                        .IsUnique()
+                        .HasFilter("[OrderItemId] IS NOT NULL");
+
+                    b.ToTable("PaymentAllocations", null, t =>
+                        {
+                            t.HasTrigger("TR_PaymentAllocations_Immutable");
+
+                            t.HasCheckConstraint("CK_PaymentAllocations_Balance", "[OriginalCommissionRate] BETWEEN 0 AND 100 AND [CommissionAmount] >= 0 AND [SellerAmount] >= 0 AND [GrossAmount] = [CommissionAmount] + [SellerAmount]");
+
+                            t.HasCheckConstraint("CK_PaymentAllocations_Reference", "([OrderId] IS NOT NULL AND [PurchaseOrderId] IS NULL AND ([OrderItemId] IS NOT NULL OR [ProviderBasketItemId] = [OrderId])) OR ([OrderId] IS NULL AND [OrderItemId] IS NULL AND [PurchaseOrderId] IS NOT NULL)");
+                        });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
+                });
+
             modelBuilder.Entity("eMarket.Domain.Payments.PaymentRefund", b =>
                 {
-                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
-                    b.Property<Guid>("PaymentId").HasColumnType("uniqueidentifier");
-                    b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
-                    b.Property<decimal>("PlatformCommissionReversalAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
-                    b.Property<string>("Currency").IsRequired().HasMaxLength(3).HasColumnType("nvarchar(3)");
-                    b.Property<string>("IdempotencyKey").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
-                    b.Property<int>("Status").HasColumnType("int");
-                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("nvarchar(200)");
-                    b.Property<string>("ProviderTransactionId").HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<string>("ErrorCode").HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
-                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("AllocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<short?>("FingerprintVersion")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("PlatformCommissionReversalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ProviderTransactionId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("RequestFingerprint")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
-                    b.HasIndex("IdempotencyKey").IsUnique();
+
+                    b.HasIndex("AllocationId")
+                        .IsUnique()
+                        .HasFilter("[AllocationId] IS NOT NULL AND [Status] = 1");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentId", "AllocationId");
+
                     b.HasIndex("PaymentId", "Status");
+
                     b.ToTable("PaymentRefunds", null, t =>
                         {
+                            t.HasTrigger("TR_PaymentRefunds_Capacity");
+
+                            t.HasCheckConstraint("CK_PaymentRefunds_Allocation", "([AllocationId] IS NULL AND [FingerprintVersion] IS NULL AND [RequestFingerprint] IS NULL) OR ([AllocationId] IS NOT NULL AND [FingerprintVersion] IS NOT NULL AND [FingerprintVersion] = 1 AND [RequestFingerprint] IS NOT NULL AND LEN([RequestFingerprint]) = 64 AND [Status] IN (1,2,3))");
+
                             t.HasCheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0");
+
                             t.HasCheckConstraint("CK_PaymentRefunds_CommissionReversal", "[PlatformCommissionReversalAmount] >= 0 AND [PlatformCommissionReversalAmount] <= [Amount]");
                         });
+
+                    b.HasAnnotation("SqlServer:UseSqlOutputClause", false);
                 });
 
             modelBuilder.Entity("eMarket.Domain.Payments.MarketplaceItemApproval", b =>
@@ -3402,11 +3542,41 @@ namespace eMarket.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Payments.PaymentAllocation", b =>
+                {
+                    b.HasOne("eMarket.Domain.Payments.Payment", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("eMarket.Domain.Payments.PaymentRefund", b =>
                 {
                     b.HasOne("eMarket.Domain.Payments.Payment", null)
-                        .WithMany().HasForeignKey("PaymentId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("eMarket.Domain.Payments.PaymentAllocation", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId", "AllocationId")
+                        .HasPrincipalKey("PaymentId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Revenue.PlatformRevenueLedgerEntry", b =>
+                {
+                    b.HasOne("eMarket.Domain.Payments.PaymentRefund", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentRefundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Payments.Payment", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("eMarket.Domain.AI.MerchantAiUsageEvent", b =>

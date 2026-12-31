@@ -269,6 +269,14 @@ public static class DependencyInjection
                 Environments.Production,
                 StringComparison.OrdinalIgnoreCase))
         {
+            var frontendUrl = configuration["App:FrontendUrl"];
+            if (!Uri.TryCreate(frontendUrl, UriKind.Absolute, out var frontendUri) ||
+                !string.Equals(frontendUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "App:FrontendUrl must be configured as an absolute HTTPS URL in production.");
+            }
+
             var allowedReturnHosts =
                 configuration
                     .GetSection("Payments:AllowedReturnHosts")
@@ -280,6 +288,8 @@ public static class DependencyInjection
                 throw new InvalidOperationException(
                     "Payments:AllowedReturnHosts must be configured in production.");
             }
+
+            ProductionReturnUrlValidator.Validate(configuration);
 
             if (string.IsNullOrWhiteSpace(
                     configuration["Payments:WebhookSecret"]))
