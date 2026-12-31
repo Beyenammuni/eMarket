@@ -258,7 +258,21 @@ public sealed class OrderPaymentConfirmationService
                     DateTime.UtcNow));
         }
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return Result.Success();
+        try
+        {
+            // Payment state, paid orders, and revenue ledger rows are committed
+            // together. UpdatedAt concurrency prevents a duplicate callback
+            // from committing a second transition or ledger recognition.
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result.Success();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another callback won the payment state transition. The unit of
+            // work rolls back this attempt; the provider can retry/status-check.
+            return Result.Failure(new Error(
+                "Payment.ConfirmationInProgress",
+                "Another payment confirmation was committed concurrently. Retry the payment status check."));
+        }
     }
 }

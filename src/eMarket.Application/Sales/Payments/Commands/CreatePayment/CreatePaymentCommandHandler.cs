@@ -279,6 +279,28 @@ internal sealed class CreatePaymentCommandHandler
 
         await _paymentRepository.AddAsync(payment, cancellationToken);
 
+        // Commit the unique OrderId payment reservation before crossing the
+        // external provider boundary. Concurrent/retried requests then lose
+        // against the existing unique index and cannot create a second
+        // iyzico checkout session for the same checkout.
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+        {
+            // A concurrent request may have committed the payment first.
+            // Return a domain conflict instead of calling the provider again.
+            var concurrentPayment = await _paymentRepository.GetByOrderIdAsync(
+                primaryOrder.Id.Value,
+                cancellationToken);
+
+            if (concurrentPayment is not null)
+                return Result<CreatePaymentResponse>.Failure(PaymentErrors.AlreadyExists);
+
+            throw;
+        }
+
         var gatewayResult = await _paymentGateway.CreatePaymentAsync(
             new PaymentGatewayRequest(
                 payment.Id.Value,

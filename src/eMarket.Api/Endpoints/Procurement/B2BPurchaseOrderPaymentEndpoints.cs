@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
@@ -11,6 +11,7 @@ using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Procurement;
 using eMarket.Domain.Revenue;
+using eMarket.SharedKernel.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Api.Endpoints.Procurement;
@@ -110,6 +111,24 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "B2B payment could not be created.");
             db.Payments.Add(payment);
 
+            // Reserve this purchase order payment in SQL Server before calling
+            // iyzico. The filtered unique index arbitrates parallel checkout requests.
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                var winningPaymentExists = await db.Payments.AsNoTracking().AnyAsync(x =>
+                    x.PurchaseOrderId == purchaseOrderId &&
+                    (x.Status == PaymentStatus.Pending || x.Status == PaymentStatus.Succeeded), ct);
+
+                if (winningPaymentExists)
+                    return Results.Conflict(new { Error = "A pending or successful payment already exists for this purchase order." });
+
+                throw;
+            }
+
             var callbackUrl = $"{callbackBase.TrimEnd('/')}?paymentId={payment.Id.Value}";
             var buyer = new PaymentBuyer(
                 currentUser.UserId.Value,
@@ -169,6 +188,12 @@ public static class B2BPurchaseOrderPaymentEndpoints
 
             if (string.IsNullOrWhiteSpace(gatewayResult.CheckoutToken))
             {
+                // Unknown means the provider may have created a checkout even
+                // though its response/token was lost. Keep the reservation Pending.
+                if (gatewayResult.CreationStatus == PaymentCreationStatus.Unknown)
+                    return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                        title: "B2B checkout initialization is unknown. Reconcile this payment before retrying.");
+
                 payment.MarkAsFailed();
                 await db.SaveChangesAsync(ct);
                 return Results.Problem(statusCode: StatusCodes.Status502BadGateway,
@@ -199,6 +224,13 @@ public static class B2BPurchaseOrderPaymentEndpoints
         .WithName("CreateB2BPurchaseOrderCheckout")
         .WithTags("B2B Procurement");
 
+        app.MapB2BPurchaseOrderPaymentCallbackEndpoint();
+        return app;
+    }
+
+    public static IEndpointRouteBuilder MapB2BPurchaseOrderPaymentCallbackEndpoint(
+        this IEndpointRouteBuilder app)
+    {
         app.MapPost("/api/payments/b2b-purchase-orders/checkout-callback", async (
             HttpRequest request,
             IBusinessDbContext db,
@@ -215,7 +247,11 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 !Guid.TryParse(request.Query["paymentId"].FirstOrDefault(), out var paymentId))
                 return Results.BadRequest("A valid checkout token and payment ID are required.");
 
-            var payment = await db.Payments.FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
+            // Do not track this pre-verification snapshot. The transaction
+            // below must load fresh payment state after another callback may
+            // already have committed.
+            var payment = await db.Payments.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
             if (payment?.PurchaseOrderId is null ||
                 !string.Equals(payment.CheckoutToken, token, StringComparison.Ordinal))
                 return Results.BadRequest("B2B payment reference or checkout token does not match.");
@@ -243,8 +279,57 @@ public static class B2BPurchaseOrderPaymentEndpoints
             var checkout = await gateway.GetCheckoutResultAsync(token, ct);
             if (checkout.VerificationStatus == PaymentVerificationStatus.Failed)
             {
-                payment.MarkAsFailed();
-                await db.SaveChangesAsync(ct);
+                try
+                {
+                    await db.ExecuteInSerializableTransactionAsync(async tokenCt =>
+                    {
+                        var trackedPayment = await db.Payments
+                            .FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), tokenCt)
+                            ?? throw new InvalidOperationException("Payment no longer exists.");
+
+                        if (trackedPayment.Status == PaymentStatus.Failed)
+                            return;
+
+                        if (trackedPayment.Status != PaymentStatus.Pending)
+                            throw new InvalidOperationException("Payment is no longer pending.");
+
+                        trackedPayment.MarkAsFailed();
+                        await db.SaveChangesAsync(tokenCt);
+                    }, ct);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    var persistedPayment = await db.Payments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
+
+                    if (persistedPayment?.Status != PaymentStatus.Failed)
+                    {
+                        return Results.Problem(
+                            statusCode: StatusCodes.Status503ServiceUnavailable,
+                            title: "B2B payment failure confirmation is being processed. Retry the callback or check payment status.");
+                    }
+                }
+                catch (ConcurrencyException)
+                {
+                    var persistedPayment = await db.Payments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
+
+                    if (persistedPayment?.Status != PaymentStatus.Failed)
+                    {
+                        return Results.Problem(
+                            statusCode: StatusCodes.Status503ServiceUnavailable,
+                            title: "B2B payment failure confirmation is being processed. Retry the callback or check payment status.");
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    var persistedPayment = await db.Payments.AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
+
+                    if (persistedPayment?.Status != PaymentStatus.Failed)
+                        return Results.Conflict(new { Error = "B2B payment state changed during failure confirmation." });
+                }
+
                 return Results.Redirect($"{returnUrl}{separator}paymentStatus=failed&purchaseOrderId={payment.PurchaseOrderId}");
             }
 
@@ -253,6 +338,7 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 return Results.Redirect($"{returnUrl}{separator}paymentStatus=pending&purchaseOrderId={payment.PurchaseOrderId}");
 
             var purchaseOrder = await db.SupplierPurchaseOrders
+                .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == payment.PurchaseOrderId.Value, ct);
             if (purchaseOrder is null)
                 return Results.BadRequest("The B2B purchase order was not found.");
@@ -308,6 +394,21 @@ public static class B2BPurchaseOrderPaymentEndpoints
 
                     await db.SaveChangesAsync(tokenCt);
                 }, ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A concurrent callback may have committed the same payment.
+                // Re-read durable state before deciding whether this callback
+                // is complete or should be retried.
+                var persistedPayment = await db.Payments.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
+
+                if (persistedPayment?.Status == PaymentStatus.Succeeded)
+                    return Results.Redirect($"{returnUrl}{separator}paymentStatus=success&purchaseOrderId={payment.PurchaseOrderId}");
+
+                return Results.Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: "B2B payment confirmation is being processed. Retry the callback or check payment status.");
             }
             catch (InvalidOperationException ex)
             {

@@ -67,7 +67,10 @@ public sealed class PaymentRepository : IPaymentRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.Payments
-            .FirstOrDefaultAsync(x => x.SubscriptionId == subscriptionId, cancellationToken);
+            .Where(x => x.SubscriptionId == subscriptionId)
+            .OrderByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<Payment?> GetByProviderPaymentIdAsync(

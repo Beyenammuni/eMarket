@@ -215,7 +215,6 @@ public sealed class SellerOrderOwnershipTests
         public Task<List<Guid>> GetExpiredPendingOrderIdsAsync(
             DateTime createdBeforeUtc,
             CancellationToken cancellationToken = default)
-        public Task<List<Guid>> GetExpiredPendingOrderIdsAsync(DateTime createdBeforeUtc, CancellationToken cancellationToken = default)
             => Task.FromResult(new List<Guid>());
 
         public Task<List<Order>> GetByUserIdAsync(UserId userId, CancellationToken cancellationToken = default)

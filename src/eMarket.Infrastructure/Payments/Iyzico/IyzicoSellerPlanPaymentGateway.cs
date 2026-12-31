@@ -27,7 +27,10 @@ internal sealed class IyzicoSellerPlanPaymentGateway
             string.IsNullOrWhiteSpace(request.ReturnUrl))
         {
             return new PaymentGatewayResult(
-                false, null, null, "Invalid seller plan payment request.");
+                false, null, null, "Invalid seller plan payment request.")
+            {
+                CreationStatus = PaymentCreationStatus.Failed
+            };
         }
 
         var options = CreateOptions();
@@ -88,7 +91,12 @@ internal sealed class IyzicoSellerPlanPaymentGateway
             {
                 return new PaymentGatewayResult(
                     false, null, response.Token,
-                    response.ErrorMessage ?? "Checkout initialization failed.");
+                    response.ErrorMessage ?? "Checkout initialization failed.")
+                {
+                    CreationStatus = string.IsNullOrWhiteSpace(response.Token)
+                        ? PaymentCreationStatus.Failed
+                        : PaymentCreationStatus.Unknown
+                };
             }
 
             if (string.IsNullOrWhiteSpace(response.Token) ||
@@ -96,16 +104,25 @@ internal sealed class IyzicoSellerPlanPaymentGateway
             {
                 return new PaymentGatewayResult(
                     false, null, response.Token,
-                    "iyzico did not return a checkout URL and token.");
+                    "iyzico did not return a checkout URL and token.")
+                {
+                    CreationStatus = PaymentCreationStatus.Unknown
+                };
             }
 
             return new PaymentGatewayResult(
-                true, response.PaymentPageUrl, response.Token, null);
+                true, response.PaymentPageUrl, response.Token, null)
+            {
+                CreationStatus = PaymentCreationStatus.Succeeded
+            };
         }
         catch (Exception)
         {
             return new PaymentGatewayResult(
-                false, null, null, "Unable to initialize seller plan payment.");
+                false, null, null, "Unable to initialize seller plan payment.")
+            {
+                CreationStatus = PaymentCreationStatus.Unknown
+            };
         }
     }
     public async Task<PaymentCheckoutResult> GetCheckoutResultAsync(
