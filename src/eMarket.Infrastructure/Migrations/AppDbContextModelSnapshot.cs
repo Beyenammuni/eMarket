@@ -1615,6 +1615,18 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("CustomerId", "CreatedAtUtc");
+
+                    b.HasIndex("CustomerId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("CustomerWishlistItems", (string)null);
+                });
+
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryWriteOff", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1692,15 +1704,15 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
                     b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
                     b.HasKey("Id");
-
+                    b.HasIndex("BranchId", "LotCode").IsUnique();
+                    b.HasIndex("BranchId", "ProductId", "ExpiryDate");
                     b.HasIndex("ProductId");
-
-                    b.HasIndex("CustomerId", "CreatedAtUtc");
-
-                    b.HasIndex("CustomerId", "ProductId")
-                        .IsUnique();
-
-                    b.ToTable("CustomerWishlistItems", (string)null);
+                    b.HasIndex("ProductId", "VariantId");
+                    b.ToTable("InventoryLots", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryLots_Quantities", "[QuantityReceived] > 0 AND [QuantityRemaining] >= 0 AND [ReservedQuantity] >= 0 AND [ReservedQuantity] <= [QuantityRemaining] AND [QuantityRemaining] <= [QuantityReceived]");
+                            t.HasCheckConstraint("CK_InventoryLots_Cost", "([UnitCost] IS NULL AND [CostCurrency] IS NULL) OR ([UnitCost] >= 0 AND [CostCurrency] IS NOT NULL AND LEN([CostCurrency]) = 3)");
+                        });
                 });
 
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.BranchInventory", b =>

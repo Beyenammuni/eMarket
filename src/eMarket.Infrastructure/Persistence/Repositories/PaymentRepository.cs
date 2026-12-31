@@ -71,7 +71,6 @@ public sealed class PaymentRepository : IPaymentRepository
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
-            .FirstOrDefaultAsync(x => x.SubscriptionId == subscriptionId, cancellationToken);
     }
 
     public async Task<Payment?> GetByProviderPaymentIdAsync(

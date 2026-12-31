@@ -252,7 +252,6 @@ public static class B2BPurchaseOrderPaymentEndpoints
             // already have committed.
             var payment = await db.Payments.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
-            var payment = await db.Payments.FirstOrDefaultAsync(x => x.Id == PaymentId.Create(paymentId), ct);
             if (payment?.PurchaseOrderId is null ||
                 !string.Equals(payment.CheckoutToken, token, StringComparison.Ordinal))
                 return Results.BadRequest("B2B payment reference or checkout token does not match.");
