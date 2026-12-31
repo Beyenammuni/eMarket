@@ -3,9 +3,12 @@ using System.Net.Http.Headers;
 using eMarket.Api.Endpoints.Procurement;
 using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.Interfaces.Payments;
+using eMarket.Domain.Businesses;
+using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Common;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Procurement;
 using eMarket.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -54,8 +57,27 @@ public sealed class B2BPaymentFailedCallbackHttpTests
             await using (var setupDb = new AppDbContext(options))
             {
                 await setupDb.Database.MigrateAsync();
-                var created = Payment.CreateForPurchaseOrder(
+                await setupDb.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE [dbo].[SupplierPurchaseOrders] NOCHECK CONSTRAINT ALL;");
+                var now = DateTime.UtcNow;
+                var purchaseOrder = SupplierPurchaseOrder.Submit(
+                    BusinessId.New(),
+                    BranchId.New(),
+                    BusinessId.New(),
                     Guid.NewGuid(),
+                    Guid.NewGuid(),
+                    ProductId.New(),
+                    orderedUnits: 5,
+                    unitPrice: 25m,
+                    currency: "TRY",
+                    commissionRate: 5m,
+                    nowUtc: now);
+                purchaseOrder.Accept(now.AddSeconds(1));
+                purchaseOrder.RecordReceipt(5, now.AddSeconds(2));
+                setupDb.SupplierPurchaseOrders.Add(purchaseOrder);
+
+                var created = Payment.CreateForPurchaseOrder(
+                    purchaseOrder.Id,
                     Money.Create(125m, Currency.TRY),
                     PaymentMethod.Card,
                     5m);
@@ -83,7 +105,7 @@ public sealed class B2BPaymentFailedCallbackHttpTests
             builder.Services.AddSingleton<IPaymentGateway>(gateway);
 
             var app = builder.Build();
-            app.MapB2BPurchaseOrderPaymentEndpoints();
+            app.MapB2BPurchaseOrderPaymentCallbackEndpoint();
             await app.StartAsync();
 
             using var handler = new HttpClientHandler { AllowAutoRedirect = false };
@@ -109,7 +131,8 @@ public sealed class B2BPaymentFailedCallbackHttpTests
                 Assert.Equal(2, gateway.VerificationCalls);
 
                 await using var verifyDb = new AppDbContext(options);
-                var persisted = await verifyDb.Payments.SingleAsync(x => x.Id.Value == paymentId);
+                var persisted = await verifyDb.Payments
+                    .SingleAsync(x => x.Id == PaymentId.Create(paymentId));
                 Assert.Equal(PaymentStatus.Failed, persisted.Status);
             }
             finally
