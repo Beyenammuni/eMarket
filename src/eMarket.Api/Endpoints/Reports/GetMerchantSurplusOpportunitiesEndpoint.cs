@@ -56,6 +56,10 @@ public static class GetMerchantSurplusOpportunitiesEndpoint
                         BranchId = branchId,
                         AsOfUtc = asOfUtc,
                         Method = "30-day observed sales rate; 14-day planning horizon; 30-day minimum stock cover.",
+                        InventoryBasis = "Verified, unblocked, unexpired inventory lots only; untracked aggregate stock is excluded.",
+                        ExcludedUntrackedStockUnits = signals.Sum(signal => signal.ExcludedUntrackedStockUnits),
+                        ProductsWithExcludedUntrackedStock = signals.Count(signal => signal.ExcludedUntrackedStockUnits > 0),
+                        LotInventoryMismatchUnits = signals.Sum(signal => signal.LotInventoryMismatchUnits),
                         IsExpiryAware = false,
                         IsMeasuredWasteReduction = false,
                         Opportunities = opportunities
