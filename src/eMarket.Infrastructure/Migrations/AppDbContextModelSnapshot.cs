@@ -1234,6 +1234,61 @@ namespace eMarket.Infrastructure.Migrations
                         t.HasCheckConstraint("CK_OrderLotAllocations_Quantity", "[Quantity] > 0"));
                 });
 
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryWriteOff", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InventoryLotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InventoryLotId");
+
+                    b.HasIndex("BusinessId", "BranchId", "CreatedAtUtc");
+
+                    b.HasIndex("BusinessId", "RequestId")
+                        .IsUnique();
+
+                    b.ToTable("InventoryWriteOffs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryWriteOffs_Quantity", "[Quantity] > 0");
+                            t.HasCheckConstraint("CK_InventoryWriteOffs_Reason", "[Reason] BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
                 {
                     b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
