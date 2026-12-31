@@ -65,7 +65,7 @@ internal sealed class AddToCartCommandHandler
         }
 
         var unitPrice = product.Price;
-        var availableStock = product.StockQuantity;
+        var availableStock = 0;
         Guid? variantId = null;
         string? variantName = null;
 
@@ -80,9 +80,14 @@ internal sealed class AddToCartCommandHandler
             variantId = variant.Id;
             variantName = variant.Name;
             unitPrice = Money.Create(variant.Price, product.Price.Currency);
-            availableStock = variant.StockQuantity;
+            availableStock = 0;
         }
-        Console.WriteLine($"ProductId: {request.ProductId}, VariantId: {request.VariantId}");
+        var stockAvailability = await _productRepository.GetStockAvailabilityAsync(
+            [product.Id], cancellationToken: cancellationToken);
+        availableStock = stockAvailability
+            .Where(item => item.VariantId == variantId)
+            .Select(item => item.AvailableQuantity)
+            .FirstOrDefault();
 
         var cart = await _cartRepository.GetActiveByUserAsync(
             userId,

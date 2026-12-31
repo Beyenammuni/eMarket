@@ -1615,6 +1615,82 @@ namespace eMarket.Infrastructure.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
 
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryWriteOff", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("BusinessId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InventoryLotId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Reason")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("VariantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InventoryLotId");
+
+                    b.HasIndex("BusinessId", "BranchId", "CreatedAtUtc");
+
+                    b.HasIndex("BusinessId", "RequestId")
+                        .IsUnique();
+
+                    b.ToTable("InventoryWriteOffs", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InventoryWriteOffs_Quantity", "[Quantity] > 0");
+                            t.HasCheckConstraint("CK_InventoryWriteOffs_Reason", "[Reason] BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("eMarket.Domain.Inventory.Entities.InventoryLot", b =>
+                {
+                    b.Property<Guid>("Id").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ProductId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("VariantId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("LotCode").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<DateTime>("ReceivedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateOnly?>("ExpiryDate").HasColumnType("date");
+                    b.Property<int>("QuantityReceived").HasColumnType("int");
+                    b.Property<int>("QuantityRemaining").HasColumnType("int");
+                    b.Property<int>("ReservedQuantity").HasColumnType("int");
+                    b.Property<string>("StorageCondition").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<decimal?>("UnitCost").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<string>("CostCurrency").HasMaxLength(3).HasColumnType("nvarchar(3)");
+                    b.Property<DateTime?>("StorageVerifiedAtUtc").HasColumnType("datetime2");
+                    b.Property<bool>("IsBlocked").HasColumnType("bit");
+                    b.Property<string>("BlockReason").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<DateTime>("CreatedAtUtc").HasColumnType("datetime2");
+                    b.Property<DateTime>("UpdatedAtUtc").HasColumnType("datetime2");
+                    b.Property<byte[]>("RowVersion").IsRequired().IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
                     b.HasKey("Id");
 
                     b.HasIndex("ProductId");

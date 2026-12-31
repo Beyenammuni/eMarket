@@ -74,7 +74,12 @@ internal sealed class GetCartQueryHandler
                 continue;
             }
 
-            var availableStock = variant?.StockQuantity ?? product.StockQuantity;
+            var stockAvailability = await _productRepository.GetStockAvailabilityAsync(
+                [product.Id], cancellationToken: cancellationToken);
+            var availableStock = stockAvailability
+                .Where(stock => stock.VariantId == item.VariantId)
+                .Select(stock => stock.AvailableQuantity)
+                .FirstOrDefault();
             if (!ProductOptionSelection.AreStillValid(
                 product, item.SelectedOptionsJson, out var optionsAdditionalPrice))
             {
@@ -138,7 +143,7 @@ internal sealed class GetCartQueryHandler
                 ? product?.Variants.FirstOrDefault(x => x.Id == item.VariantId.Value)
                 : null;
             var stockQuantity = stockLimitByCartItemId.GetValueOrDefault(
-                item.Id, variant?.StockQuantity ?? product?.StockQuantity ?? 0);
+                item.Id, 0);
             var name = product?.Name.Value ?? "Ürün mevcut değil";
             if (variant is not null)
                 name = $"{name} - {variant.Name}";

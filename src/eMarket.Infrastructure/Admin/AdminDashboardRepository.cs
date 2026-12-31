@@ -30,12 +30,28 @@ public sealed class AdminDashboardRepository(AppDbContext context) : IAdminDashb
         var activeProducts = await context.Products
             .CountAsync(x => !x.IsDeleted && x.Status ==
             ProductStatus.Active, cancellationToken);
-        var lowStockProducts = await
-            context.Products.CountAsync(x => !x.IsDeleted && x.StockQuantity >
-            0 && x.StockQuantity <= 5, cancellationToken);
-        var outOfStockProducts = await
-            context.Products.CountAsync(x => !x.IsDeleted && x.StockQuantity
-            <= 0, cancellationToken);
+        var productsWithStock = context.Products
+            .AsNoTracking()
+            .Where(product => !product.IsDeleted)
+            .Select(product => new
+            {
+                product.Id,
+                AvailableQuantity = context.BranchInventories
+                    .Where(inventory =>
+                        inventory.ProductId == product.Id &&
+                        inventory.VariantId == null &&
+                        context.Branches.Any(branch =>
+                            branch.Id == inventory.BranchId && branch.IsActive))
+                    .Sum(inventory => (int?)(inventory.Quantity - inventory.ReservedQuantity)) ?? 0
+            });
+
+        var lowStockProducts = await productsWithStock.CountAsync(
+            product => product.AvailableQuantity > 0 &&
+                       product.AvailableQuantity <= 5,
+            cancellationToken);
+        var outOfStockProducts = await productsWithStock.CountAsync(
+            product => product.AvailableQuantity <= 0,
+            cancellationToken);
 
         var totalOrders = await context.Orders.CountAsync(cancellationToken);
         var ordersToday = await context.Orders.CountAsync(x => x.CreatedAt >= today, cancellationToken);

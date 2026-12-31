@@ -7,6 +7,7 @@ using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Categories;
 using eMarket.Domain.Catalog.Products;
    using eMarket.Domain.Catalog.Products.ValueObjects;
+using eMarket.Domain.Inventory.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Infrastructure.Persistence.Repositories;
@@ -106,7 +107,8 @@ public sealed class ProductRepository : IProductRepository
         bool sortDescending,
         CancellationToken cancellationToken = default,
         bool activeOnly = false,
-        bool inStockOnly = false)
+        bool inStockOnly = false,
+        Guid? branchId = null)
     {
         var query = _context.Products
             .AsNoTracking()
@@ -121,9 +123,18 @@ public sealed class ProductRepository : IProductRepository
 
         if (inStockOnly)
         {
-            query = query.Where(x =>
-                x.Variants.Any(v => v.IsActive && v.StockQuantity > 0) ||
-                (!x.Variants.Any(v => v.IsActive) && x.StockQuantity > 0));
+            var availableInventory = GetSellableInventoryQuery(branchId);
+
+            query = query.Where(product =>
+                product.Variants.Any(variant =>
+                    variant.IsActive &&
+                    availableInventory.Any(inventory =>
+                        inventory.ProductId == product.Id &&
+                        inventory.VariantId == variant.Id)) ||
+                (!product.Variants.Any(variant => variant.IsActive) &&
+                    availableInventory.Any(inventory =>
+                        inventory.ProductId == product.Id &&
+                        inventory.VariantId == null)));
         }
 
         // Business isolation
@@ -181,6 +192,113 @@ public sealed class ProductRepository : IProductRepository
         return (items, totalCount);
     }
 
+    public async Task<IReadOnlyCollection<ProductStockAvailability>> GetStockAvailabilityAsync(
+        IReadOnlyCollection<ProductId> productIds,
+        Guid? branchId = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(productIds);
+        var requestedIds = productIds.Distinct().ToArray();
+        if (requestedIds.Length == 0)
+            return [];
+
+        var inventoryQuery = _context.BranchInventories
+            .AsNoTracking()
+            .Where(inventory =>
+                requestedIds.Contains(inventory.ProductId) &&
+                _context.Branches.Any(branch =>
+                    branch.Id == inventory.BranchId && branch.IsActive));
+
+        var lotQuery = _context.InventoryLots
+            .AsNoTracking()
+            .Where(lot =>
+                requestedIds.Contains(lot.ProductId) &&
+                _context.Branches.Any(branch =>
+                    branch.Id == lot.BranchId && branch.IsActive));
+
+        if (branchId.HasValue)
+        {
+            var selectedBranchId = eMarket.Domain.Businesses.BranchId.Create(branchId.Value);
+            inventoryQuery = inventoryQuery.Where(
+                inventory => inventory.BranchId == selectedBranchId);
+            lotQuery = lotQuery.Where(lot => lot.BranchId == selectedBranchId);
+        }
+
+        var inventories = await inventoryQuery.ToListAsync(cancellationToken);
+        if (inventories.Count == 0)
+            return [];
+
+        var lots = await lotQuery.ToListAsync(cancellationToken);
+        var asOfDate = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var sellableByBranch = inventories.Select(inventory =>
+        {
+            var matchingLots = lots.Where(lot =>
+                lot.BranchId == inventory.BranchId &&
+                lot.ProductId == inventory.ProductId &&
+                lot.VariantId == inventory.VariantId).ToArray();
+
+            var trackedAvailable = matchingLots.Sum(lot => lot.AvailableQuantity);
+            var legacyAvailable = Math.Max(
+                0, inventory.AvailableQuantity - trackedAvailable);
+            var eligibleLotAvailable = matchingLots
+                .Where(lot => lot.IsEligibleForRecommendation(asOfDate, 0))
+                .Sum(lot => lot.AvailableQuantity);
+
+            return new
+            {
+                inventory.ProductId,
+                inventory.VariantId,
+                AvailableQuantity = Math.Min(
+                    inventory.AvailableQuantity,
+                    legacyAvailable + eligibleLotAvailable)
+            };
+        });
+
+        return sellableByBranch
+            .GroupBy(item => new { item.ProductId, item.VariantId })
+            .Select(group => new ProductStockAvailability(
+                group.Key.ProductId.Value,
+                group.Key.VariantId,
+                group.Max(item => item.AvailableQuantity)))
+            .ToArray();
+    }
+
+    private IQueryable<BranchInventory> GetSellableInventoryQuery(Guid? branchId = null)
+    {
+        var asOfDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        var query = _context.BranchInventories
+            .AsNoTracking()
+            .Where(inventory =>
+                inventory.Quantity > inventory.ReservedQuantity &&
+                _context.Branches.Any(branch =>
+                    branch.Id == inventory.BranchId && branch.IsActive));
+
+        if (branchId.HasValue)
+        {
+            var selectedBranchId = eMarket.Domain.Businesses.BranchId.Create(branchId.Value);
+            query = query.Where(inventory => inventory.BranchId == selectedBranchId);
+        }
+
+        return query.Where(inventory =>
+            (inventory.Quantity - inventory.ReservedQuantity) >
+                (_context.InventoryLots
+                    .Where(lot =>
+                        lot.BranchId == inventory.BranchId &&
+                        lot.ProductId == inventory.ProductId &&
+                        lot.VariantId == inventory.VariantId)
+                    .Sum(lot => (int?)(lot.QuantityRemaining - lot.ReservedQuantity)) ?? 0)
+            ||
+            _context.InventoryLots.Any(lot =>
+                lot.BranchId == inventory.BranchId &&
+                lot.ProductId == inventory.ProductId &&
+                lot.VariantId == inventory.VariantId &&
+                !lot.IsBlocked &&
+                lot.StorageVerifiedAtUtc.HasValue &&
+                (!lot.ExpiryDate.HasValue || lot.ExpiryDate.Value >= asOfDate) &&
+                lot.QuantityRemaining > lot.ReservedQuantity));
+    }
+
     public async Task<List<Product>> GetByIdsAsync(
         IReadOnlyCollection<ProductId> ids,
         BusinessId businessId,
@@ -218,8 +336,11 @@ public sealed class ProductRepository : IProductRepository
 
         if (criteria.InStockOnly)
         {
-            query = query.Where(
-                x => x.StockQuantity > 0);
+            var sellableInventory = GetSellableInventoryQuery();
+            query = query.Where(product =>
+                sellableInventory.Any(inventory =>
+                    inventory.ProductId == product.Id &&
+                    inventory.VariantId == null));
         }
 
         if (!string.IsNullOrWhiteSpace(criteria.SearchTerm))
@@ -354,7 +475,11 @@ public sealed class ProductRepository : IProductRepository
 
         if (criteria.InStockOnly)
         {
-            query = query.Where(x => x.StockQuantity > 0);
+            var sellableInventory = GetSellableInventoryQuery();
+            query = query.Where(product =>
+                sellableInventory.Any(inventory =>
+                    inventory.ProductId == product.Id &&
+                    inventory.VariantId == null));
         }
         if (criteria.BusinessId is not null)
         {
@@ -409,8 +534,16 @@ public sealed class ProductRepository : IProductRepository
 
             "stock" =>
                 criteria.SortDescending
-                    ? query.OrderByDescending(x => x.StockQuantity)
-                    : query.OrderBy(x => x.StockQuantity),
+                    ? query.OrderByDescending(x => _context.BranchInventories
+                        .Where(inventory => inventory.ProductId == x.Id &&
+                            inventory.VariantId == null &&
+                            _context.Branches.Any(branch => branch.Id == inventory.BranchId && branch.IsActive))
+                        .Sum(inventory => (int?)(inventory.Quantity - inventory.ReservedQuantity)) ?? 0)
+                    : query.OrderBy(x => _context.BranchInventories
+                        .Where(inventory => inventory.ProductId == x.Id &&
+                            inventory.VariantId == null &&
+                            _context.Branches.Any(branch => branch.Id == inventory.BranchId && branch.IsActive))
+                        .Sum(inventory => (int?)(inventory.Quantity - inventory.ReservedQuantity)) ?? 0),
 
             "createdat" =>
                 criteria.SortDescending

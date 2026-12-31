@@ -40,11 +40,20 @@ public sealed class NutritionRecommendationService(
         }
         while ((page - 1) * pageSize < totalCount);
 
+        var stockAvailability = await productRepository.GetStockAvailabilityAsync(
+            candidates.Select(product => product.Id).ToArray(),
+            cancellationToken: cancellationToken);
+        var availableProductIds = stockAvailability
+            .Where(item => item.VariantId is null && item.AvailableQuantity > 0)
+            .Select(item => item.ProductId)
+            .ToHashSet();
+
         var limit = Math.Clamp(take, 1, 50);
         var ranked = engine.Recommend(
             candidates,
             healthProfile,
-            maxBudget.HasValue ? 50 : limit);
+            maxBudget.HasValue ? 50 : limit,
+            availableProductIds);
 
         if (!maxBudget.HasValue)
             return ranked;

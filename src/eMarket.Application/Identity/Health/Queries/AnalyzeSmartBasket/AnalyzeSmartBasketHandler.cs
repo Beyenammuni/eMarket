@@ -104,14 +104,16 @@ internal sealed class AnalyzeSmartBasketHandler(
             var dietaryStatuses = dietaryResult.Preferences
                 .Select(result => $"{result.Preference}:{result.Status}")
                 .ToArray();
+            var stockAvailability = await productRepository.GetStockAvailabilityAsync(
+                [product.Id], cancellationToken: cancellationToken);
             var isAvailable = !product.IsDeleted &&
                 product.Status == ProductStatus.Active &&
-                (cartItem.VariantId is null
-                    ? product.StockQuantity > 0
-                    : product.Variants.Any(variant =>
-                        variant.Id == cartItem.VariantId.Value &&
-                        variant.IsActive &&
-                        variant.StockQuantity > 0));
+                stockAvailability.Any(stock =>
+                    stock.VariantId == cartItem.VariantId &&
+                    stock.AvailableQuantity > 0) &&
+                (!cartItem.VariantId.HasValue ||
+                    product.Variants.Any(variant =>
+                        variant.Id == cartItem.VariantId.Value && variant.IsActive));
             var needsReview = allergenResult.Status != AllergenSafetyStatus.NoKnownConflict ||
                 dietaryResult.Preferences.Any(result =>
                     result.Status != DietaryCompatibilityStatus.Compatible) ||

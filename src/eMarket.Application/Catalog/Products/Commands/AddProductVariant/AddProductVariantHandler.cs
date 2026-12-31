@@ -64,12 +64,19 @@ internal sealed class AddProductVariantHandler
                 ProductErrors.NotFound);
         }
 
+        if (request.StockQuantity != 0)
+        {
+            return Result<Guid>.Failure(new Error(
+                "Inventory.VariantStockMustUseLot",
+                "Variant stock must be received through a branch inventory lot."));
+        }
+
         var variant = ProductVariant.Create(
             product.Id,
             request.Name,
             request.Sku,
             request.Price,
-            request.StockQuantity);
+            0);
 
         var addResult = product.AddVariant(variant);
 
@@ -78,8 +85,7 @@ internal sealed class AddProductVariantHandler
             return Result<Guid>.Failure(addResult.Error);
         }
 
-        await _unitOfWork.SaveChangesAsync(
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Success(variant.Id);
     }

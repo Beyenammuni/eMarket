@@ -1,5 +1,6 @@
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Payments;
+using eMarket.Domain.Sales.Orders;
 using Microsoft.EntityFrameworkCore;
 
 namespace eMarket.Infrastructure.Persistence.Repositories;
@@ -34,7 +35,7 @@ public sealed class PaymentRepository : IPaymentRepository
     {
         var order = await _context.Orders
             .AsNoTracking()
-            .Where(x => x.Id.Value == orderId)
+            .Where(x => x.Id == OrderId.Create(orderId))
             .Select(x => new { x.Id, x.CheckoutId })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -51,14 +52,14 @@ public sealed class PaymentRepository : IPaymentRepository
             .AsNoTracking()
             .Where(x => x.CheckoutId == order.CheckoutId)
             .OrderBy(x => x.Id)
-            .Select(x => x.Id.Value)
+            .Select(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (primaryOrderId == Guid.Empty)
+        if (primaryOrderId is null)
             return null;
 
         return await _context.Payments
-            .FirstOrDefaultAsync(x => x.OrderId == primaryOrderId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.OrderId == primaryOrderId.Value, cancellationToken);
     }
 
     public async Task<Payment?> GetBySubscriptionIdAsync(
@@ -70,6 +71,7 @@ public sealed class PaymentRepository : IPaymentRepository
             .OrderByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(x => x.SubscriptionId == subscriptionId, cancellationToken);
     }
 
     public async Task<Payment?> GetByProviderPaymentIdAsync(

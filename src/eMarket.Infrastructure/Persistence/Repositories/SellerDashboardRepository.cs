@@ -94,17 +94,30 @@ public sealed class SellerDashboardRepository(
                 x => x.Status == ProductStatus.Active,
                 cancellationToken);
 
-        var lowStockProducts =
-            await sellerProducts.CountAsync(
-                x =>
-                    x.StockQuantity > 0 &&
-                    x.StockQuantity <= 5,
-                cancellationToken);
+        var availableInventory = context.BranchInventories
+            .AsNoTracking()
+            .Where(inventory =>
+                inventory.VariantId == null &&
+                context.Branches.Any(branch =>
+                    branch.Id == inventory.BranchId &&
+                    branch.IsActive &&
+                    businessIds.Contains(branch.BusinessId)));
 
-        var outOfStockProducts =
-            await sellerProducts.CountAsync(
-                x => x.StockQuantity <= 0,
-                cancellationToken);
+        var productsWithStock = sellerProducts.Select(product => new
+        {
+            product.Id,
+            AvailableQuantity = availableInventory
+                .Where(inventory => inventory.ProductId == product.Id)
+                .Sum(inventory => (int?)(inventory.Quantity - inventory.ReservedQuantity)) ?? 0
+        });
+
+        var lowStockProducts = await productsWithStock.CountAsync(
+            item => item.AvailableQuantity > 0 && item.AvailableQuantity <= 5,
+            cancellationToken);
+
+        var outOfStockProducts = await productsWithStock.CountAsync(
+            item => item.AvailableQuantity <= 0,
+            cancellationToken);
 
 
         var sellerProductIds = await sellerProducts

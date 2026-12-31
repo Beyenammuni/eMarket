@@ -66,19 +66,30 @@ public sealed class GetStorePerformanceReportQueryHandler
             .Distinct()
             .ToList();
 
+        var standaloneOrderIds = checkoutIds
+            .Select(OrderId.Create)
+            .ToArray();
+
         var checkoutOrderReferences = await _dbContext.Orders
             .AsNoTracking()
-            .Where(order => checkoutIds.Contains(order.CheckoutId ?? order.Id.Value))
+            .Where(order =>
+                (order.CheckoutId.HasValue && checkoutIds.Contains(order.CheckoutId.Value)) ||
+                (!order.CheckoutId.HasValue && standaloneOrderIds.Contains(order.Id)))
+            .OrderBy(order => order.Id)
+            .Select(order => new { order.Id, order.CheckoutId })
+            .ToListAsync(cancellationToken);
+
+        var checkoutOrderKeys = checkoutOrderReferences
             .Select(order => new
             {
                 OrderId = order.Id.Value,
                 CheckoutId = order.CheckoutId ?? order.Id.Value
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
-        var primaryOrderIdsByCheckout = checkoutOrderReferences
+        var primaryOrderIdsByCheckout = checkoutOrderKeys
             .GroupBy(order => order.CheckoutId)
-            .ToDictionary(group => group.Key, group => group.Min(order => order.OrderId));
+            .ToDictionary(group => group.Key, group => group.First().OrderId);
 
         var primaryOrderIds = primaryOrderIdsByCheckout.Values.Distinct().ToList();
 
@@ -109,7 +120,7 @@ public sealed class GetStorePerformanceReportQueryHandler
                 paymentIds.Contains(entry.SourceId))
             .ToDictionaryAsync(entry => entry.SourceId, entry => entry.PlatformRevenueAmount, cancellationToken);
 
-        var checkoutOrderCounts = checkoutOrderReferences
+        var checkoutOrderCounts = checkoutOrderKeys
             .GroupBy(order => order.CheckoutId)
             .ToDictionary(group => group.Key, group => group.Count());
 

@@ -17,7 +17,8 @@ public sealed class NutritionRecommendationEngine(
     public IReadOnlyCollection<NutritionRecommendation> Recommend(
         IEnumerable<Product> products,
         CustomerHealthProfile healthProfile,
-        int take = 20)
+        int take = 20,
+        IReadOnlySet<Guid>? availableProductIds = null)
     {
         ArgumentNullException.ThrowIfNull(products);
         ArgumentNullException.ThrowIfNull(healthProfile);
@@ -30,7 +31,9 @@ public sealed class NutritionRecommendationEngine(
             .Where(product =>
                 !product.IsDeleted &&
                 product.Status == ProductStatus.Active &&
-                product.StockQuantity > 0)
+                (availableProductIds is null
+                    ? product.StockQuantity > 0
+                    : availableProductIds.Contains(product.Id.Value)))
             .Where(product => product.NutritionProfile is { IsVerified: true })
             .Select(product => CreateCandidate(product, healthProfile))
             .Where(candidate => candidate is not null)

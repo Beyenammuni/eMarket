@@ -19,6 +19,7 @@ internal sealed class CreateProductCommandHandler
         Result<CreateProductResponse>>
 {
     private readonly IProductRepository _productRepository;
+    private readonly ICategoryRepository _categoryRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IBusinessAuthorization _authorization;
@@ -27,6 +28,7 @@ internal sealed class CreateProductCommandHandler
 
     public CreateProductCommandHandler(
         IProductRepository productRepository,
+        ICategoryRepository categoryRepository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
         IBusinessAuthorization authorization,
@@ -34,6 +36,7 @@ internal sealed class CreateProductCommandHandler
         ISellerPlanUsageLimitService usageLimitService)
     {
         _productRepository = productRepository;
+        _categoryRepository = categoryRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _authorization = authorization;
@@ -77,8 +80,13 @@ internal sealed class CreateProductCommandHandler
                 $"Your current plan allows up to {limits.MaxProducts} active catalog products. Upgrade your plan to add another product."));
         }
 
-        var categoryId =
-            CategoryId.Create(request.CategoryId);
+        var categoryId = CategoryId.Create(request.CategoryId);
+        var category = await _categoryRepository.GetByIdAsync(
+            categoryId, businessId, cancellationToken);
+        if (category is null || category.Status != CategoryStatus.Active)
+        {
+            return Result<CreateProductResponse>.Failure(ProductErrors.CategoryNotFound);
+        }
 
         var name =
             ProductName.Create(request.Name);

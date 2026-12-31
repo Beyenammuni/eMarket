@@ -42,7 +42,13 @@ public interface IProductRepository
         bool sortDescending,
         CancellationToken cancellationToken = default,
         bool activeOnly = false,
-        bool inStockOnly = false);
+        bool inStockOnly = false,
+        Guid? branchId = null);
+
+    Task<IReadOnlyCollection<ProductStockAvailability>> GetStockAvailabilityAsync(
+        IReadOnlyCollection<ProductId> productIds,
+        Guid? branchId = null,
+        CancellationToken cancellationToken = default);
 
     Task<List<Product>> GetByIdsAsync(
         IReadOnlyCollection<ProductId> ids,
@@ -56,3 +62,9 @@ public interface IProductRepository
     ShoppingProductSearchCriteria criteria,
     CancellationToken cancellationToken = default);
 }
+
+
+public sealed record ProductStockAvailability(
+    Guid ProductId,
+    Guid? VariantId,
+    int AvailableQuantity);
