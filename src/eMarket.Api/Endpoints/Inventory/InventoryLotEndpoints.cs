@@ -34,10 +34,24 @@ public static class InventoryLotEndpoints
             if (branch is null)
                 return Results.BadRequest(new { Error = "The branch is not active or does not belong to this business." });
 
-            var product = await db.Products.FirstOrDefaultAsync(x =>
-                x.Id.Value == request.ProductId && x.BusinessId == businessId && !x.IsDeleted, ct);
+            var product = await db.Products
+                .Include(x => x.Variants)
+                .FirstOrDefaultAsync(x =>
+                    x.Id.Value == request.ProductId &&
+                    x.BusinessId == businessId &&
+                    !x.IsDeleted, ct);
             if (product is null)
                 return Results.BadRequest(new { Error = "The product does not belong to this business." });
+
+            if (request.VariantId.HasValue &&
+                !product.Variants.Any(variant =>
+                    variant.Id == request.VariantId.Value && variant.IsActive))
+            {
+                return Results.BadRequest(new
+                {
+                    Error = "The selected variant is not active or does not belong to this product."
+                });
+            }
 
             try
             {
