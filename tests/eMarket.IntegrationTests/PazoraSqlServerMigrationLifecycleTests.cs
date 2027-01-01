@@ -19,8 +19,8 @@ namespace eMarket.IntegrationTests;
 
 public sealed class PazoraSqlServerMigrationLifecycleTests
 {
-    private const string LatestMigration = "20261227220000_AddProducerOfferBranchCoverage";
-    private const string PreviousMigration = "20261227210000_AddSupplierPurchaseOrderEtaTracking";
+    private const string LatestMigration = "20270101000000_RepairSupplierPurchaseOrderDestinationBranchIndex";
+    private const string PreviousMigration = "20261229210000_AddCommissionSnapshot";
 
     [Fact]
     public async Task SqlServer_MigratesAndRunsFefoOrderCancellationRestorationLifecycle()
@@ -93,6 +93,8 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             await db.Database.MigrateAsync();
             var applied = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
             Assert.Contains(LatestMigration, applied);
+            Assert.True(await HasExpectedDestinationBranchIndexAsync(db),
+                "DestinationBranchId index must be non-unique, unfiltered, nonclustered, and a single ascending key.");
 
             var schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("InventoryLots", schemaObjects);
@@ -111,6 +113,8 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             Assert.DoesNotContain("ProducerSupplyOfferBranchCoverages", schemaObjects);
 
             await db.Database.MigrateAsync();
+            Assert.True(await HasExpectedDestinationBranchIndexAsync(db),
+                "DestinationBranchId index must be restored after migration re-application.");
             schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("OrderLotAllocations", schemaObjects);
             Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
@@ -307,6 +311,49 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             names.Add(reader.GetString(0));
 
         return names;
+    }
+
+
+    private static async Task<bool> HasExpectedDestinationBranchIndexAsync(AppDbContext db)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = """
+            SELECT CASE WHEN EXISTS (
+                SELECT 1
+                FROM sys.indexes AS i
+                WHERE i.[object_id] = OBJECT_ID(N'[dbo].[SupplierPurchaseOrders]')
+                  AND i.[name] = N'IX_SupplierPurchaseOrders_DestinationBranchId'
+                  AND i.[type] = 2
+                  AND i.[is_unique] = 0
+                  AND i.[has_filter] = 0
+                  AND i.[is_disabled] = 0
+                  AND (
+                      SELECT COUNT(*)
+                      FROM sys.index_columns AS all_ic
+                      WHERE all_ic.[object_id] = i.[object_id]
+                        AND all_ic.[index_id] = i.[index_id]
+                  ) = 1
+                  AND EXISTS (
+                      SELECT 1
+                      FROM sys.index_columns AS ic
+                      INNER JOIN sys.columns AS c
+                          ON c.[object_id] = ic.[object_id]
+                         AND c.[column_id] = ic.[column_id]
+                      WHERE ic.[object_id] = i.[object_id]
+                        AND ic.[index_id] = i.[index_id]
+                        AND ic.[key_ordinal] = 1
+                        AND ic.[is_included_column] = 0
+                        AND ic.[is_descending_key] = 0
+                        AND c.[name] = N'DestinationBranchId'
+                  )
+            ) THEN 1 ELSE 0 END;
+            """;
+
+        if (command.Connection!.State != System.Data.ConnectionState.Open)
+            await command.Connection.OpenAsync();
+
+        var result = await command.ExecuteScalarAsync();
+        return Convert.ToInt32(result) == 1;
     }
 
     private static async Task OpenWithRetryAsync(SqlConnection connection)
