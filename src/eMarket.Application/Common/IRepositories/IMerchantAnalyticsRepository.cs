@@ -38,7 +38,7 @@ public interface IMerchantAnalyticsRepository
     Task<IReadOnlyList<MerchantProductSignal>> GetProductSignalsAsync(Guid businessId, Guid? branchId, DateTime asOfUtc, CancellationToken cancellationToken = default);
 }
 
-public sealed record MerchantProductSignal(Guid ProductId, string ProductName, int AvailableStock, int UnitsLast30Days, int UnitsPrevious30Days);
+public sealed record MerchantProductSignal(Guid ProductId, string ProductName, int AvailableStock, int UnitsLast30Days, int UnitsPrevious30Days, int ExcludedUntrackedStockUnits = 0, int LotInventoryMismatchUnits = 0);
 
 public sealed class MerchantBranchScopeException(string message) : Exception(message)
 {

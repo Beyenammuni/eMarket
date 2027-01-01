@@ -40,6 +40,12 @@ public sealed class SellerPlanSubscriptionConfiguration
 
         builder.HasIndex(x => x.BusinessId);
 
+        builder.HasIndex(
+                x => new { x.BusinessId, x.SellerPlanId },
+                "IX_SellerPlanSubscriptions_Business_Plan_Pending")
+            .IsUnique()
+            .HasFilter("[Status] = 'Pending'");
+
         builder.HasIndex(x => new
         {
             x.BusinessId,

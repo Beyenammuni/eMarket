@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [ main, develop, feature/pazora-surplus-opportunities, feature/pazora-b2b-purchase-orders, feature/pazora-unified-revenue-ledger, feature/pazora-b2b-iyzico-checkout, feature/pazora-b2b-refunds, feature/admin-business-moderation-queue, feat/research-demand-simulation-v2, feat/pazora-commercial-validation-foundation ]
+    branches: [ main, develop, 'reliability/**', feature/pazora-surplus-opportunities, feature/pazora-b2b-purchase-orders, feature/pazora-unified-revenue-ledger, feature/pazora-b2b-iyzico-checkout, feature/pazora-b2b-refunds, feature/admin-business-moderation-queue, feat/research-demand-simulation-v2, feat/pazora-commercial-validation-foundation ]
   pull_request:
-    branches: [ main, develop, feature/pazora-revenue-model-foundation, feature/pazora-b2b-purchase-orders, feature/pazora-unified-revenue-ledger, feature/pazora-b2b-iyzico-checkout, fix/iyzico-marketplace-sandbox-readiness, feature/retail-data-quality-phase1, feature/retail-product-demand-forecasting, feature/retail-demand-backtesting, feature/retail-inbound-supply-position, feature/retail-supplier-procurement-terms, feat/research-demand-simulation-v2, fix/pazora-retail-engine-hardening-on-research-v2 ]
+    branches: [ main, develop, reliability/h5-unpaid-order-expiration, feature/pazora-revenue-model-foundation, feature/pazora-b2b-purchase-orders, feature/pazora-unified-revenue-ledger, feature/pazora-b2b-iyzico-checkout, fix/iyzico-marketplace-sandbox-readiness, feature/retail-data-quality-phase1, feature/retail-product-demand-forecasting, feature/retail-demand-backtesting, feature/retail-inbound-supply-position, feature/retail-supplier-procurement-terms, feat/research-demand-simulation-v2, fix/pazora-retail-engine-hardening-on-research-v2 ]
 
 permissions:
   contents: read

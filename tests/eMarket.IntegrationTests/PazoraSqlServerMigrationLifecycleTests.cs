@@ -1,4 +1,4 @@
-using eMarket.Application.Sales.Orders.Services;
+﻿using eMarket.Application.Sales.Orders.Services;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
@@ -259,7 +259,7 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
 
             Assert.True(releaseResult.IsSuccess);
             var repeatedRelease = await releaseService.ReleaseAsync(persistedOrder);
-            Assert.True(repeatedRelease.IsFailure);
+            Assert.True(repeatedRelease.IsSuccess);
 
             db.ChangeTracker.Clear();
             var restoredOrder = await db.Orders.SingleAsync(x => x.Id == order.Id);

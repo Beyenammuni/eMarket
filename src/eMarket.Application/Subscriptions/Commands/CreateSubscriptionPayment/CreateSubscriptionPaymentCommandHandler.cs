@@ -207,7 +207,13 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
 
             if (existingPayment.Status == PaymentStatus.Pending)
             {
-                payment = existingPayment;
+                // A pending reservation means a provider initialization may
+                // already be in flight or its outcome may be unknown. Never
+                // initialize another recurring checkout for the same attempt.
+                return Result<CreateSubscriptionPaymentResponse>.Failure(
+                    new Error(
+                        "Payment.InitializationInProgress",
+                        "A payment attempt already exists for this subscription. Check its status or contact support before retrying."));
             }
             else
             {
@@ -346,6 +352,30 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
         var callbackUrl =
     $"{request.ReturnUrl}?paymentId={payment.Id.Value}";
 
+        // Persist a single pending attempt before calling iyzico. A filtered
+        // unique index on (SubscriptionId) for Pending rows arbitrates concurrent
+        // requests at the database boundary.
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            var winningAttempt = await _paymentRepository.GetBySubscriptionIdAsync(
+                subscription.Id.Value,
+                cancellationToken);
+
+            if (winningAttempt?.Status == PaymentStatus.Pending)
+            {
+                return Result<CreateSubscriptionPaymentResponse>.Failure(
+                    new Error(
+                        "Payment.InitializationInProgress",
+                        "A payment attempt is already being initialized for this subscription."));
+            }
+
+            throw;
+        }
+
         var gatewayResult =
     await _subscriptionPaymentGateway.CreateCheckoutFormAsync(
         new SubscriptionPaymentGatewayRequest(
@@ -374,19 +404,64 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
 
         if (!gatewayResult.IsSuccess)
         {
+            // Preserve any provider token returned alongside an error. The
+            // request outcome may be ambiguous, so never mark it Failed or
+            // automatically initialize another provider checkout.
+            if (!string.IsNullOrWhiteSpace(gatewayResult.Token))
+            {
+                var uncertainSession = payment.SetCheckoutSession(
+                    gatewayResult.Token,
+                    DateTime.UtcNow.AddMinutes(30));
+
+                if (uncertainSession.IsSuccess)
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+
             return Result<CreateSubscriptionPaymentResponse>.Failure(
                 new Error(
-                    "Payment.ProviderFailed",
+                    "Payment.InitializationUnknown",
                     gatewayResult.Error ??
-                    "Payment provider failed."));
+                    "The provider did not confirm whether checkout initialization completed. The attempt is reserved for reconciliation."));
         }
-        if (string.IsNullOrWhiteSpace(
-        gatewayResult.PricingPlanReferenceCode))
+
+        if (string.IsNullOrWhiteSpace(gatewayResult.Token))
         {
             return Result<CreateSubscriptionPaymentResponse>.Failure(
                 new Error(
+                    "Payment.InvalidProviderResponse",
+                    "The provider did not return a checkout token. The attempt is reserved for reconciliation."));
+        }
+
+        // Persist the provider token as soon as it is available, even if
+        // later metadata validation fails. This gives reconciliation a durable
+        // provider reference without ever issuing a second checkout.
+        var checkoutSessionResult = payment.SetCheckoutSession(
+            gatewayResult.Token,
+            DateTime.UtcNow.AddMinutes(30));
+
+        if (checkoutSessionResult.IsFailure)
+        {
+            return Result<CreateSubscriptionPaymentResponse>.Failure(
+                checkoutSessionResult.Error);
+        }
+
+        if (string.IsNullOrWhiteSpace(gatewayResult.CheckoutFormContent))
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result<CreateSubscriptionPaymentResponse>.Failure(
+                new Error(
+                    "Payment.InvalidProviderResponse",
+                    "The provider returned a token but no checkout form. The token was retained for reconciliation."));
+        }
+
+        if (string.IsNullOrWhiteSpace(
+        gatewayResult.PricingPlanReferenceCode))
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Result<CreateSubscriptionPaymentResponse>.Failure(
+                new Error(
                     "Payment.PricingPlanReferenceMissing",
-                    "The iyzico pricing plan reference is missing."));
+                    "The iyzico pricing plan reference is missing. The provider token was retained for reconciliation."));
         }
 
         var planResult =
@@ -395,9 +470,11 @@ internal sealed class CreateSubscriptionPaymentCommandHandler
 
         if (planResult.IsFailure)
         {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
             return Result<CreateSubscriptionPaymentResponse>.Failure(
                 planResult.Error);
         }
+
         await _unitOfWork.SaveChangesAsync(
             cancellationToken);
 

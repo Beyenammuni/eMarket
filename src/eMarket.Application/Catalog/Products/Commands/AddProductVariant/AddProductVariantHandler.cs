@@ -4,8 +4,6 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.Variants;
-using eMarket.Domain.Inventory.Entities;
-using Microsoft.EntityFrameworkCore;
 using eMarket.SharedKernel.Results;
 using MediatR;
 
@@ -18,20 +16,17 @@ internal sealed class AddProductVariantHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly IBusinessAuthorization _authorization;
-    private readonly IBusinessDbContext _businessDbContext;
 
     public AddProductVariantHandler(
         IProductRepository productRepository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        IBusinessAuthorization authorization,
-        IBusinessDbContext businessDbContext)
+        IBusinessAuthorization authorization)
     {
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _authorization = authorization;
-        _businessDbContext = businessDbContext;
     }
 
     public async Task<Result<Guid>> Handle(
@@ -69,36 +64,13 @@ internal sealed class AddProductVariantHandler
                 ProductErrors.NotFound);
         }
 
-        if (request.StockQuantity < 0)
-        {
-            return Result<Guid>.Failure(ProductErrors.InvalidStock);
-        }
-
-        if (request.StockQuantity > 0)
-        {
-            var canManageStock = await _authorization.HasPermissionAsync(
-                businessId,
-                Permissions.Products.ManageStock,
-                cancellationToken);
-            if (!canManageStock)
-                return Result<Guid>.Failure(ProductErrors.Forbidden);
-        }
-
-        var mainBranch = await _businessDbContext.Branches
-            .FirstOrDefaultAsync(
-                branch => branch.BusinessId == businessId &&
-                          branch.IsMain &&
-                          branch.IsActive,
-                cancellationToken);
-        if (mainBranch is null)
+        if (request.StockQuantity != 0)
         {
             return Result<Guid>.Failure(new Error(
-                "Inventory.MainBranchRequired",
-                "An active main branch is required before adding a variant."));
+                "Inventory.VariantStockMustUseLot",
+                "Variant stock must be received through a branch inventory lot."));
         }
 
-        // Variant.StockQuantity remains a legacy field. New sellable stock
-        // is stored only in the branch inventory record.
         var variant = ProductVariant.Create(
             product.Id,
             request.Name,
@@ -113,19 +85,7 @@ internal sealed class AddProductVariantHandler
             return Result<Guid>.Failure(addResult.Error);
         }
 
-        await _businessDbContext.ExecuteInSerializableTransactionAsync(
-            async ct =>
-            {
-                _businessDbContext.BranchInventories.Add(
-                    BranchInventory.Create(
-                        mainBranch.Id,
-                        product.Id,
-                        variant.Id,
-                        request.StockQuantity));
-
-                await _unitOfWork.SaveChangesAsync(ct);
-            },
-            cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result<Guid>.Success(variant.Id);
     }

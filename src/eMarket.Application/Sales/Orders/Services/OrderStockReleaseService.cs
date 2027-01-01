@@ -2,6 +2,7 @@ using eMarket.Application.Common.Interfaces;
 using eMarket.Domain.Inventory.Entities;
 using eMarket.Domain.Sales.Orders;
 using eMarket.Domain.Sales.Orders.Entities;
+using eMarket.SharedKernel.Exceptions;
 using eMarket.SharedKernel.Results;
 using Microsoft.EntityFrameworkCore;
 
@@ -34,13 +35,17 @@ public sealed class OrderStockReleaseService
         if (orders is null || orders.Count == 0)
             return Result.Failure(OrderErrors.NotFound);
 
-        if (orders.Any(order =>
-            order.Status != OrderStatus.PendingPayment ||
-            order.StockReleased ||
-            order.BranchId is null))
-        {
-            return Result.Failure(OrderErrors.InvalidStatus);
-        }
+        // A checkout may be passed more than once by a retried caller.
+        // Process each persisted order at most once within this invocation.
+        var distinctOrders = orders
+            .Where(order => order is not null)
+            .DistinctBy(order => order.Id)
+            .ToArray();
+
+        if (distinctOrders.Length == 0)
+            return Result.Failure(OrderErrors.NotFound);
+
+        var orderIds = distinctOrders.Select(order => order.Id).ToArray();
 
         try
         {
@@ -53,10 +58,32 @@ public sealed class OrderStockReleaseService
                         List<OrderLotAllocation> Allocations,
                         Dictionary<Guid, InventoryLot> Lots)>();
 
-                    // Validate every order's inventory and lot allocations before
-                    // changing any order or stock record in this checkout.
-                    foreach (var order in orders)
+                    // The caller can hold stale Order instances (for example,
+                    // two expiration-worker scopes loaded the same order).
+                    // Re-read the committed state inside the serializable
+                    // transaction before touching inventory. RowVersion on
+                    // Order is the final concurrency guard at SaveChanges.
+                    foreach (var order in distinctOrders)
                     {
+                        var persistedOrder = await _businessDbContext.Orders
+                            .AsNoTracking()
+                            .SingleOrDefaultAsync(x => x.Id == order.Id, ct);
+
+                        if (persistedOrder is null)
+                            throw new StockReleaseException(OrderErrors.NotFound);
+
+                        // A previous request/worker already completed this
+                        // release. Treat the retry as successful and do not
+                        // increment stock or restore FEFO allocations again.
+                        if (persistedOrder.StockReleased)
+                            continue;
+
+                        if (persistedOrder.Status != OrderStatus.PendingPayment ||
+                            persistedOrder.BranchId is null)
+                        {
+                            throw new StockReleaseException(OrderErrors.InvalidStatus);
+                        }
+
                         var inventories = new List<(OrderItem Item, BranchInventory Inventory)>();
 
                         foreach (var item in order.Items)
@@ -64,7 +91,7 @@ public sealed class OrderStockReleaseService
                             var inventory = await _businessDbContext.BranchInventories
                                 .FirstOrDefaultAsync(
                                     x =>
-                                        x.BranchId == order.BranchId &&
+                                        x.BranchId == persistedOrder.BranchId &&
                                         x.ProductId == item.ProductId &&
                                         x.VariantId == item.VariantId,
                                     ct);
@@ -117,13 +144,29 @@ public sealed class OrderStockReleaseService
                             throw new StockReleaseException(markReleasedResult.Error);
                     }
 
-                    await _unitOfWork.SaveChangesAsync(ct);
+                    if (restorations.Count > 0)
+                        await _unitOfWork.SaveChangesAsync(ct);
                 },
                 cancellationToken);
         }
         catch (StockReleaseException exception)
         {
             return Result.Failure(exception.Error);
+        }
+        catch (ConcurrencyException)
+        {
+            // Another worker may have won the same release race. Only treat
+            // the conflict as a successful retry if every requested order is
+            // now durably marked as released; otherwise preserve the conflict.
+            var allReleased = await _businessDbContext.Orders
+                .AsNoTracking()
+                .Where(order => orderIds.Contains(order.Id))
+                .CountAsync(order => order.StockReleased, cancellationToken);
+
+            if (allReleased == orderIds.Length)
+                return Result.Success();
+
+            throw;
         }
 
         return Result.Success();
