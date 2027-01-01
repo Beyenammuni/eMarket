@@ -209,7 +209,14 @@ public sealed class SafeCategoryBusinessMigrationTests
     private static async Task MigrateWithDiagnosticsAsync(AppDbContext db, string? targetMigration = null)
     {
         var migrations = db.Database.GetMigrations().ToArray();
-        foreach (var migration in migrations)
+        if (targetMigration is not null && !migrations.Contains(targetMigration, StringComparer.Ordinal))
+            throw new InvalidOperationException($"Target migration '{targetMigration}' was not found.");
+
+        // Never migrate to an already-applied earlier migration: doing so would
+        // downgrade the disposable database and replay migrations over seeded data.
+        var applied = (await db.Database.GetAppliedMigrationsAsync()).ToHashSet(StringComparer.Ordinal);
+        var pending = migrations.Where(migration => !applied.Contains(migration));
+        foreach (var migration in pending)
         {
             try
             {
@@ -228,8 +235,9 @@ public sealed class SafeCategoryBusinessMigrationTests
                 return;
         }
 
-        if (targetMigration is not null && !migrations.Contains(targetMigration, StringComparer.Ordinal))
-            throw new InvalidOperationException($"Target migration '{targetMigration}' was not found.");
+        if (targetMigration is not null
+            && !(await db.Database.GetAppliedMigrationsAsync()).Contains(targetMigration, StringComparer.Ordinal))
+            throw new InvalidOperationException($"Target migration '{targetMigration}' was not applied.");
     }
 
     private static async Task AssertLatestAsync(AppDbContext db)
