@@ -31,7 +31,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     [Fact]
     public Task FreshDatabaseAppliesAllMigrations() => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync();
+        await MigrateWithDiagnosticsAsync(db);
         await AssertLatestAsync(db);
         await AssertSchemaAsync(db);
         Assert.Empty(await LegacyRowsAsync(db));
@@ -43,7 +43,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     public Task PopulatedLegacyDatabasePreservesRowsAndOwnershipThroughLatest(bool useScript)
         => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync(Before);
+        await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
         var original = await LegacyRowsAsync(db);
         Assert.Equal(10, original.Length); // 3 categories, 4 products, 3 items.
@@ -77,7 +77,7 @@ public sealed class SafeCategoryBusinessMigrationTests
         Assert.Equal(ownership, await RowsAsync(db,
             "SELECT [Id], [BusinessId], [ParentCategoryId] FROM [dbo].[Categories] ORDER BY [Id]"));
 
-        await db.Database.MigrateAsync();
+        await MigrateWithDiagnosticsAsync(db);
         await AssertLatestAsync(db);
         await AssertSchemaAsync(db);
         Assert.Equal(original, await LegacyRowsAsync(db));
@@ -95,7 +95,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     public Task UnverifiedOwnershipFailsWithoutSchemaHistoryOrDataLoss(
         string scenario, int errorNumber, bool useScript) => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync(Before);
+        await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
 
         // Parameterized updates deliberately isolate the particular legacy fault.
@@ -151,7 +151,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     [Fact]
     public Task FailureAfterBackfillRollsBackDdlDataAndHistory() => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync(Before);
+        await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
         var original = await LegacyRowsAsync(db);
         var history = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
@@ -183,7 +183,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     {
         if (!useScript)
         {
-            await db.Database.MigrateAsync(Repair);
+            await MigrateWithDiagnosticsAsync(db, Repair);
             return;
         }
 
@@ -201,6 +201,29 @@ public sealed class SafeCategoryBusinessMigrationTests
             command.CommandTimeout = 180;
             await command.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task MigrateWithDiagnosticsAsync(AppDbContext db, string? targetMigration = null)
+    {
+        var migrations = db.Database.GetMigrations().ToArray();
+        foreach (var migration in migrations)
+        {
+            try
+            {
+                await db.Database.MigrateAsync(migration);
+            }
+            catch (SqlException exception)
+            {
+                throw new Xunit.Sdk.XunitException(
+                    $"Migration '{migration}' failed with SQL error {exception.Number} at line {exception.LineNumber}: {exception.Message}");
+            }
+
+            if (string.Equals(migration, targetMigration, StringComparison.Ordinal))
+                return;
+        }
+
+        if (targetMigration is not null && !migrations.Contains(targetMigration, StringComparer.Ordinal))
+            throw new InvalidOperationException($"Target migration '{targetMigration}' was not found.");
     }
 
     private static async Task AssertLatestAsync(AppDbContext db)
