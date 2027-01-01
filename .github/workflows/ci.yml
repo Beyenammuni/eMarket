@@ -23,12 +23,13 @@ jobs:
         env:
           ACCEPT_EULA: Y
           MSSQL_PID: Developer
-          MSSQL_SA_PASSWORD: ${{ secrets.EMARKET_TEST_SQLSERVER_PASSWORD || 'Pazora_Test_Only!2026_Strong' }}
+          MSSQL_SA_PASSWORD: ${{ secrets.EMARKET_TEST_SQLSERVER_PASSWORD }}
         ports:
           - 1433:1433
 
     env:
-      EMARKET_TEST_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=${{ secrets.EMARKET_TEST_SQLSERVER_PASSWORD || 'Pazora_Test_Only!2026_Strong' }};TrustServerCertificate=True;Encrypt=False;Connect Timeout=30"
+      EMARKET_ALLOW_TEST_DATABASES: 'CREATE_AND_DROP'
+      EMARKET_TEST_SQLSERVER: "Server=localhost,1433;User ID=sa;Password=${{ secrets.EMARKET_TEST_SQLSERVER_PASSWORD }};TrustServerCertificate=True;Encrypt=False;Connect Timeout=30"
 
     steps:
       - name: Checkout

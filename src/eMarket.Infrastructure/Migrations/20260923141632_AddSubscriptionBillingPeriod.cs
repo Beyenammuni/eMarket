@@ -29,7 +29,8 @@ namespace eMarket.Infrastructure.Migrations
                 type: "datetime2",
                 nullable: true);
 
-            migrationBuilder.Sql("""
+migrationBuilder.Sql("""
+    EXEC sys.sp_executesql N'
         UPDATE Subscriptions
         SET
             BillingCycle = 1,
@@ -39,8 +40,8 @@ namespace eMarket.Infrastructure.Migrations
             BillingCycle IS NULL
             OR CurrentPeriodStart IS NULL
             OR CurrentPeriodEnd IS NULL;
-        """);
-
+    ';
+    """);
             migrationBuilder.AlterColumn<int>(
                 name: "BillingCycle",
                 table: "Subscriptions",

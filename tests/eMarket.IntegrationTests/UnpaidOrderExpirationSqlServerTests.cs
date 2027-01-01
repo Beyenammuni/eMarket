@@ -21,7 +21,7 @@ public sealed class UnpaidOrderExpirationSqlServerTests
     [Fact]
     public async Task SqlServer_ListsEveryExpiredUnpaidOrderIncludingOrdersWithoutPaymentRows_AndRestoresStockOnce()
     {
-        var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
+        var configuredConnection = DisposableSqlServer.RequireConnection();
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
             "EMARKET_TEST_SQLSERVER must point to a disposable SQL Server test instance.");
 

@@ -293,6 +293,9 @@ public sealed class SafeCategoryBusinessMigrationTests
 
     private static async Task WithDatabaseAsync(Func<AppDbContext, Task> test)
     {
+        var configured = DisposableSqlServer.RequireConnection();
+        Assert.False(string.IsNullOrWhiteSpace(configured), "Configure a disposable local SQL Server through EMARKET_TEST_SQLSERVER.");
+        var master = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master", Pooling = false };
         var configured = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
         Assert.False(string.IsNullOrWhiteSpace(configured), "Configure a disposable local SQL Server through EMARKET_TEST_SQLSERVER.");
         var master = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master", Pooling = false };

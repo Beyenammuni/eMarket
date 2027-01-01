@@ -9,7 +9,7 @@ public sealed class MerchantRetailEvidenceSqlServerMigrationTests
     [Fact]
     public async Task Migration_creates_all_merchant_retail_evidence_tables_on_sql_server()
     {
-        var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
+        var configuredConnection = DisposableSqlServer.RequireConnection();
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
             "EMARKET_TEST_SQLSERVER must point to a disposable SQL Server test instance.");
 

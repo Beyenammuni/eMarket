@@ -24,7 +24,7 @@ public sealed class B2BPaymentFailedCallbackHttpTests
     [Fact]
     public async Task Failed_callback_is_http_idempotent_for_duplicate_and_concurrent_delivery()
     {
-        var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
+        var configuredConnection = DisposableSqlServer.RequireConnection();
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
             "EMARKET_TEST_SQLSERVER must point to a disposable SQL Server test instance.");
 
