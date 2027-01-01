@@ -36,16 +36,22 @@ namespace eMarket.Infrastructure.Migrations
                 SELECT @LockedRows = COUNT_BIG(*) FROM [dbo].[Subscriptions] WITH (TABLOCKX, HOLDLOCK);
                 SELECT @LockedRows = COUNT_BIG(*) FROM [dbo].[SubscriptionItems] WITH (TABLOCKX, HOLDLOCK);
 
-                IF EXISTS (
-                    SELECT 1
-                    FROM [dbo].[Products] AS p
-                    LEFT JOIN [dbo].[Businesses] AS b ON b.[Id] = p.[BusinessId]
-                    LEFT JOIN [dbo].[Categories] AS c ON c.[Id] = p.[CategoryId]
-                    WHERE p.[BusinessId] = '00000000-0000-0000-0000-000000000000'
-                       OR b.[Id] IS NULL OR c.[Id] IS NULL
-                )
+                DECLARE @InvalidProduct nvarchar(2048);
+                SELECT TOP (1) @InvalidProduct = CONCAT(
+                    N'Product ', CONVERT(nvarchar(36), p.[Id]),
+                    N' has BusinessId ', CONVERT(nvarchar(36), p.[BusinessId]),
+                    N'; business ', COALESCE(CONVERT(nvarchar(36), b.[Id]), N'NOT_FOUND'),
+                    N'; category ', COALESCE(CONVERT(nvarchar(36), c.[Id]), N'NOT_FOUND'), N'.')
+                FROM [dbo].[Products] AS p
+                LEFT JOIN [dbo].[Businesses] AS b ON b.[Id] = p.[BusinessId]
+                LEFT JOIN [dbo].[Categories] AS c ON c.[Id] = p.[CategoryId]
+                WHERE p.[BusinessId] = '00000000-0000-0000-0000-000000000000'
+                   OR b.[Id] IS NULL OR c.[Id] IS NULL
+                ORDER BY p.[Id];
+
+                IF @InvalidProduct IS NOT NULL
                 BEGIN
-                    ;THROW 51052, 'A product has no valid business or category; verify legacy ownership.', 1;
+                    ;THROW 51052, @InvalidProduct, 1;
                 END;
 
                 IF EXISTS (
