@@ -196,7 +196,7 @@ if (swaggerEnabled && !app.Environment.IsDevelopment())
         if (!authorized)
         {
             context.Response.Headers.WWWAuthenticate =
-                "Basic realm=\\"Pazora Staging Swagger\\", charset=\\"UTF-8\\"";
+                "Basic realm=Pazora-Staging-Swagger, charset=UTF-8";
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
         }
