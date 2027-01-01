@@ -59,11 +59,49 @@ namespace eMarket.Infrastructure.Migrations
                 nullable: false,
                 defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
 
+            // Orders were historically created before Orders.BusinessId existed.
+            // Derive ownership from their persisted OrderItems -> Products relationship.
+            // Never assign every legacy order to one hard-coded business.
+            // Dynamic SQL defers binding of the newly added Orders.BusinessId column.
             migrationBuilder.Sql("""
                 EXEC sys.sp_executesql N'
-                UPDATE Orders
-                SET BusinessId = ''44E6E339-853E-4C97-B626-AF2CD1CF7522''
-                WHERE BusinessId = ''00000000-0000-0000-0000-000000000000'';
+                IF EXISTS
+                (
+                    SELECT 1
+                    FROM [dbo].[Orders] AS o
+                    OUTER APPLY
+                    (
+                        SELECT
+                            COUNT_BIG(*) AS [ItemCount],
+                            COUNT(DISTINCT p.[BusinessId]) AS [BusinessCount],
+                            SUM(CASE
+                                WHEN p.[Id] IS NULL
+                                  OR p.[BusinessId] = ''00000000-0000-0000-0000-000000000000''
+                                  OR b.[Id] IS NULL
+                                THEN 1 ELSE 0 END) AS [InvalidItemCount]
+                        FROM [dbo].[OrderItems] AS oi
+                        LEFT JOIN [dbo].[Products] AS p ON p.[Id] = oi.[ProductId]
+                        LEFT JOIN [dbo].[Businesses] AS b ON b.[Id] = p.[BusinessId]
+                        WHERE oi.[OrderId] = o.[Id]
+                    ) AS ownership
+                    WHERE ownership.[ItemCount] = 0
+                       OR ownership.[BusinessCount] <> 1
+                       OR ownership.[InvalidItemCount] <> 0
+                )
+                    THROW 51060, ''Cannot infer exactly one valid business for every legacy order. Reconcile order items and product ownership before migrating.'', 1;
+
+                UPDATE o
+                SET o.[BusinessId] = owner.[BusinessId]
+                FROM [dbo].[Orders] AS o
+                CROSS APPLY
+                (
+                    SELECT TOP (1) p.[BusinessId]
+                    FROM [dbo].[OrderItems] AS oi
+                    INNER JOIN [dbo].[Products] AS p ON p.[Id] = oi.[ProductId]
+                    WHERE oi.[OrderId] = o.[Id]
+                    GROUP BY p.[BusinessId]
+                ) AS owner
+                WHERE o.[BusinessId] = ''00000000-0000-0000-0000-000000000000'';
                 ';
                 """);
 
@@ -163,38 +201,8 @@ namespace eMarket.Infrastructure.Migrations
                 maxLength: 50,
                 nullable: true);
 
-     migrationBuilder.Sql("""
-           EXEC sys.sp_executesql N'
-           UPDATE Businesses
-           SET
-               LegalName = ''Reyan Alsayed'',
-               MerchantEmail = ''rayan@gmail.com'',
-               MerchantPhoneNumber = ''+902222222222'',
-               MerchantCountry = ''Turkey'',
-               PlatformCommissionRate = 10.00
-           WHERE Id = ''44E6E339-853E-4C97-B626-AF2CD1CF7522'';
-           ';
-           """);
-
-migrationBuilder.Sql("""
-    EXEC sys.sp_executesql N'
-    UPDATE Businesses
-    SET
-        MerchantType = 1,
-        LegalName = ''Reyan Alsayed'',
-        IdentityNumber = ''11111111111'',
-        MerchantAddress = ''Test Address'',
-        MerchantCity = ''Istanbul'',
-        MerchantCountry = ''Turkey'',
-        MerchantEmail = ''rayan@gmail.com'',
-        MerchantIban = ''TR000000000000000000000000'',
-        MerchantPhoneNumber = ''+902222222222'',
-        PlatformCommissionRate = 10.00
-    WHERE Id = ''44E6E339-853E-4C97-B626-AF2CD1CF7522'';
-    ';
-    """);
-
-
+            // Existing businesses must complete their own verified merchant onboarding.
+            // Do not populate legal, identity, contact, address, or bank details with sample data.
 
             migrationBuilder.AddColumn<string>(
                 name: "TaxOffice",
