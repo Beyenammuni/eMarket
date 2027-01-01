@@ -35,19 +35,69 @@ namespace eMarket.IntegrationTests;
 
 public sealed class BackendDatabase : IAsyncLifetime
 {
-    public string Connection { get; } = new SqlConnectionStringBuilder(
-        Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER") ?? throw new InvalidOperationException("Use disposable SQL Server."))
-        { InitialCatalog = "BackendChecks_" + Guid.NewGuid().ToString("N") }.ConnectionString;
+    private readonly Guid session = Guid.NewGuid();
+    private readonly string master = DisposableSqlServer.RequireConnection();
+    private string Name => $"BackendChecks_{session:N}";
+    private Guid? createdDatabase;
+
+    public string Connection => new SqlConnectionStringBuilder(master)
+    {
+        InitialCatalog = Name,
+        Pooling = false
+    }.ConnectionString;
 
     public AppDbContext Open() => new(new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(Connection).Options);
 
     public async Task InitializeAsync()
     {
+        await using var admin = new SqlConnection(master);
+        await admin.OpenAsync();
+        await using var create = admin.CreateCommand();
+        // No IF NOT EXISTS: never adopt a database created by another session.
+        create.CommandText = $"CREATE DATABASE [{Name}];";
+        await create.ExecuteNonQueryAsync();
+
         await using var db = Open();
+        await db.Database.OpenConnectionAsync();
+        await using var identity = db.Database.GetDbConnection().CreateCommand();
+        identity.CommandText = """
+            SELECT database_guid FROM sys.database_recovery_status
+            WHERE database_id = DB_ID() AND DB_NAME() = @name;
+            """;
+        identity.Parameters.Add(new SqlParameter("@name", Name));
+        createdDatabase = await identity.ExecuteScalarAsync() is Guid id && id != Guid.Empty
+            ? id : throw new InvalidOperationException("Cannot verify fixture database identity. Leave it for inspection.");
         await db.Database.MigrateAsync();
     }
 
-    public Task DisposeAsync() => Task.CompletedTask;
+    public async Task DisposeAsync()
+    {
+        if (createdDatabase is not Guid id)
+            return;
+
+        if (DisposableSqlServer.RequireConnection() != master ||
+            new SqlConnectionStringBuilder(Connection).InitialCatalog != Name)
+            throw new InvalidOperationException("Test target changed. Refusing cleanup.");
+
+        await using var admin = new SqlConnection(master);
+        await admin.OpenAsync();
+        await using var cleanup = admin.CreateCommand();
+        // Never evict other sessions. A changed identity or active connection blocks cleanup.
+        cleanup.CommandText = """
+            IF DB_NAME() <> N'master' OR NOT EXISTS (
+                SELECT 1 FROM sys.database_recovery_status
+                WHERE database_id > 4 AND database_id = DB_ID(@name)
+                  AND DB_NAME(database_id) COLLATE Latin1_General_100_BIN2 = @name
+                  AND database_guid = @id)
+                THROW 51100, 'Fixture database identity mismatch. Cleanup refused.', 1;
+            DECLARE @sql nvarchar(300) = N'DROP DATABASE ' + QUOTENAME(@name);
+            EXEC sys.sp_executesql @sql;
+            """;
+        cleanup.Parameters.AddWithValue("@name", Name);
+        cleanup.Parameters.AddWithValue("@id", id);
+        await cleanup.ExecuteNonQueryAsync();
+        createdDatabase = null;
+    }
 }
 
 public sealed partial class BackendSqlTests(BackendDatabase database) : IClassFixture<BackendDatabase>

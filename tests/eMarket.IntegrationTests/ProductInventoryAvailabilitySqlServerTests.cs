@@ -20,7 +20,7 @@ public sealed class ProductInventoryAvailabilitySqlServerTests
     [Fact]
     public async Task Product_repository_uses_active_branch_inventory_and_reservations_for_stock_reads()
     {
-        var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
+        var configuredConnection = DisposableSqlServer.RequireConnection();
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
             "EMARKET_TEST_SQLSERVER must point to a disposable SQL Server test instance.");
 

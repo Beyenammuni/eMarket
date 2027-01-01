@@ -80,7 +80,7 @@ public sealed class InventoryWriteOffHistorySqlServerTests
 
     private static async Task WithDatabaseAsync(Func<AppDbContext, Task> test)
     {
-        var configuredConnection = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
+        var configuredConnection = DisposableSqlServer.RequireConnection();
         Assert.False(string.IsNullOrWhiteSpace(configuredConnection),
             "EMARKET_TEST_SQLSERVER must point to a disposable SQL Server test instance.");
 

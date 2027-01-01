@@ -457,10 +457,10 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - Customer unified decision planning now validates selected branches through their owning business and requires both an active branch and an approved, active business. This matches the branch-discovery endpoint and prevents callers from bypassing that eligibility filter by submitting branch IDs directly.
 - Both merchant replenishment and unified procurement now require supplier offers to belong to an approved, active supplier business in addition to being verified and having positive available capacity. The SQL Server integration fixture now creates an approved/active supplier business so this join is exercised.
 - Unified decision demand history now uses the previous seven complete UTC calendar days, ending at midnight UTC for the current date. This removes the partial first/current-day observations that were previously mixed with zero-filled complete-day samples.
-- Unified procurement now loads outstanding accepted/partially received supplier purchase-order units for the selected branch and buyer business, and passes them into inventory-position calculation. Both replenishment paths warn that existing inbound orders have no expected-arrival date, so timely receipt is unverified.
+- Unified procurement now loads outstanding accepted/partially received supplier purchase-order units for the selected branch and buyer business, and passes them into inventory-position calculation. The later ETA follow-up below documents how each path now limits inbound quantities by arrival time.
 - Both procurement paths now explicitly warn that verified supplier offers do not carry branch service-area coverage; the system cannot infer deliverability from the `IsLocal` flag.
 - These code changes have been committed to a dedicated hardening branch. The new test has not yet been executed in this environment; CI and SQL Server integration results must be checked before merge.
-- Remaining gaps deliberately not hidden by this patch: supplier-offer eligibility still needs an explicit active/approved supplier-business check; supplier delivery coverage is not modeled; inbound purchase orders have no expected-arrival date; returns and stockout-censored demand are not corrected; product variants are not independently forecast; and forecast/service-level calibration still requires authorized real merchant data.
+- Historical gaps at this step (supplier approval, branch coverage and ETA have since been addressed): supplier-offer eligibility still needs an explicit active/approved supplier-business check; supplier delivery coverage is not modeled; inbound purchase orders have no expected-arrival date; returns and stockout-censored demand are not corrected; product variants are not independently forecast; and forecast/service-level calibration still requires authorized real merchant data.
 - This follow-up does not change stock, create purchase orders, alter payment/checkout behavior, or claim measured reductions in waste or stockouts.
 
 
@@ -491,3 +491,22 @@ A real-data run must preserve business/branch/product/variant scope, UTC timesta
 - Variant current price and lot-specific unit cost are used to calculate a gross-margin-preserving markdown ceiling. This remains a ceiling, not an optimized markdown.
 - Base product lots for products with variants remain excluded pending a reliable mapping of base stock to variant demand.
 - CI is pending for this variant-expiry follow-up.
+
+## ETA verification — 2027-01-02
+
+The archived [parallel audit](RETAIL_ENGINE_AUDIT.2026-12-27.md) predates this verification. Its statements about missing arrival timestamps and counting submitted orders are superseded here.
+
+- Domain: SupplierPurchaseOrder.cs (46, 70) snapshots creation time plus offer lead days in ExpectedArrivalAtUtc. Supplier commitments can supersede that estimate.
+- Infrastructure: SupplierPurchaseOrderConfiguration.cs (46) requires the timestamp. Migration 20261227210000 backfills it from offer lead time and falls back to creation time for unmatched rows.
+- Application: MerchantReplenishmentPlanningService.cs (204–212, 320, 380–381, 428, 564–567) uses the supplier commitment first. The future inbound summary has no upper bound. Offer evaluation and order revalidation apply the offer lead-time limit. PazoraUnifiedDecisionService.cs (84–96) uses the requested retail planning horizon.
+- Both paths consider outstanding accepted or partially received quantities. Submitted and overdue units are excluded from planning. An estimate does not establish a confirmed delivery date. The creation-time fallback can already be overdue, and a single order-level ETA cannot represent separate shipment schedules.
+
+## 2026-12-27 implementation update — seller execution and plan caps
+
+The active research branch now includes a seller-confirmed path from replenishment recommendations to B2B supplier purchase orders. The seller selects at most one supplier offer per product; the API rebuilds the recommendation, revalidates inventory position, open inbound orders, supplier identity/terms/MOQ/order multiple/capacity, and the active commission policy, then creates `Submitted` purchase orders in a serializable transaction. Supplier acceptance and a later receipt remain separate steps; recommendations and order submission do not mutate stock.
+
+Only outstanding accepted or partially received quantities within the applicable future ETA window count toward planned inbound stock. The planner also runs chronological seven-day moving-average backtests for the top 100 products by observed sales volume and compares daily WAPE with last-day and seasonal-naive baselines. Order creation is blocked unless at least two evaluation windows exist, moving-average WAPE is available and no worse than the available naive baselines, and at least six selling days are observed. The live lead-time demand rate now uses the same latest-seven-day moving average as the evaluated forecast. This is a conservative historical baseline gate, not formal model calibration or a guarantee of future accuracy.
+
+Seller plan limits are centralized and returned by `GET /api/seller-plans`: Free = 1 active branch, 3 active non-owner staff members, 50 active non-deleted catalog products; Pro monthly/annual = 10 active branches, 25 active non-owner staff members, 5,000 active non-deleted catalog products. Enforcement covers branch creation, staff addition, product creation, and product reactivation. Existing resources are not automatically disabled after downgrade; plan limits are currently code-defined rather than editable in the admin UI.
+
+The real-data boundary remains unchanged: no authorized merchant dataset has been independently evaluated in this development session. The live seller endpoints can evaluate tenant-scoped order history when used by an authorized seller, but stockout-censored demand remains unresolved because historical availability transitions and failed-demand attempts are not yet persisted. See `docs/research/RETAIL_ENGINE_SELLER_PILOT_RUNBOOK.md` for pilot procedure and interpretation.
