@@ -92,6 +92,9 @@ namespace eMarket.Infrastructure.Migrations
                     ;THROW 51060, ''Cannot infer exactly one valid business for every legacy order. Reconcile order items and product ownership before migrating.'', 1;
 
                 END;
+                )
+                    THROW 51060, ''Cannot infer exactly one valid business for every legacy order. Reconcile order items and product ownership before migrating.'', 1;
+
                 UPDATE o
                 SET o.[BusinessId] = owner.[BusinessId]
                 FROM [dbo].[Orders] AS o
