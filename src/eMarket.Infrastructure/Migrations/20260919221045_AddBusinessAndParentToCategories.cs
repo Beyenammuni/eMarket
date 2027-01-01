@@ -67,6 +67,18 @@ namespace eMarket.Infrastructure.Migrations
                     ;THROW 51053, 'A subscription item has missing or conflicting ownership; verify legacy relationships.', 1;
                 END;
 
+                -- Every legacy category must have exactly one evidence-backed business owner.
+                IF EXISTS (
+                    SELECT c.[Id]
+                    FROM [dbo].[Categories] AS c
+                    LEFT JOIN [dbo].[Products] AS p ON p.[CategoryId] = c.[Id]
+                    GROUP BY c.[Id]
+                    HAVING COUNT(DISTINCT p.[BusinessId]) <> 1
+                )
+                BEGIN
+                    ;THROW 51054, 'A category has no proven owner or multiple owners; resolve ownership before migration.', 1;
+                END;
+
                 ALTER TABLE [dbo].[Categories]
                     ADD [BusinessId] uniqueidentifier NULL, [ParentCategoryId] uniqueidentifier NULL;
 
