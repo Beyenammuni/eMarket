@@ -96,6 +96,17 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             Assert.True(await HasExpectedDestinationBranchIndexAsync(db),
                 "DestinationBranchId index must be non-unique, unfiltered, nonclustered, and a single ascending key.");
 
+            // Replay the exact Up SQL against the already-correct index. The
+            // migration must accept it without attempting a duplicate CREATE.
+            var migrationsAssembly = db.GetService<IMigrationsAssembly>();
+            var repairMigrationType = migrationsAssembly.Migrations[LatestMigration];
+            var repairMigration = migrationsAssembly.CreateMigration(
+                repairMigrationType, db.Database.ProviderName!);
+            var repairSql = Assert.Single(repairMigration.UpOperations.OfType<SqlOperation>()).Sql;
+            await db.Database.ExecuteSqlRawAsync(repairSql);
+            Assert.True(await HasExpectedDestinationBranchIndexAsync(db),
+                "Reapplying the migration SQL must preserve the expected index definition.");
+
             var schemaObjects = await ReadSchemaObjectsAsync(db);
             Assert.Contains("InventoryLots", schemaObjects);
             Assert.Contains("ProducerSupplyOffers", schemaObjects);
