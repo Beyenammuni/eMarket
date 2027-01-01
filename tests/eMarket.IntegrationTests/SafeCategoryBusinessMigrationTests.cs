@@ -214,8 +214,11 @@ public sealed class SafeCategoryBusinessMigrationTests
             }
             catch (SqlException exception)
             {
-                throw new Xunit.Sdk.XunitException(
+                // Keep the original SqlException type so tests can assert the SQL error
+                // number while CI logs still identify the exact migration that failed.
+                Console.Error.WriteLine(
                     $"Migration '{migration}' failed with SQL error {exception.Number} at line {exception.LineNumber}: {exception.Message}");
+                throw;
             }
 
             if (string.Equals(migration, targetMigration, StringComparison.Ordinal))
@@ -292,8 +295,8 @@ public sealed class SafeCategoryBusinessMigrationTests
 
     private static Task SeedAsync(AppDbContext db) => db.Database.ExecuteSqlInterpolatedAsync($"""
         INSERT INTO [dbo].[Businesses] ([Id], [Name], [Type], [Status], [CreatedAt]) VALUES
-            ({Guid.Parse(BusinessA)}, N'Shop A', N'Grocery', N'Active', SYSUTCDATETIME()),
-            ({Guid.Parse(BusinessB)}, N'Shop B', N'Grocery', N'Active', SYSUTCDATETIME());
+            ({Guid.Parse(BusinessA)}, N'Shop A', 1, N'Active', SYSUTCDATETIME()),
+            ({Guid.Parse(BusinessB)}, N'Shop B', 1, N'Active', SYSUTCDATETIME());
         INSERT INTO [dbo].[Categories] ([Id], [Name], [Status], [CreatedAt]) VALUES
             ({Guid.Parse(CategoryA)}, N'Category A', N'Active', SYSUTCDATETIME()),
             ({Guid.Parse(CategoryChild)}, N'Category Child', N'Active', SYSUTCDATETIME()),
