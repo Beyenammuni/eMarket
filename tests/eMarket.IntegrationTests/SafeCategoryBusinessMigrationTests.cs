@@ -45,6 +45,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     {
         await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
+        await AssertSeedOwnershipAsync(db);
         var original = await LegacyRowsAsync(db);
         Assert.Equal(10, original.Length); // 3 categories, 4 products, 3 items.
 
@@ -97,6 +98,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     {
         await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
+        await AssertSeedOwnershipAsync(db);
 
         // Parameterized updates deliberately isolate the particular legacy fault.
         switch (scenario)
@@ -153,6 +155,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     {
         await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
+        await AssertSeedOwnershipAsync(db);
         var original = await LegacyRowsAsync(db);
         var history = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
 
@@ -291,6 +294,25 @@ public sealed class SafeCategoryBusinessMigrationTests
             result.Add(string.Join("|", Enumerable.Range(0, reader.FieldCount)
                 .Select(i => reader.IsDBNull(i) ? "NULL" : reader.GetValue(i).ToString())));
         return result.ToArray();
+    }
+
+    private static async Task AssertSeedOwnershipAsync(AppDbContext db)
+    {
+        var invalid = await RowsAsync(db, """
+            SELECT CONCAT(
+                CONVERT(nvarchar(36), p.[Id]), N'|',
+                CONVERT(nvarchar(36), p.[BusinessId]), N'|',
+                COALESCE(CONVERT(nvarchar(36), b.[Id]), N'MISSING_BUSINESS'), N'|',
+                COALESCE(CONVERT(nvarchar(36), c.[Id]), N'MISSING_CATEGORY'))
+            FROM [dbo].[Products] AS p
+            LEFT JOIN [dbo].[Businesses] AS b ON b.[Id] = p.[BusinessId]
+            LEFT JOIN [dbo].[Categories] AS c ON c.[Id] = p.[CategoryId]
+            WHERE p.[BusinessId] = '00000000-0000-0000-0000-000000000000'
+               OR b.[Id] IS NULL OR c.[Id] IS NULL
+            ORDER BY p.[Id]
+            """);
+        Assert.True(invalid.Length == 0,
+            "Test seed produced products with invalid ownership: " + string.Join("; ", invalid));
     }
 
     private static Task SeedAsync(AppDbContext db) => db.Database.ExecuteSqlInterpolatedAsync($"""
