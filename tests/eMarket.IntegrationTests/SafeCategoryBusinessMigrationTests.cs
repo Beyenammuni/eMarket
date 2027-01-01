@@ -296,9 +296,6 @@ public sealed class SafeCategoryBusinessMigrationTests
         var configured = DisposableSqlServer.RequireConnection();
         Assert.False(string.IsNullOrWhiteSpace(configured), "Configure a disposable local SQL Server through EMARKET_TEST_SQLSERVER.");
         var master = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master", Pooling = false };
-        var configured = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
-        Assert.False(string.IsNullOrWhiteSpace(configured), "Configure a disposable local SQL Server through EMARKET_TEST_SQLSERVER.");
-        var master = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master", Pooling = false };
         // Refuse a remote target even if the environment variable was misconfigured.
         var host = master.DataSource.Replace("tcp:", "", StringComparison.OrdinalIgnoreCase).Split(',')[0];
         Assert.True(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1",
