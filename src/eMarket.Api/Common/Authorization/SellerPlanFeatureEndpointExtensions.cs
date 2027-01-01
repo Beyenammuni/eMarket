@@ -13,7 +13,7 @@ public static class SellerPlanFeatureEndpointExtensions
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentException.ThrowIfNullOrWhiteSpace(featureCode);
 
-        return endpoint.AddEndpointFilter(async (context, next) =>
+        return endpoint.WithMetadata(new SellerFeatureMetadata(featureCode)).AddEndpointFilter(async (context, next) =>
         {
             var httpContext = context.HttpContext;
             var currentUser = httpContext.RequestServices.GetRequiredService<ICurrentUser>();
@@ -74,3 +74,4 @@ public static class SellerPlanFeatureEndpointExtensions
         });
     }
 }
+public sealed record SellerFeatureMetadata(string Feature);

@@ -4,6 +4,26 @@ namespace eMarket.UnitTests.AI;
 
 public sealed class MerchantForecastCalibrationGateTests
 {
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(0, 0, 10)]
+    [InlineData(0, 10, 0)]
+    public void Evaluate_PerfectBaselineCannotBeBeaten(int model, int naive, int seasonal)
+    {
+        var result = MerchantForecastCalibrationGate.Evaluate(4, model, naive, seasonal, true);
+
+        Assert.False(result.CanCreatePurchaseOrder);
+        Assert.Equal("InsufficientImprovementMargin", result.Status);
+    }
+
+    [Fact]
+    public void Evaluate_AllowsExactlyFivePercentImprovementOverPositiveBaseline()
+    {
+        var result = MerchantForecastCalibrationGate.Evaluate(4, 19m, 20m, 21m, true);
+
+        Assert.True(result.CanCreatePurchaseOrder);
+    }
+
     [Fact]
     public void Evaluate_AllowsPurchaseOrderOnlyWhenMovingAverageBeatsBothAvailableBaselines()
     {

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using eMarket.Application.Common.Authorization;
 using eMarket.Application.Common.Constants;
 using eMarket.Application.Common.Interfaces;
@@ -6,8 +6,6 @@ using eMarket.Application.Common.Interfaces.Payments;
 using eMarket.Application.Common.IRepositories;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Businesses.Entities;
-using eMarket.Domain.Common;
-using eMarket.Domain.Catalog.Products.ValueObjects;
 using eMarket.Domain.Payments;
 using eMarket.Domain.Procurement;
 using eMarket.Domain.Revenue;
@@ -59,13 +57,16 @@ public static class B2BPurchaseOrderPaymentEndpoints
 
             if (buyerBusiness is null || supplierBusiness is null || branch is null || product is null)
                 return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "B2B payment data is incomplete.");
-            if (supplierBusiness.Status != BusinessStatus.Active ||
+            if (product.BusinessId != supplierBusiness.Id ||
+                supplierBusiness.Status != BusinessStatus.Active ||
                 string.IsNullOrWhiteSpace(supplierBusiness.IyzicoSubMerchantKey) ||
                 !string.Equals(supplierBusiness.IyzicoSubMerchantStatus, "SUCCESS", StringComparison.OrdinalIgnoreCase))
                 return Results.Conflict(new { Error = "The supplier must have an active iyzico sub-merchant account before payment." });
 
-            if (!Enum.TryParse<Currency>(order.Currency, true, out var currency))
-                return Results.Conflict(new { Error = "The purchase order currency is not supported by the payment provider." });
+            var paymentResult = Payment.CreateForPurchaseOrder(order, PaymentMethod.Card);
+            if (paymentResult.IsFailure)
+                return Results.Conflict(new { Error = paymentResult.Error.Description });
+            var payment = paymentResult.Value!;
 
             var user = await users.GetByIdAsync(currentUser.UserId, ct);
             if (user is null || string.IsNullOrWhiteSpace(user.EncryptedIdentityNumber))
@@ -98,17 +99,33 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
                     title: "B2B payment callback is not configured with a secure URL.");
 
-            var paymentResult = Payment.CreateForPurchaseOrder(
-                purchaseOrderId,
-                Money.Create(order.ReceivedAmount, currency),
-                PaymentMethod.Card,
-                order.CommissionRateSnapshot);
-            if (paymentResult.IsFailure)
-                return Results.BadRequest(new { Error = paymentResult.Error.Description });
+            var callbackUrl = $"{callbackBase.TrimEnd('/')}?paymentId={payment.Id.Value}";
+            var buyer = new PaymentBuyer(
+                currentUser.UserId.Value,
+                buyerFirstName,
+                buyerSurname,
+                buyerBusiness.MerchantDetails.Email,
+                buyerBusiness.MerchantDetails.PhoneNumber,
+                identityNumber);
+            var address = new PaymentGatewayAddress(
+                buyerBusiness.MerchantDetails.LegalName,
+                branch.PhoneNumber,
+                branch.Address,
+                branch.City,
+                branch.District,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                string.Empty,
+                branch.Latitude,
+                branch.Longitude);
+            var request = PurchaseOrderCheckout.CreateRequest(payment, order, purchaseOrderId,
+                supplierBusiness.Id, supplierBusiness.IyzicoSubMerchantKey, product.Name.Value,
+                callbackUrl, buyer, address);
+            if (request.IsFailure)
+                return Results.Conflict(new { Error = request.Error.Description });
 
-            var payment = paymentResult.Value;
-            if (payment is null)
-                return Results.Problem(statusCode: StatusCodes.Status500InternalServerError, title: "B2B payment could not be created.");
             db.Payments.Add(payment);
 
             // Reserve this purchase order payment in SQL Server before calling
@@ -129,54 +146,9 @@ public static class B2BPurchaseOrderPaymentEndpoints
                 throw;
             }
 
-            var callbackUrl = $"{callbackBase.TrimEnd('/')}?paymentId={payment.Id.Value}";
-            var buyer = new PaymentBuyer(
-                currentUser.UserId.Value,
-                buyerFirstName,
-                buyerSurname,
-                buyerBusiness.MerchantDetails.Email,
-                buyerBusiness.MerchantDetails.PhoneNumber,
-                identityNumber);
-            var merchant = new PaymentGatewayMerchant(
-                supplierBusiness.IyzicoSubMerchantKey!,
-                order.CommissionRateSnapshot);
-            var address = new PaymentGatewayAddress(
-                buyerBusiness.MerchantDetails.LegalName,
-                branch.PhoneNumber,
-                branch.Address,
-                branch.City,
-                branch.District,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                branch.Latitude,
-                branch.Longitude);
-            var items = new[]
-            {
-                new PaymentGatewayItem(
-                    order.ProductId.Value,
-                    product.Name.Value,
-                    order.UnitPriceSnapshot,
-                    order.ReceivedUnits)
-            };
-
-            var gatewayResult = await gateway.CreatePaymentAsync(
-                new PaymentGatewayRequest(
-                    payment.Id.Value,
-                    null,
-                    null,
-                    PaymentGatewayPaymentType.B2BPurchaseOrder,
-                    payment.Amount.Amount,
-                    payment.Amount.Currency.ToString(),
-                    callbackUrl,
-                    buyer,
-                    merchant,
-                    address,
-                    items,
-                    purchaseOrderId),
-                ct);
+            var gatewayResult = await gateway.CreatePaymentAsync(request.Value!, ct);
+            if (gatewayResult.CreationStatus == PaymentCreationStatus.LocalValidationFailed)
+                return Results.Conflict(new { Error = gatewayResult.Error });
 
             if (gatewayResult.CreationStatus == PaymentCreationStatus.Failed)
             {
@@ -365,6 +337,9 @@ public static class B2BPurchaseOrderPaymentEndpoints
                         return;
                     if (trackedPayment.Status != PaymentStatus.Pending)
                         throw new InvalidOperationException("Payment is no longer pending.");
+
+                    if (!trackedPayment.MatchesPurchaseOrder(trackedOrder))
+                        throw new InvalidOperationException("The payment allocation differs from the purchase order.");
 
                     var marked = trackedPayment.MarkAsSucceeded("iyzico", checkout.PaymentId!);
                     if (marked.IsFailure)

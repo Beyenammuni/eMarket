@@ -35,7 +35,7 @@ public sealed class RefreshTokenConfiguration
         builder.Property(x => x.ExpiresAt)
             .IsRequired();
 
-        builder.Property(x => x.RevokedAt);
+        builder.Property(x => x.RevokedAt).IsConcurrencyToken();
 
         builder.Property(x => x.ReplacedByTokenHash)
             .HasMaxLength(64);

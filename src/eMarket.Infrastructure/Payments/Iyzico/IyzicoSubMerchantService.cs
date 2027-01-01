@@ -15,18 +15,35 @@ internal sealed class IyzicoSubMerchantService
 {
     private readonly IBusinessRepository _businessRepository;
     private readonly IyzicoOptions _options;
-    private readonly IUnitOfWork _unitOfWork;
     private readonly ISensitiveDataProtector _sensitiveDataProtector;
     public IyzicoSubMerchantService(
         IBusinessRepository businessRepository,
         IOptions<IyzicoOptions> options,
-        IUnitOfWork unitOfWork,
         ISensitiveDataProtector sensitiveDataProtector)
     {
         _businessRepository = businessRepository;
         _options = options.Value;
-        _unitOfWork = unitOfWork;
         _sensitiveDataProtector = sensitiveDataProtector;
+    }
+
+    public async Task<SubMerchantProvisioningResult> RetrieveAsync(Guid businessId, CancellationToken cancellationToken)
+    {
+        var externalId = businessId.ToString();
+        var result = await SubMerchant.Retrieve(new RetrieveSubMerchantRequest
+        {
+            Locale = Locale.TR.ToString(),
+            ConversationId = externalId,
+            SubMerchantExternalId = externalId
+        }, new Iyzipay.Options
+        {
+            ApiKey = _options.ApiKey,
+            SecretKey = _options.SecretKey,
+            BaseUrl = _options.BaseUrl
+        }).WaitAsync(cancellationToken);
+        if (!string.Equals(result.Status, "success", StringComparison.OrdinalIgnoreCase) ||
+            result.SubMerchantExternalId != externalId || string.IsNullOrWhiteSpace(result.SubMerchantKey))
+            return new(false, null, null, "Provider reconciliation required.");
+        return new(true, result.SubMerchantKey, result.Status, null);
     }
 
     public async Task<SubMerchantProvisioningResult> CreateAsync(
@@ -97,6 +114,8 @@ internal sealed class IyzicoSubMerchantService
 
         if (merchant.MerchantType == MerchantType.Personal)
         {
+            if (string.IsNullOrWhiteSpace(merchant.IdentityNumber))
+                return new(false, null, null, "Merchant identity is required.");
             request.IdentityNumber =
                 _sensitiveDataProtector.Unprotect(
                     merchant.IdentityNumber);
@@ -142,21 +161,6 @@ internal sealed class IyzicoSubMerchantService
                     response.Status,
                     "iyzico returned SUCCESS without a SubMerchantKey.");
             }
-
-            var setResult = business.SetIyzicoSubMerchant(
-                response.SubMerchantKey,
-                response.Status);
-
-            if (setResult.IsFailure)
-            {
-                return new SubMerchantProvisioningResult(
-                    false,
-                    null,
-                    response.Status,
-                    setResult.Error.Description);
-            }
-
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return new SubMerchantProvisioningResult(
                 true,

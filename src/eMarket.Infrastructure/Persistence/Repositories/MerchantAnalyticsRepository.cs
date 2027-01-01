@@ -19,6 +19,21 @@ public sealed class MerchantAnalyticsRepository(
         OrderStatus.Delivered
     ];
 
+    public async Task<IReadOnlyList<Guid>> GetCensoredProductsAsync(Guid businessId, Guid? branchId,
+        DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken)
+    {
+        ValidatePeriod(fromUtc, toUtc);
+        var lost = context.MerchantUnfulfilledDemandEvents.AsNoTracking()
+            .Where(x => x.BusinessId == businessId && (!branchId.HasValue || x.BranchId == branchId) &&
+                x.OccurredAtUtc >= fromUtc && x.OccurredAtUtc < toUtc &&
+                x.Reason == "OutOfStock" && x.UnavailableUnits > 0).Select(x => x.ProductId);
+        var unavailable = context.MerchantInventoryAvailabilityObservations.AsNoTracking()
+            .Where(x => x.BusinessId == businessId && (!branchId.HasValue || x.BranchId == branchId) &&
+                x.CapturedAtUtc >= fromUtc && x.CapturedAtUtc < toUtc &&
+                x.SellableUnits == 0).Select(x => x.ProductId);
+        return await lost.Union(unavailable).ToListAsync(cancellationToken);
+    }
+
     public async Task<MerchantSalesSummary> GetSalesSummaryAsync(
         Guid businessId,
         Guid? branchId,

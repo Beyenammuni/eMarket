@@ -34,6 +34,10 @@ internal sealed class ChangePasswordCommandHandler : IRequestHandler<ChangePassw
         credential.ChangePassword(_passwordHasher.Hash(request.NewPassword));
         var tokens = await _context.PasswordResetTokens.Where(x => x.UserId == _currentUser.UserId && x.UsedAt == null).ToListAsync(cancellationToken);
         foreach (var token in tokens) token.MarkUsed();
+        var sessions = await _context.RefreshTokens
+            .Where(x => x.UserId == credential.UserId && x.Id == x.SessionId && x.SessionRevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var session in sessions) session.EndSession(DateTime.UtcNow);
         await _context.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }

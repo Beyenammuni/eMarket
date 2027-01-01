@@ -10,6 +10,12 @@ public sealed class PaymentRefundConfiguration : IEntityTypeConfiguration<Paymen
     {
         builder.ToTable("PaymentRefunds", table =>
         {
+            table.HasTrigger("TR_PaymentRefunds_Capacity");
+            table.UseSqlOutputClause(false);
+            table.HasCheckConstraint("CK_PaymentRefunds_Allocation",
+                "([AllocationId] IS NULL AND [FingerprintVersion] IS NULL AND [RequestFingerprint] IS NULL) OR " +
+                "([AllocationId] IS NOT NULL AND [FingerprintVersion] IS NOT NULL AND [FingerprintVersion] = 1 AND " +
+                "[RequestFingerprint] IS NOT NULL AND LEN([RequestFingerprint]) = 64 AND [Status] IN (1,2,3))");
             table.HasCheckConstraint("CK_PaymentRefunds_Amount", "[Amount] > 0");
             table.HasCheckConstraint("CK_PaymentRefunds_CommissionReversal", "[PlatformCommissionReversalAmount] >= 0 AND [PlatformCommissionReversalAmount] <= [Amount]");
         });
@@ -34,6 +40,13 @@ public sealed class PaymentRefundConfiguration : IEntityTypeConfiguration<Paymen
             .HasForeignKey(x => x.PaymentId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(x => x.RequestFingerprint).HasMaxLength(64).IsUnicode(false);
+        builder.HasOne<PaymentAllocation>().WithMany()
+            .HasForeignKey(x => new { x.PaymentId, x.AllocationId })
+            .HasPrincipalKey(x => new { x.PaymentId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.PaymentId, x.AllocationId });
+        builder.HasIndex(x => x.AllocationId).IsUnique()
+            .HasFilter("[AllocationId] IS NOT NULL AND [Status] = 1");
         builder.HasIndex(x => x.IdempotencyKey).IsUnique();
         builder.HasIndex(x => new { x.PaymentId, x.Status });
     }

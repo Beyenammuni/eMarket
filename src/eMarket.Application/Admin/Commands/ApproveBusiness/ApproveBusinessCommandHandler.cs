@@ -53,11 +53,11 @@ public sealed class ApproveBusinessCommandHandler
             return Result.Failure(approvalResult.Error);
         }
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
         await _queue.QueueAsync(
             business.Id.Value,
             cancellationToken);
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return Result.Success();
 

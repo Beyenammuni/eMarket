@@ -25,6 +25,21 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
      PaymentGatewayRequest request,
      CancellationToken cancellationToken = default)
     {
+        if ((request.PaymentType == PaymentGatewayPaymentType.B2BPurchaseOrder ||
+             request.PurchaseOrderId.HasValue || request.PurchaseOrderCheckout is not null) &&
+            request.PurchaseOrderCheckout?.Matches(request) != true)
+            return new PaymentGatewayResult(false, null, null, "Invalid B2B purchase order allocation.")
+            {
+                CreationStatus = PaymentCreationStatus.LocalValidationFailed
+            };
+
+        var validation = OrderBasketValidation.Validate(request);
+        if (validation.IsFailure)
+            return new PaymentGatewayResult(false, null, null, validation.Error.Description)
+            {
+                CreationStatus = PaymentCreationStatus.LocalValidationFailed
+            };
+
         var options = new Iyzipay.Options
         {
             ApiKey = _options.ApiKey,
@@ -267,7 +282,7 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
         }
     }
 
-    private static List<BasketItem> CreateBasketItems(
+    internal static List<BasketItem> CreateBasketItems(
         PaymentGatewayRequest request)
     {
         var sourceItems = request.Items.ToList();
@@ -281,14 +296,13 @@ internal sealed class IyzicoPaymentGateway : IPaymentGateway
                 item.Price * item.Quantity;
 
             var merchant = item.Merchant ?? request.Merchant;
-            var itemSellerShareRate =
-                1m - merchant.PlatformCommissionRate / 100m;
-
-            var sellerPrice =
-                Math.Round(
-                    itemTotal * itemSellerShareRate,
-                    2,
-                    MidpointRounding.AwayFromZero);
+            // Both order flows carry the original allocation. Only subscriptions use the rate here.
+            var sellerPrice = request.PaymentType is PaymentGatewayPaymentType.Order
+                or PaymentGatewayPaymentType.B2BPurchaseOrder
+                ? item.OriginalSellerAmount ?? throw new InvalidOperationException(
+                    "Order basket requires original seller allocation.")
+                : Math.Round(itemTotal * (1m - merchant.PlatformCommissionRate / 100m),
+                    2, MidpointRounding.AwayFromZero);
 
             items.Add(
                 new BasketItem

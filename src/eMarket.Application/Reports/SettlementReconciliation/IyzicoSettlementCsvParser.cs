@@ -77,6 +77,7 @@ public static class IyzicoSettlementCsvParser
                 {
                     if (summaryCurrency.Trim().Length != 3)
                         throw new FormatException("The settlement summary contains an invalid currency.");
+                    if (summary is not null) throw new FormatException("Multiple settlement summaries require separate reports.");
                     summary = new IyzicoSettlementCsvSummary(
                         summaryCurrency,
                         ParseDecimal(Get(record, summaryHeaders, "netAmount", "AmountSettlementTotal")),
@@ -92,12 +93,15 @@ public static class IyzicoSettlementCsvParser
 
             var paymentTransactionId = Get(record, headers, "paymentTxId", "paymentTransactionId");
             var conversationId = Get(record, headers, "conversationId");
+            var refundConversationId = Get(record, headers, "refundConversationId");
+            if (refundConversationId?.Length > 120)
+                throw new FormatException($"Refund conversation ID on row {i + 1} exceeds 120 characters.");
             var hasSummary = HasValue(record, headers, "totalMerchantPayoutAmount") ||
                              HasValue(record, headers, "bankReferenceCode") ||
                              HasValue(record, headers, "netAmount");
 
             if (string.IsNullOrWhiteSpace(paymentTransactionId) &&
-                string.IsNullOrWhiteSpace(conversationId) &&
+                string.IsNullOrWhiteSpace(refundConversationId) && string.IsNullOrWhiteSpace(conversationId) &&
                 hasSummary)
             {
                 var summaryCurrency = Get(record, headers, "settlementCurrency", "transactionCurrency", "currency");
@@ -106,6 +110,7 @@ public static class IyzicoSettlementCsvParser
                 if (summaryCurrency.Trim().Length != 3)
                     throw new FormatException("The settlement summary contains an invalid currency.");
 
+                if (summary is not null) throw new FormatException("Multiple settlement summaries require separate reports.");
                 summary = new IyzicoSettlementCsvSummary(
                     summaryCurrency,
                     ParseDecimal(Get(record, headers, "netAmount", "AmountSettlementTotal")),
@@ -118,7 +123,7 @@ public static class IyzicoSettlementCsvParser
             }
 
             if (string.IsNullOrWhiteSpace(paymentTransactionId) &&
-                string.IsNullOrWhiteSpace(conversationId))
+                string.IsNullOrWhiteSpace(refundConversationId) && string.IsNullOrWhiteSpace(conversationId))
                 continue;
 
             var transactionType = Get(record, headers, "transactionType", "transaction", "transactionStatus");
@@ -136,7 +141,7 @@ public static class IyzicoSettlementCsvParser
                 paymentTransactionId,
                 Get(record, headers, "paymentId", "paymentGid"),
                 conversationId,
-                Get(record, headers, "refundConversationId"),
+                refundConversationId,
                 currency,
                 ParseDecimal(Get(record, headers, "price")),
                 ParseDecimal(Get(record, headers, "paidPrice")),

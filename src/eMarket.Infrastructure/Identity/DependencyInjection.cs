@@ -97,7 +97,7 @@ public static class DependencyInjection
         services.AddScoped<IBusinessRepository, BusinessRepository>();
         services.AddScoped<ISellerDashboardRepository, SellerDashboardRepository>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
-        services.AddSingleton<ISubMerchantProvisioningQueue,
+        services.AddScoped<ISubMerchantProvisioningQueue,
     SubMerchantProvisioningQueue>();
 
         services.AddScoped<IIyzicoSubMerchantService,
@@ -269,6 +269,14 @@ public static class DependencyInjection
                 Environments.Production,
                 StringComparison.OrdinalIgnoreCase))
         {
+            var frontendUrl = configuration["App:FrontendUrl"];
+            if (!Uri.TryCreate(frontendUrl, UriKind.Absolute, out var frontendUri) ||
+                !string.Equals(frontendUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "App:FrontendUrl must be configured as an absolute HTTPS URL in production.");
+            }
+
             var allowedReturnHosts =
                 configuration
                     .GetSection("Payments:AllowedReturnHosts")
@@ -280,6 +288,8 @@ public static class DependencyInjection
                 throw new InvalidOperationException(
                     "Payments:AllowedReturnHosts must be configured in production.");
             }
+
+            ProductionReturnUrlValidator.Validate(configuration);
 
             if (string.IsNullOrWhiteSpace(
                     configuration["Payments:WebhookSecret"]))
@@ -411,6 +421,30 @@ public static class DependencyInjection
 
                         return Task.CompletedTask;
                     },
+                    OnTokenValidated = async context =>
+                    {
+                        var principal = context.Principal!;
+                        if (!Guid.TryParse(principal.FindFirst("pazora_session")?.Value, out var session) ||
+                            !Guid.TryParse(principal.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var id))
+                        {
+                            context.Fail("Invalid session");
+                            return;
+                        }
+                        var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                        var userId = eMarket.Domain.Identity.UserId.Create(id);
+                        // Reject a previously issued token immediately after a global role is withdrawn.
+                        var claimed = principal.FindAll(System.Security.Claims.ClaimTypes.Role)
+                            .Select(c => c.Value).Distinct(StringComparer.Ordinal).ToArray();
+                        var roleIds = eMarket.SharedKernel.Common.Enumeration.GetAll<eMarket.Domain.Identity.UserRole>()
+                            .Where(role => claimed.Contains(role.Name)).Select(role => role.Id).ToArray();
+                        if (claimed.Length != roleIds.Length || !await db.RefreshTokens.AsNoTracking().AnyAsync(x =>
+                            x.Id == session && x.SessionId == session && x.UserId == userId &&
+                            x.SessionRevokedAt == null &&
+                            db.UserRoleAssignments.Count(r => r.UserId == userId && roleIds.Contains(r.RoleId)) == roleIds.Length &&
+                            db.Users.Any(u => u.Id == userId &&
+                                u.Status == eMarket.Domain.Identity.UserStatus.Active), context.HttpContext.RequestAborted))
+                            context.Fail("Inactive session");
+                    },
                     OnChallenge = async context =>
                     {
                         context.HandleResponse();
@@ -479,6 +513,7 @@ public static class DependencyInjection
                 options.TokenValidationParameters =
                     new TokenValidationParameters
                     {
+                        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
                         ValidateIssuer = true,
                         ValidIssuer = jwtOptions.Issuer,
 

@@ -137,6 +137,17 @@ public sealed class MerchantAiAssistant(
         var dataQuality = MerchantSalesDataQualityAnalyzer.Analyze(
             fromUtc, toUtc, summary, dailySales, productDailySales, topProducts, signals);
 
+        var censored = await analyticsRepository.GetCensoredProductsAsync(
+            businessId, branchId, fromUtc, toUtc, cancellationToken);
+        if (censored.Count > 0 || dataQuality.DaysWithoutSalesRows > 0)
+            dataQuality = dataQuality with
+            {
+                Diagnostics = [..dataQuality.Diagnostics, new MerchantDataQualityDiagnostic(
+                    "FORECAST_EVIDENCE_INCOMPLETE", MerchantDataQualitySeverity.Error,
+                    "Missing dates or recorded stockouts prevent demand inference.",
+                    censored.Count + dataQuality.DaysWithoutSalesRows)]
+            };
+
         MerchantDemandForecast forecast;
         IReadOnlyList<MerchantProductDemandForecast> productDemandForecasts;
         MerchantOperationalInsights operational;
@@ -155,7 +166,7 @@ public sealed class MerchantAiAssistant(
                 "Veri kalitesi hataları nedeniyle hesaplanmadı.",
                 toUtc,
                 toUtc,
-                0m,
+                null,
                 0,
                 "Veri kalitesi kontrolü başarısız",
                 0,
@@ -222,8 +233,13 @@ public static partial class MerchantDemandForecaster
             .GroupBy(item => item.Date.Date)
             .ToDictionary(group => group.Key, group => group.Sum(item => item.UnitsSold));
 
-        var sampledUnits = Enumerable.Range(0, sampleDays)
-            .Select(offset => unitsByDay.GetValueOrDefault(firstDay.AddDays(offset)))
+        var dates = Enumerable.Range(0, sampleDays).Select(i => firstDay.AddDays(i)).ToArray();
+        var observed = dates.Count(unitsByDay.ContainsKey);
+        if (observed != sampleDays)
+            return new MerchantDemandForecast("Eksik günler nedeniyle tahmin yapılmadı.", toUtc,
+                toUtc.Add(ForecastWindow), null, dates.Count(d => unitsByDay.TryGetValue(d, out var n) && n > 0),
+                $"{observed}/{sampleDays} gün gözlem", sampleDays, false);
+        var sampledUnits = dates.Select(date => unitsByDay[date])
             .ToArray();
         var daysWithSales = sampledUnits.Count(units => units > 0);
         var averageDailyUnits = (decimal)sampledUnits.Average();
@@ -244,7 +260,7 @@ public sealed record MerchantDemandForecast(
     string Method,
     DateTime ForecastWindowStartUtc,
     DateTime ForecastWindowEndUtc,
-    decimal EstimatedUnits,
+    decimal? EstimatedUnits,
     int HistoricalDaysWithSales,
     string DataCoverage,
     int SampleDays,
@@ -307,6 +323,7 @@ public static partial class MerchantDemandForecaster
             .Where(item => item.Date.Date >= firstSampleDay &&
                            item.Date.Date <= lastSampleDay)
             .GroupBy(item => item.ProductId)
+            .Where(group => group.Select(x => x.Date.Date).Distinct().Count() == sampleDays)
             .Select(group =>
             {
                 var byDay = group
@@ -316,7 +333,7 @@ public static partial class MerchantDemandForecaster
                         day => day.Sum(item => item.UnitsSold));
 
                 var dailyUnits = Enumerable.Range(0, sampleDays)
-                    .Select(offset => byDay.GetValueOrDefault(firstSampleDay.AddDays(offset)))
+                    .Select(offset => byDay[firstSampleDay.AddDays(offset)])
                     .ToArray();
                 var daysWithSales = dailyUnits.Count(units => units > 0);
                 var totalUnits = dailyUnits.Sum();

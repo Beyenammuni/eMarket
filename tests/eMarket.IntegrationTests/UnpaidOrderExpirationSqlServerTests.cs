@@ -1,5 +1,4 @@
 ﻿using eMarket.Application.Sales.Orders.Services;
-using eMarket.Application.Sales.Orders.Services;
 using eMarket.Domain.Businesses;
 using eMarket.Domain.Catalog.Products;
 using eMarket.Domain.Catalog.Products.ValueObjects;
@@ -415,4 +414,3 @@ public sealed class UnpaidOrderExpirationSqlServerTests
             lastError);
     }
 }
-

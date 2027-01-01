@@ -329,4 +329,3 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
         throw new InvalidOperationException("SQL Server did not become ready within 60 seconds.", lastError);
     }
 }
-

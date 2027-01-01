@@ -6,6 +6,7 @@ using eMarket.Domain.Identity;
 
 public interface ICurrentUser
 {
+    Guid? SessionId => null;
     UserId? UserId { get; }
 
     BusinessId? BusinessId { get; }

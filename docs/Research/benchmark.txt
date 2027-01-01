@@ -1,0 +1,28 @@
+supply seed rule n MAE RMSE WAPE% bias MASE nScaled
+5 17 last 504 1.655 2.155 71.221 0.024 1.008 504
+5 17 weekly 504 1.679 2.167 72.246 0.024 1.043 504
+5 17 mean7 504 1.323 1.642 56.923 0.024 0.845 504
+censored days / oracle WAPE% 0 56.92
+replay fill% / lost units / stockout days / holding cost 83.69 204 105 13.14
+5 42 last 504 1.528 2.007 67.544 -0.04 1.142 504
+5 42 weekly 504 1.651 2.125 72.982 0.012 1.232 504
+5 42 mean7 504 1.287 1.612 56.917 0.012 0.986 504
+censored days / oracle WAPE% 0 56.92
+replay fill% / lost units / stockout days / holding cost 85.56 177 94 13.0
+5 97 last 504 1.528 1.931 69.495 -0.171 1.141 504
+5 97 weekly 504 1.569 2.022 71.39 -0.006 1.162 504
+5 97 mean7 504 1.243 1.568 56.563 -0.006 0.975 504
+censored days / oracle WAPE% 0 56.56
+replay fill% / lost units / stockout days / holding cost 86.28 164 98 13.67
+1 17 last 504 1.542 2.09 66.354 -1.185 3.089 287
+1 17 weekly 504 1.575 2.138 67.805 -1.21 3.042 287
+1 17 mean7 504 1.502 2.037 64.633 -1.21 2.883 287
+censored days / oracle WAPE% 302 56.92
+1 42 last 504 1.506 2.002 66.579 -1.165 3.74 273
+1 42 weekly 504 1.488 1.99 65.789 -1.151 3.444 273
+1 42 mean7 504 1.412 1.9 62.431 -1.151 3.321 273
+censored days / oracle WAPE% 308 56.92
+1 97 last 504 1.478 1.951 67.238 -1.018 3.89 336
+1 97 weekly 504 1.468 1.967 66.787 -1.087 3.54 336
+1 97 mean7 504 1.38 1.854 62.79 -1.087 3.433 336
+censored days / oracle WAPE% 300 56.56

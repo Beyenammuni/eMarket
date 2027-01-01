@@ -15,7 +15,6 @@ namespace eMarket.Application.Sales.Payments.Services;
 public sealed class OrderPaymentConfirmationService
 {
     private readonly IOrderRepository _orderRepository;
-    private readonly IBusinessRepository _businessRepository;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IUnitOfWork _unitOfWork;
     private readonly OrderStockReleaseService _stockReleaseService;
@@ -24,7 +23,6 @@ public sealed class OrderPaymentConfirmationService
 
     public OrderPaymentConfirmationService(
         IOrderRepository orderRepository,
-        IBusinessRepository businessRepository,
         IPaymentGateway paymentGateway,
         IUnitOfWork unitOfWork,
         OrderStockReleaseService stockReleaseService,
@@ -32,7 +30,6 @@ public sealed class OrderPaymentConfirmationService
         IBusinessDbContext businessDb)
     {
         _orderRepository = orderRepository;
-        _businessRepository = businessRepository;
         _paymentGateway = paymentGateway;
         _unitOfWork = unitOfWork;
         _stockReleaseService = stockReleaseService;
@@ -53,10 +50,9 @@ public sealed class OrderPaymentConfirmationService
             return Result.Failure(PaymentErrors.InvalidStatus);
         }
 
-        if (payment.Status == PaymentStatus.Succeeded)
-            return Result.Success();
+        var paymentAlreadySucceeded = payment.Status == PaymentStatus.Succeeded;
 
-        if (payment.Status != PaymentStatus.Pending)
+        if (!paymentAlreadySucceeded && payment.Status != PaymentStatus.Pending)
             return Result.Failure(PaymentErrors.InvalidStatus);
 
         var primaryOrder = await _orderRepository.GetByIdWithItemsAsync(
@@ -124,38 +120,13 @@ public sealed class OrderPaymentConfirmationService
                 cancellationToken);
         }
 
-        if (checkout.VerificationStatus != PaymentVerificationStatus.Succeeded ||
-            string.IsNullOrWhiteSpace(checkout.PaymentId))
-        {
-            return Result.Failure(
-                new Error(
-                    "Payment.NotVerified",
-                    "The payment has not been verified as successful."));
-        }
-
-        if (!decimal.TryParse(checkout.Price, NumberStyles.Number, CultureInfo.InvariantCulture, out var price) ||
-            !decimal.TryParse(checkout.PaidPrice, NumberStyles.Number, CultureInfo.InvariantCulture, out var paidPrice))
-        {
-            return Result.Failure(
-                new Error("Payment.InvalidAmount", "The payment amount returned by iyzico is invalid."));
-        }
-
-        var expectedAmount = payment.Amount.Amount;
-        if (decimal.Round(price, 2) != decimal.Round(expectedAmount, 2) ||
-            decimal.Round(paidPrice, 2) != decimal.Round(expectedAmount, 2))
-        {
-            return Result.Failure(
-                new Error("Payment.AmountMismatch", "The payment amount does not match."));
-        }
-
-        if (!string.Equals(
-            checkout.Currency,
-            payment.Amount.Currency.ToString(),
-            StringComparison.OrdinalIgnoreCase))
-        {
-            return Result.Failure(
-                new Error("Payment.CurrencyMismatch", "The payment currency does not match."));
-        }
+        if (checkout.PaymentId is null)
+            return Result.Failure(new Error("Payment.NotVerified", "Provider payment ID is required."));
+        if (orders.Sum(order => order.TotalAmount) != payment.Amount.Amount)
+            return Result.Failure(new Error("Payment.AmountMismatch", "Order total differs from payment."));
+        var validation = ValidateSettlement(checkout, payment.Amount.Amount, payment.Amount.Currency.ToString());
+        if (validation.IsFailure)
+            return validation;
 
         if (!string.IsNullOrWhiteSpace(payment.ProviderPaymentId) &&
             !string.Equals(payment.ProviderPaymentId, checkout.PaymentId, StringComparison.Ordinal))
@@ -166,72 +137,41 @@ public sealed class OrderPaymentConfirmationService
                     "The provider payment ID does not match."));
         }
 
-        if (checkout.PaymentTransactions.Count > 0)
+        // Use the immutable checkout-time commission snapshot.
+        // Validate it before changing payment or order state.
+        var allocationResult = CommissionSnapshotOrderAllocation.Create(payment, orders);
+        if (allocationResult.IsFailure)
+            return Result.Failure(allocationResult.Error);
+
+        var commissionAllocations = allocationResult.Value!;
+
+        // A retry for an already-succeeded payment repairs missing ledger entries
+        // without repeating payment/order state transitions or domain events.
+        if (!paymentAlreadySucceeded)
         {
-            var transactionResult = payment.SetProviderTransactions(checkout.PaymentTransactions);
-            if (transactionResult.IsFailure)
-                return transactionResult;
-        }
-
-        var paymentResult = payment.MarkAsSucceeded("iyzico", checkout.PaymentId);
-        if (paymentResult.IsFailure)
-            return paymentResult;
-
-        foreach (var order in orders)
-        {
-            var orderResult = order.MarkAsPaid();
-            if (orderResult.IsFailure)
-                return orderResult;
-        }
-
-        // Recognize each seller's commission separately. A one-cent rounding
-        // adjustment is applied to the final allocation so the ledger total
-        // exactly matches the payment aggregate's commission amount.
-        var commissionAllocations = new List<(Order Order, decimal Commission)>();
-        foreach (var order in orders)
-        {
-            var business = await _businessRepository.GetByIdAsync(
-                order.BusinessId,
-                cancellationToken);
-
-            if (business is null)
-                return Result.Failure(
-                    new Error("Payment.BusinessNotFound", "A checkout business could not be found."));
-
-            var commission = 0m;
-            foreach (var item in order.Items)
+            if (checkout.PaymentTransactions.Count > 0)
             {
-                var itemGross = item.UnitPrice.Amount * item.Quantity;
-                var sellerPrice = decimal.Round(
-                    itemGross * (1m - business.PlatformCommissionRate / 100m),
-                    2,
-                    MidpointRounding.AwayFromZero);
-                commission += itemGross - sellerPrice;
+                var transactionResult = payment.SetProviderTransactions(checkout.PaymentTransactions);
+                if (transactionResult.IsFailure)
+                    return transactionResult;
             }
 
-            if (order.ShippingFee > 0m)
+            var paymentResult = payment.MarkAsSucceeded("iyzico", checkout.PaymentId);
+            if (paymentResult.IsFailure)
+                return paymentResult;
+
+            foreach (var order in orders)
             {
-                var sellerShipping = decimal.Round(
-                    order.ShippingFee * (1m - business.PlatformCommissionRate / 100m),
-                    2,
-                    MidpointRounding.AwayFromZero);
-                commission += order.ShippingFee - sellerShipping;
+                var orderResult = order.MarkAsPaid();
+                if (orderResult.IsFailure)
+                    return orderResult;
             }
-
-            commissionAllocations.Add((order, commission));
         }
 
-        if (commissionAllocations.Count > 0)
-        {
-            var allocatedTotal = commissionAllocations.Sum(x => x.Commission);
-            var adjustment = payment.PlatformCommissionAmount.Amount - allocatedTotal;
-            var last = commissionAllocations[^1];
-            commissionAllocations[^1] = (last.Order, last.Commission + adjustment);
-        }
-
+        // Recognize each seller's original checkout-time commission.
         foreach (var allocation in commissionAllocations)
         {
-            if (allocation.Commission <= 0)
+            if (allocation.Commission <= 0m)
                 continue;
 
             var idempotencyKey =
@@ -274,5 +214,23 @@ public sealed class OrderPaymentConfirmationService
                 "Payment.ConfirmationInProgress",
                 "Another payment confirmation was committed concurrently. Retry the payment status check."));
         }
+    }
+
+    internal static Result ValidateSettlement(PaymentCheckoutResult checkout, decimal expectedAmount, string currency)
+    {
+        if (!checkout.IsSuccess || checkout.VerificationStatus != PaymentVerificationStatus.Succeeded ||
+            checkout.FraudStatus != 1 || string.IsNullOrWhiteSpace(checkout.PaymentId))
+            return Result.Failure(new Error("Payment.NotVerified", "The payment has not been verified as successful."));
+
+        const NumberStyles format = NumberStyles.AllowDecimalPoint;
+        if (!decimal.TryParse(checkout.Price, format, CultureInfo.InvariantCulture, out var price) ||
+            !decimal.TryParse(checkout.PaidPrice, format, CultureInfo.InvariantCulture, out var paid))
+            return Result.Failure(new Error("Payment.InvalidAmount", "The payment amount returned by iyzico is invalid."));
+
+        if (expectedAmount <= 0 || price != expectedAmount || paid != expectedAmount)
+            return Result.Failure(new Error("Payment.AmountMismatch", "The payment amount does not match."));
+        if (!string.Equals(checkout.Currency, currency, StringComparison.OrdinalIgnoreCase))
+            return Result.Failure(new Error("Payment.CurrencyMismatch", "The payment currency does not match."));
+        return Result.Success();
     }
 }

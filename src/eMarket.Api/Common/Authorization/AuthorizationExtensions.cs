@@ -46,6 +46,7 @@ public static class AuthorizationExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(permission);
 
         return endpoint
+            .WithMetadata(new BusinessPermissionMetadata(permission))
             .RequireAuthorization(policy => policy.RequireAuthenticatedUser())
             .AddEndpointFilter(async (context, next) =>
             {
@@ -108,3 +109,4 @@ public static class AuthorizationExtensions
         return currentUser.BusinessId;
     }
 }
+public sealed record BusinessPermissionMetadata(string Permission);

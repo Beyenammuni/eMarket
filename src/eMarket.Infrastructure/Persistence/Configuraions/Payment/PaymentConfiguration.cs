@@ -12,6 +12,8 @@ public sealed class PaymentConfiguration
         EntityTypeBuilder<Payment> builder)
     {
         builder.ToTable("Payments");
+        builder.HasMany(x => x.Allocations).WithOne().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+        builder.Navigation(x => x.Allocations).UsePropertyAccessMode(PropertyAccessMode.Field).AutoInclude();
 
         builder.HasKey(x => x.Id);
 
@@ -53,6 +55,7 @@ public sealed class PaymentConfiguration
             .HasFilter("[SubscriptionId] IS NOT NULL AND [Status] = 1");
 
         builder.Property(x => x.Status)
+            .IsConcurrencyToken()
             .HasConversion<int>()
             .IsRequired();
 
@@ -69,6 +72,10 @@ public sealed class PaymentConfiguration
 
         builder.Property(x => x.ProviderPaymentId)
             .HasMaxLength(200);
+
+        builder.Property(x => x.CommissionSnapshotJson)
+            .HasColumnType("nvarchar(max)");
+        builder.Property(x => x.CommissionSnapshotCreatedAtUtc);
 
         builder.Property(x => x.ProviderTransactionsJson)
             .HasColumnType("nvarchar(max)");

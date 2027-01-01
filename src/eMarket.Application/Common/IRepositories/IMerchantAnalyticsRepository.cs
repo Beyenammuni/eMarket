@@ -3,6 +3,9 @@ namespace eMarket.Application.Common.IRepositories;
 
 public interface IMerchantAnalyticsRepository
 {
+    Task<IReadOnlyList<Guid>> GetCensoredProductsAsync(Guid businessId, Guid? branchId,
+        DateTime fromUtc, DateTime toUtc, CancellationToken cancellationToken);
+
     Task<MerchantSalesSummary> GetSalesSummaryAsync(
         Guid businessId,
         Guid? branchId,

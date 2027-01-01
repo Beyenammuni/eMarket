@@ -7,7 +7,7 @@ namespace eMarket.UnitTests.AI;
 public sealed class MerchantProductDemandForecasterTests
 {
     [Fact]
-    public void BuildProducts_Should_ForecastEachProductIndependently_AndFillNoSaleDaysWithZero()
+    public void BuildProducts_Should_ForecastEachProductIndependently_OnlyWithExplicitZeroDays()
     {
         var toUtc = new DateTime(2026, 12, 9, 0, 0, 0, DateTimeKind.Utc);
         var fromUtc = toUtc.AddDays(-8);
@@ -20,6 +20,10 @@ public sealed class MerchantProductDemandForecasterTests
             new MerchantProductDailySales(breadId, "Bread", toUtc.AddDays(-1), 7)
         };
 
+        Assert.Empty(MerchantDemandForecaster.BuildProducts(facts,fromUtc,toUtc));
+        facts = facts.Concat(new[] { milkId,breadId }.SelectMany(id => Enumerable.Range(1,7)
+            .Where(i => !facts.Any(row => row.ProductId == id && row.Date == toUtc.AddDays(-i)))
+            .Select(i => new MerchantProductDailySales(id,id == milkId ? "Milk" : "Bread",toUtc.AddDays(-i),0)))).ToArray();
         var result = MerchantDemandForecaster.BuildProducts(facts, fromUtc, toUtc);
 
         result.Should().HaveCount(2);
@@ -43,6 +47,8 @@ public sealed class MerchantProductDemandForecasterTests
         {
             new MerchantProductDailySales(productId, "Rice", fromUtc.AddDays(-1), 100),
             new MerchantProductDailySales(productId, "Rice", fromUtc, 2),
+            new MerchantProductDailySales(productId, "Rice", fromUtc.AddDays(1), 0),
+            new MerchantProductDailySales(productId, "Rice", fromUtc.AddDays(2), 0),
             new MerchantProductDailySales(productId, "Rice", toUtc.AddDays(-1), 6)
         };
 

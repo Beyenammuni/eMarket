@@ -18,9 +18,9 @@ public static class AuthEndpoints
         var group = app.MapGroup("/api/auth").WithTags("Authentication").RequireRateLimiting("auth");
 
         group.MapPost("/register", Register);
-        group.MapPost("/login", Login);
-        group.MapPost("/refresh", Refresh);
-        group.MapPost("/logout", Logout);
+        group.MapPost("/login", Login).AddEndpointFilter<AuthOriginFilter>();
+        group.MapPost("/refresh", Refresh).AddEndpointFilter<AuthOriginFilter>();
+        group.MapPost("/logout", Logout).AddEndpointFilter<AuthOriginFilter>();
         group.MapPost("/forgot-password", ForgotPassword);
         group.MapPost("/reset-password", ResetPassword);
         group.MapPost("/change-password", ChangePassword).RequireAuthorization();
@@ -172,4 +172,22 @@ public static class AuthEndpoints
 
     private static IResult ToResult<T>(eMarket.SharedKernel.Results.Result<T> result)
         => result.IsFailure ? ApiResults.Failure(result.Error) : Results.Ok(result.Value);
+}
+
+public sealed class AuthOriginFilter(IConfiguration configuration) : IEndpointFilter
+{
+    public ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var request = context.HttpContext.Request;
+        var origin = request.Headers.Origin.ToString();
+        var allowed = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        // Native clients omit both browser headers. Reject opaque or unlisted browser origins.
+        bool trusted = origin.Length == 0
+            ? !request.Headers.ContainsKey("Sec-Fetch-Site")
+            : Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+              uri.Scheme is "https" or "http" &&
+              (string.Equals(origin, $"{request.Scheme}://{request.Host}", StringComparison.OrdinalIgnoreCase) ||
+               allowed.Contains(origin, StringComparer.OrdinalIgnoreCase));
+        return trusted ? next(context) : ValueTask.FromResult<object?>(Results.StatusCode(403));
+    }
 }

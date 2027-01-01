@@ -11,5 +11,5 @@ public interface IJwtService
         string email,
         IEnumerable<string> roles,
         BusinessId? businessId = null,
-        BusinessRole? businessRole = null);
+        BusinessRole? businessRole = null, Guid? sessionId = null);
 }

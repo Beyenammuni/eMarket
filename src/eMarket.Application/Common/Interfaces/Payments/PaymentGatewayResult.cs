@@ -4,7 +4,8 @@ public enum PaymentCreationStatus
 {
     Unknown = 0,
     Succeeded = 1,
-    Failed = 2
+    Failed = 2,
+    LocalValidationFailed = 3
 }
 
 public sealed record PaymentGatewayResult(

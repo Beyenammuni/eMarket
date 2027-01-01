@@ -117,6 +117,12 @@ public sealed class MerchantVariantDemandForecastService(
             .Distinct()
             .ToListAsync(cancellationToken);
         var stockoutSet = stockoutVariants.ToHashSet();
+        var sampled = await db.MerchantInventoryAvailabilityObservations.AsNoTracking()
+            .Where(x => x.BusinessId == businessId && x.BranchId == branchId &&
+                x.VariantId != null && x.SellableUnits == 0 &&
+                x.CapturedAtUtc >= fromUtc && x.CapturedAtUtc < toUtc)
+            .Select(x => x.VariantId!.Value).Distinct().ToListAsync(cancellationToken);
+        stockoutSet.UnionWith(sampled);
 
         var results = new List<MerchantVariantDemandForecast>();
         foreach (var group in observations.GroupBy(x => x.VariantId).OrderBy(x => x.Key))
@@ -141,6 +147,17 @@ public sealed class MerchantVariantDemandForecastService(
                 continue;
             }
 
+            if (stockoutSet.Contains(group.Key))
+            {
+                results.Add(new MerchantVariantDemandForecast(
+                    group.Key, metadata.ProductId, metadata.ProductName, metadata.VariantName, metadata.Sku,
+                    daily.Count, lookbackDays, true, null, null, null,
+                    stock?.OnHand ?? 0, stock?.Reserved ?? 0, stock?.Available ?? 0,
+                    true, "ObservedSalesOnlyStockoutCensored",
+                    "Forecast withheld because recorded unavailability may censor sales."));
+                continue;
+            }
+
             var dailyFacts = Enumerable.Range(0, lookbackDays)
                 .Select(offset =>
                 {
@@ -159,23 +176,19 @@ public sealed class MerchantVariantDemandForecastService(
             var recentDailyAverage = Enumerable.Range(lookbackDays - 7, 7)
                 .Average(offset => (decimal)daily[fromDate.AddDays(offset)]);
 
-            var isStockoutCensored = stockoutSet.Contains(group.Key);
             results.Add(new MerchantVariantDemandForecast(
                 group.Key, metadata.ProductId, metadata.ProductName, metadata.VariantName, metadata.Sku,
                 daily.Count, lookbackDays, true, nextSevenDaySeasonalNaive,
-                Math.Round(recentDailyAverage, 2), backtest.Products.Single().WapePercent,
+                Math.Round(recentDailyAverage, 2), backtest.Products.Single().SeasonalNaiveBaselineWapePercent,
                 stock?.OnHand ?? 0, stock?.Reserved ?? 0, stock?.Available ?? 0,
-                isStockoutCensored,
-                isStockoutCensored ? "ObservedSalesOnlyStockoutCensored" : "ObservedSalesOnly",
-                isStockoutCensored
-                    ? "An out-of-stock event was recorded. This observed-sales forecast does not reconstruct latent demand and must not unlock procurement."
-                    : "Seven-day seasonal-naive baseline: repeats the last complete seven days. This is an observed-sales baseline, not a validated latent-demand forecast."));
+                false, "ObservedSalesOnly",
+                "Seven-day seasonal-naive baseline: repeats the last complete seven days. This is an observed-sales baseline, not a validated latent-demand forecast."));
         }
 
         return new MerchantVariantDemandForecastReport(
             businessId, branchId, asOfUtc, lookbackDays, results.Count,
             results.Count(x => x.HasCompleteHistory),
-            results.Count(x => x.Status == "ObservedSalesOnlyStockoutCensored"),
+            results.Count(x => x.HasRecordedStockout),
             false,
             "Variant forecasts are isolated by VariantId. They are advisory observed-sales baselines only; variant-level supplier offers and purchase-order execution are not implemented.",
             results);

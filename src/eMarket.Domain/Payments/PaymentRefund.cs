@@ -17,6 +17,9 @@ public sealed class PaymentRefund
 
     public Guid Id { get; private set; }
     public PaymentId PaymentId { get; private set; }
+    public Guid? AllocationId { get; private set; }
+    public short? FingerprintVersion { get; private set; }
+    public string? RequestFingerprint { get; private set; }
     public decimal Amount { get; private set; }
     public decimal PlatformCommissionReversalAmount { get; private set; }
     public string Currency { get; private set; } = string.Empty;
@@ -27,6 +30,34 @@ public sealed class PaymentRefund
     public string? ErrorCode { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? CompletedAtUtc { get; private set; }
+
+    public static PaymentRefund Reserve(PaymentAllocation allocation, decimal amount, decimal reversal,
+        string key, DateTime utc, string? transaction)
+    {
+        if (amount > allocation.GrossAmount || reversal > allocation.CommissionAmount ||
+            decimal.Round(amount, 2) != amount || decimal.Round(reversal, 2) != reversal ||
+            (allocation.PurchaseOrderId.HasValue != (transaction is null)) ||
+            transaction is not null && (string.IsNullOrWhiteSpace(transaction) || transaction != transaction.Trim()))
+            throw new ArgumentException("Invalid allocation reservation.");
+
+        var refund = CreatePending(allocation.PaymentId.Value, amount, reversal, allocation.Currency, key, utc, transaction);
+        refund.AllocationId = allocation.Id;
+        refund.FingerprintVersion = 1;
+        refund.RequestFingerprint = refund.FingerprintV1();
+        return refund;
+    }
+
+    public bool MatchesAllocation(PaymentAllocation allocation) =>
+        AllocationId == allocation.Id && PaymentId == allocation.PaymentId && Currency == allocation.Currency &&
+        FingerprintVersion == 1 && RequestFingerprint == FingerprintV1();
+
+    private string FingerprintV1()
+    {
+        var canonical = FormattableString.Invariant(
+            $"v1|{PaymentId.Value:N}|{AllocationId:N}|{Amount:F2}|{Currency}|{ProviderTransactionId}");
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(canonical)));
+    }
 
     public static PaymentRefund CreatePending(
         Guid paymentId,
