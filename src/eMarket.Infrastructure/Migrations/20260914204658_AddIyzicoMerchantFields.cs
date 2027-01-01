@@ -60,9 +60,11 @@ namespace eMarket.Infrastructure.Migrations
                 defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
 
             migrationBuilder.Sql("""
+                EXEC sys.sp_executesql N'
                 UPDATE Orders
-                SET BusinessId = '44E6E339-853E-4C97-B626-AF2CD1CF7522'
-                WHERE BusinessId = '00000000-0000-0000-0000-000000000000';
+                SET BusinessId = ''44E6E339-853E-4C97-B626-AF2CD1CF7522''
+                WHERE BusinessId = ''00000000-0000-0000-0000-000000000000'';
+                ';
                 """);
 
             migrationBuilder.AddColumn<string>(
@@ -162,30 +164,34 @@ namespace eMarket.Infrastructure.Migrations
                 nullable: true);
 
      migrationBuilder.Sql("""
+           EXEC sys.sp_executesql N'
            UPDATE Businesses
            SET
-               LegalName = 'Reyan Alsayed',
-               MerchantEmail = 'rayan@gmail.com',
-               MerchantPhoneNumber = '+902222222222',
-               MerchantCountry = 'Turkey',
+               LegalName = ''Reyan Alsayed'',
+               MerchantEmail = ''rayan@gmail.com'',
+               MerchantPhoneNumber = ''+902222222222'',
+               MerchantCountry = ''Turkey'',
                PlatformCommissionRate = 10.00
-           WHERE Id = '44E6E339-853E-4C97-B626-AF2CD1CF7522';
+           WHERE Id = ''44E6E339-853E-4C97-B626-AF2CD1CF7522'';
+           ';
            """);
 
 migrationBuilder.Sql("""
+    EXEC sys.sp_executesql N'
     UPDATE Businesses
     SET
         MerchantType = 1,
-        LegalName = 'Reyan Alsayed',
-        IdentityNumber = '11111111111',
-        MerchantAddress = 'Test Address',
-        MerchantCity = 'Istanbul',
-        MerchantCountry = 'Turkey',
-        MerchantEmail = 'rayan@gmail.com',
-        MerchantIban = 'TR000000000000000000000000',
-        MerchantPhoneNumber = '+902222222222',
+        LegalName = ''Reyan Alsayed'',
+        IdentityNumber = ''11111111111'',
+        MerchantAddress = ''Test Address'',
+        MerchantCity = ''Istanbul'',
+        MerchantCountry = ''Turkey'',
+        MerchantEmail = ''rayan@gmail.com'',
+        MerchantIban = ''TR000000000000000000000000'',
+        MerchantPhoneNumber = ''+902222222222'',
         PlatformCommissionRate = 10.00
-    WHERE Id = '44E6E339-853E-4C97-B626-AF2CD1CF7522';
+    WHERE Id = ''44E6E339-853E-4C97-B626-AF2CD1CF7522'';
+    ';
     """);
 
 
