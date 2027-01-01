@@ -110,7 +110,9 @@ public sealed class PazoraSqlServerMigrationLifecycleTests
             Assert.Contains("OrderLotAllocations", schemaObjects);
             Assert.Contains("SupplierPurchaseOrderReceipts", schemaObjects);
             Assert.Contains("SupplierPurchaseOrderEtaRevisions", schemaObjects);
-            Assert.DoesNotContain("ProducerSupplyOfferBranchCoverages", schemaObjects);
+            Assert.Contains("ProducerSupplyOfferBranchCoverages", schemaObjects);
+            Assert.False(await HasExpectedDestinationBranchIndexAsync(db),
+                "Rolling back the repair migration must remove only its destination-branch index.");
 
             await db.Database.MigrateAsync();
             Assert.True(await HasExpectedDestinationBranchIndexAsync(db),
