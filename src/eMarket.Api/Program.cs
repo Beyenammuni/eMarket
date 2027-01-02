@@ -136,6 +136,75 @@ if (app.Configuration.GetValue("ForwardedHeaders:TrustAllProxies", false))
 
 app.UseForwardedHeaders(forwardedHeaders);
 
+// Swagger remains available by default in Development. On hosted environments,
+// it must be explicitly enabled and protected with HTTP Basic credentials.
+var swaggerEnabled = app.Environment.IsDevelopment()
+    || app.Configuration.GetValue<bool>("Swagger:Enabled");
+var swaggerUsername = app.Configuration["Swagger:Username"];
+var swaggerPassword = app.Configuration["Swagger:Password"];
+
+if (swaggerEnabled && !app.Environment.IsDevelopment())
+{
+    if (string.IsNullOrWhiteSpace(swaggerUsername)
+        || string.IsNullOrWhiteSpace(swaggerPassword))
+    {
+        throw new InvalidOperationException(
+            "Swagger is enabled outside Development, but Swagger:Username or Swagger:Password is missing.");
+    }
+
+    app.Use(async (context, next) =>
+    {
+        if (!context.Request.Path.StartsWithSegments("/swagger"))
+        {
+            await next();
+            return;
+        }
+
+        var authorized = false;
+        var authorization = context.Request.Headers.Authorization.ToString();
+
+        if (context.Request.IsHttps
+            && authorization.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var encodedCredentials = authorization["Basic ".Length..].Trim();
+                var decodedCredentials = System.Text.Encoding.UTF8.GetString(
+                    Convert.FromBase64String(encodedCredentials));
+                var separatorIndex = decodedCredentials.IndexOf(':');
+
+                if (separatorIndex > 0)
+                {
+                    var suppliedUsername = decodedCredentials[..separatorIndex];
+                    var suppliedPassword = decodedCredentials[(separatorIndex + 1)..];
+                    var usernameMatches = System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                        System.Text.Encoding.UTF8.GetBytes(suppliedUsername),
+                        System.Text.Encoding.UTF8.GetBytes(swaggerUsername));
+                    var passwordMatches = System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+                        System.Text.Encoding.UTF8.GetBytes(suppliedPassword),
+                        System.Text.Encoding.UTF8.GetBytes(swaggerPassword));
+
+                    authorized = usernameMatches && passwordMatches;
+                }
+            }
+            catch (FormatException)
+            {
+                authorized = false;
+            }
+        }
+
+        if (!authorized)
+        {
+            context.Response.Headers.WWWAuthenticate =
+                "Basic realm=Pazora-Staging-Swagger, charset=UTF-8";
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        await next();
+    });
+}
+
 app.UseResponseCompression();
 if (app.Configuration.GetValue("Security:UseHttpsRedirection", app.Environment.IsDevelopment()))
     app.UseHttpsRedirection();
@@ -159,7 +228,7 @@ app.Use(async (context, next) =>
 });
 
 
-if (app.Environment.IsDevelopment())
+if (swaggerEnabled)
 {
     app.MapSwagger();
     app.MapSwaggerUI();

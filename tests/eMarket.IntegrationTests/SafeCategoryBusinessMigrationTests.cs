@@ -31,7 +31,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     [Fact]
     public Task FreshDatabaseAppliesAllMigrations() => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync();
+        await MigrateWithDiagnosticsAsync(db);
         await AssertLatestAsync(db);
         await AssertSchemaAsync(db);
         Assert.Empty(await LegacyRowsAsync(db));
@@ -43,8 +43,9 @@ public sealed class SafeCategoryBusinessMigrationTests
     public Task PopulatedLegacyDatabasePreservesRowsAndOwnershipThroughLatest(bool useScript)
         => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync(Before);
+        await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
+        await AssertSeedOwnershipAsync(db);
         var original = await LegacyRowsAsync(db);
         Assert.Equal(10, original.Length); // 3 categories, 4 products, 3 items.
 
@@ -77,7 +78,7 @@ public sealed class SafeCategoryBusinessMigrationTests
         Assert.Equal(ownership, await RowsAsync(db,
             "SELECT [Id], [BusinessId], [ParentCategoryId] FROM [dbo].[Categories] ORDER BY [Id]"));
 
-        await db.Database.MigrateAsync();
+        await MigrateWithDiagnosticsAsync(db);
         await AssertLatestAsync(db);
         await AssertSchemaAsync(db);
         Assert.Equal(original, await LegacyRowsAsync(db));
@@ -95,8 +96,9 @@ public sealed class SafeCategoryBusinessMigrationTests
     public Task UnverifiedOwnershipFailsWithoutSchemaHistoryOrDataLoss(
         string scenario, int errorNumber, bool useScript) => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync(Before);
+        await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
+        await AssertSeedOwnershipAsync(db);
 
         // Parameterized updates deliberately isolate the particular legacy fault.
         switch (scenario)
@@ -151,8 +153,9 @@ public sealed class SafeCategoryBusinessMigrationTests
     [Fact]
     public Task FailureAfterBackfillRollsBackDdlDataAndHistory() => WithDatabaseAsync(async db =>
     {
-        await db.Database.MigrateAsync(Before);
+        await MigrateWithDiagnosticsAsync(db, Before);
         await SeedAsync(db);
+        await AssertSeedOwnershipAsync(db);
         var original = await LegacyRowsAsync(db);
         var history = (await db.Database.GetAppliedMigrationsAsync()).ToArray();
 
@@ -183,7 +186,7 @@ public sealed class SafeCategoryBusinessMigrationTests
     {
         if (!useScript)
         {
-            await db.Database.MigrateAsync(Repair);
+            await MigrateWithDiagnosticsAsync(db, Repair);
             return;
         }
 
@@ -201,6 +204,40 @@ public sealed class SafeCategoryBusinessMigrationTests
             command.CommandTimeout = 180;
             await command.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task MigrateWithDiagnosticsAsync(AppDbContext db, string? targetMigration = null)
+    {
+        var migrations = db.Database.GetMigrations().ToArray();
+        if (targetMigration is not null && !migrations.Contains(targetMigration, StringComparer.Ordinal))
+            throw new InvalidOperationException($"Target migration '{targetMigration}' was not found.");
+
+        // Never migrate to an already-applied earlier migration: doing so would
+        // downgrade the disposable database and replay migrations over seeded data.
+        var applied = (await db.Database.GetAppliedMigrationsAsync()).ToHashSet(StringComparer.Ordinal);
+        var pending = migrations.Where(migration => !applied.Contains(migration));
+        foreach (var migration in pending)
+        {
+            try
+            {
+                await db.Database.MigrateAsync(migration);
+            }
+            catch (SqlException exception)
+            {
+                // Keep the original SqlException type so tests can assert the SQL error
+                // number while CI logs still identify the exact migration that failed.
+                Console.Error.WriteLine(
+                    $"Migration '{migration}' failed with SQL error {exception.Number} at line {exception.LineNumber}: {exception.Message}");
+                throw;
+            }
+
+            if (string.Equals(migration, targetMigration, StringComparison.Ordinal))
+                return;
+        }
+
+        if (targetMigration is not null
+            && !(await db.Database.GetAppliedMigrationsAsync()).Contains(targetMigration, StringComparer.Ordinal))
+            throw new InvalidOperationException($"Target migration '{targetMigration}' was not applied.");
     }
 
     private static async Task AssertLatestAsync(AppDbContext db)
@@ -267,10 +304,29 @@ public sealed class SafeCategoryBusinessMigrationTests
         return result.ToArray();
     }
 
+    private static async Task AssertSeedOwnershipAsync(AppDbContext db)
+    {
+        var invalid = await RowsAsync(db, """
+            SELECT CONCAT(
+                CONVERT(nvarchar(36), p.[Id]), N'|',
+                CONVERT(nvarchar(36), p.[BusinessId]), N'|',
+                COALESCE(CONVERT(nvarchar(36), b.[Id]), N'MISSING_BUSINESS'), N'|',
+                COALESCE(CONVERT(nvarchar(36), c.[Id]), N'MISSING_CATEGORY'))
+            FROM [dbo].[Products] AS p
+            LEFT JOIN [dbo].[Businesses] AS b ON b.[Id] = p.[BusinessId]
+            LEFT JOIN [dbo].[Categories] AS c ON c.[Id] = p.[CategoryId]
+            WHERE p.[BusinessId] = '00000000-0000-0000-0000-000000000000'
+               OR b.[Id] IS NULL OR c.[Id] IS NULL
+            ORDER BY p.[Id]
+            """);
+        Assert.True(invalid.Length == 0,
+            "Test seed produced products with invalid ownership: " + string.Join("; ", invalid));
+    }
+
     private static Task SeedAsync(AppDbContext db) => db.Database.ExecuteSqlInterpolatedAsync($"""
         INSERT INTO [dbo].[Businesses] ([Id], [Name], [Type], [Status], [CreatedAt]) VALUES
-            ({Guid.Parse(BusinessA)}, N'Shop A', N'Grocery', N'Active', SYSUTCDATETIME()),
-            ({Guid.Parse(BusinessB)}, N'Shop B', N'Grocery', N'Active', SYSUTCDATETIME());
+            ({Guid.Parse(BusinessA)}, N'Shop A', 1, N'Active', SYSUTCDATETIME()),
+            ({Guid.Parse(BusinessB)}, N'Shop B', 1, N'Active', SYSUTCDATETIME());
         INSERT INTO [dbo].[Categories] ([Id], [Name], [Status], [CreatedAt]) VALUES
             ({Guid.Parse(CategoryA)}, N'Category A', N'Active', SYSUTCDATETIME()),
             ({Guid.Parse(CategoryChild)}, N'Category Child', N'Active', SYSUTCDATETIME()),
@@ -294,9 +350,6 @@ public sealed class SafeCategoryBusinessMigrationTests
     private static async Task WithDatabaseAsync(Func<AppDbContext, Task> test)
     {
         var configured = DisposableSqlServer.RequireConnection();
-        Assert.False(string.IsNullOrWhiteSpace(configured), "Configure a disposable local SQL Server through EMARKET_TEST_SQLSERVER.");
-        var master = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master", Pooling = false };
-        var configured = Environment.GetEnvironmentVariable("EMARKET_TEST_SQLSERVER");
         Assert.False(string.IsNullOrWhiteSpace(configured), "Configure a disposable local SQL Server through EMARKET_TEST_SQLSERVER.");
         var master = new SqlConnectionStringBuilder(configured) { InitialCatalog = "master", Pooling = false };
         // Refuse a remote target even if the environment variable was misconfigured.
